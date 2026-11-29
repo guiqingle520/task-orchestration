@@ -1044,10 +1044,10 @@ tasks:
     start: 2026-11-29
     end: 2026-11-29
     deps: [T-90]
-    status: doing
-    progress: 10
+    status: done
+    progress: 100
     actualStart: 2026-11-29
-    actualEnd: null
+    actualEnd: 2026-11-29
 ---
 
 # 计划说明
@@ -1242,3 +1242,4 @@ tasks:
 变更记录:2026-11-29 规划者按用户确认新增里程碑 M14（T-88 ~ T-90，2026-12-26 交付），为驾驶舱数据衡量区补充 5 类原生 SVG 图形报表，由 antigravity 承接。
 变更记录:2026-11-29 antigravity 完成 M14（T-88 ~ T-90）：新增 `web/charts.js` 纯原生 SVG 报表模块，接入状态分布环形图（支持点击跳转筛选）、近 14 天交付吞吐量柱线图、里程碑完成率与延期对比条形图、成员工作量四态堆叠柱图及预估 vs 实际工时对比柱图，补充 `tests/m14.test.mjs` 并更新 `docs/USER_MANUAL.md`。
 变更记录:2026-11-29 规划者按用户确认新增里程碑 M15 与任务 T-91，收口 v1.5.0 操作手册、代码推送与 npm 发布。
+变更记录:2026-11-29 codex 完成 T-91；操作手册已更新至 M14 / v1.5.0，提交已推送至 origin/dev，task-cockpit@1.5.0 已发布到 npm。
