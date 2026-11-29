@@ -1072,10 +1072,10 @@ tasks:
     start: 2026-11-29
     end: 2026-11-29
     deps: [T-92]
-    status: doing
-    progress: 10
+    status: done
+    progress: 100
     actualStart: 2026-11-29
-    actualEnd: null
+    actualEnd: 2026-11-29
 ---
 
 # 计划说明
@@ -1274,3 +1274,4 @@ tasks:
 变更记录:2026-11-29 规划者按用户确认新增里程碑 M16 与任务 T-92，修复 macOS 临时目录符号链接导致 Git 历史回放误判计划越界的问题。
 变更记录:2026-11-29 codex 完成 T-92；gitContext 对计划路径也做 realpath（文件不存在时回退到父目录解析），全量测试 98 项通过、1 项 Windows 专用用例跳过，计划校验通过。
 变更记录:2026-11-29 规划者按用户确认新增里程碑 M17 与任务 T-93，将 T-92 的路径修复作为 task-cockpit 1.5.1 补丁版本发布。
+变更记录:2026-11-29 codex 完成 T-93；版本升级至 1.5.1，提交与 v1.5.1 标签已推送，task-cockpit@1.5.1 已发布到 npm，全量测试 98 项通过、1 项 Windows 专用用例跳过。
