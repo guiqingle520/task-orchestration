@@ -49,6 +49,9 @@ milestones:
   - id: M16
     name: 历史回放路径兼容与缺陷修复
     due: 2026-11-29
+  - id: M17
+    name: 发布 task-cockpit 1.5.1 补丁版本
+    due: 2026-11-29
 tasks:
   - id: T-16
     title: 编写 Antigravity 代理启动脚本并验证端口检测与启动参数
@@ -1062,6 +1065,17 @@ tasks:
     progress: 100
     actualStart: 2026-11-29
     actualEnd: 2026-11-29
+  - id: T-93
+    title: 升级版本至 1.5.1、推送代码与标签并发布 npm 补丁版本
+    owner: codex
+    milestone: M17
+    start: 2026-11-29
+    end: 2026-11-29
+    deps: [T-92]
+    status: doing
+    progress: 10
+    actualStart: 2026-11-29
+    actualEnd: null
 ---
 
 # 计划说明
@@ -1259,3 +1273,4 @@ tasks:
 变更记录:2026-11-29 codex 完成 T-91；操作手册已更新至 M14 / v1.5.0，提交已推送至 origin/dev，task-cockpit@1.5.0 已发布到 npm。
 变更记录:2026-11-29 规划者按用户确认新增里程碑 M16 与任务 T-92，修复 macOS 临时目录符号链接导致 Git 历史回放误判计划越界的问题。
 变更记录:2026-11-29 codex 完成 T-92；gitContext 对计划路径也做 realpath（文件不存在时回退到父目录解析），全量测试 98 项通过、1 项 Windows 专用用例跳过，计划校验通过。
+变更记录:2026-11-29 规划者按用户确认新增里程碑 M17 与任务 T-93，将 T-92 的路径修复作为 task-cockpit 1.5.1 补丁版本发布。
