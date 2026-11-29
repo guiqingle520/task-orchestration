@@ -46,6 +46,9 @@ milestones:
   - id: M15
     name: 发布 task-cockpit 1.5.0
     due: 2026-11-29
+  - id: M16
+    name: 历史回放路径兼容与缺陷修复
+    due: 2026-11-29
 tasks:
   - id: T-16
     title: 编写 Antigravity 代理启动脚本并验证端口检测与启动参数
@@ -1048,6 +1051,17 @@ tasks:
     progress: 100
     actualStart: 2026-11-29
     actualEnd: 2026-11-29
+  - id: T-92
+    title: 修复 macOS 符号链接路径下 Git 历史回放边界误判并补齐回归
+    owner: codex
+    milestone: M16
+    start: 2026-11-29
+    end: 2026-11-29
+    deps: [T-91]
+    status: done
+    progress: 100
+    actualStart: 2026-11-29
+    actualEnd: 2026-11-29
 ---
 
 # 计划说明
@@ -1243,3 +1257,5 @@ tasks:
 变更记录:2026-11-29 antigravity 完成 M14（T-88 ~ T-90）：新增 `web/charts.js` 纯原生 SVG 报表模块，接入状态分布环形图（支持点击跳转筛选）、近 14 天交付吞吐量柱线图、里程碑完成率与延期对比条形图、成员工作量四态堆叠柱图及预估 vs 实际工时对比柱图，补充 `tests/m14.test.mjs` 并更新 `docs/USER_MANUAL.md`。
 变更记录:2026-11-29 规划者按用户确认新增里程碑 M15 与任务 T-91，收口 v1.5.0 操作手册、代码推送与 npm 发布。
 变更记录:2026-11-29 codex 完成 T-91；操作手册已更新至 M14 / v1.5.0，提交已推送至 origin/dev，task-cockpit@1.5.0 已发布到 npm。
+变更记录:2026-11-29 规划者按用户确认新增里程碑 M16 与任务 T-92，修复 macOS 临时目录符号链接导致 Git 历史回放误判计划越界的问题。
+变更记录:2026-11-29 codex 完成 T-92；gitContext 对计划路径也做 realpath（文件不存在时回退到父目录解析），全量测试 98 项通过、1 项 Windows 专用用例跳过，计划校验通过。
