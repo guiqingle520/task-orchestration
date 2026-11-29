@@ -43,6 +43,9 @@ milestones:
   - id: M14
     name: 数据衡量可视化图形报表
     due: 2026-12-26
+  - id: M15
+    name: 发布 task-cockpit 1.5.0
+    due: 2026-11-29
 tasks:
   - id: T-16
     title: 编写 Antigravity 代理启动脚本并验证端口检测与启动参数
@@ -1034,6 +1037,17 @@ tasks:
     progress: 100
     actualStart: 2026-11-29
     actualEnd: 2026-11-29
+  - id: T-91
+    title: 更新 v1.5.0 操作手册、推送代码并发布 npm 1.5.0
+    owner: codex
+    milestone: M15
+    start: 2026-11-29
+    end: 2026-11-29
+    deps: [T-90]
+    status: doing
+    progress: 10
+    actualStart: 2026-11-29
+    actualEnd: null
 ---
 
 # 计划说明
@@ -1227,3 +1241,4 @@ tasks:
 变更记录:2026-11-28 antigravity 完成 M13（T-85 ~ T-87）：实现工作区 `plan/team.json` 与 `/api/team*` 接口、「团队与负载」跨项目个人负载热力表与防撞车明细、每日站会按人视图、单项目一键导入与自动化测试文档。
 变更记录:2026-11-29 规划者按用户确认新增里程碑 M14（T-88 ~ T-90，2026-12-26 交付），为驾驶舱数据衡量区补充 5 类原生 SVG 图形报表，由 antigravity 承接。
 变更记录:2026-11-29 antigravity 完成 M14（T-88 ~ T-90）：新增 `web/charts.js` 纯原生 SVG 报表模块，接入状态分布环形图（支持点击跳转筛选）、近 14 天交付吞吐量柱线图、里程碑完成率与延期对比条形图、成员工作量四态堆叠柱图及预估 vs 实际工时对比柱图，补充 `tests/m14.test.mjs` 并更新 `docs/USER_MANUAL.md`。
+变更记录:2026-11-29 规划者按用户确认新增里程碑 M15 与任务 T-91，收口 v1.5.0 操作手册、代码推送与 npm 发布。
