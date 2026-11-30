@@ -1631,3 +1631,276 @@ tr.state-normal .team-matrix-member { border-left-color:#16a34a; }
   .dashboard .lgroup .gmeta,.task-owner { display:none; }
   .dashboard .lrow { padding-inline:6px; }
 }
+
+/* ==========================================================================
+   P1: Timeline Toolbar Slimming & Taller Gantt Viewport
+   ========================================================================== */
+.dashboard #timeline.kanban-active #gctrl { display:none; }
+.dashboard .task-filters {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:6px 8px;
+  padding:7px 10px;
+  margin:6px 0 8px;
+}
+.dashboard .task-filter-presets {
+  display:inline-flex;
+  flex-wrap:wrap;
+  gap:4px;
+  grid-column:auto;
+}
+.dashboard .task-filter-field {
+  display:flex;
+  align-items:center;
+  gap:0;
+  min-width:118px;
+  flex:1 1 130px;
+  max-width:210px;
+}
+.dashboard .task-filter-field label {
+  position:absolute;
+  width:1px;
+  height:1px;
+  padding:0;
+  margin:-1px;
+  overflow:hidden;
+  clip:rect(0, 0, 0, 0);
+  white-space:nowrap;
+  border:0;
+}
+.dashboard .task-filter-actions {
+  display:inline-flex;
+  align-items:center;
+  gap:8px;
+  margin-left:auto;
+  grid-column:auto;
+}
+.dashboard .timeline-extra-tools {
+  margin:4px 0 10px;
+  border:1px solid var(--b);
+  border-radius:8px;
+  background:var(--panel-2);
+}
+.dashboard .timeline-extra-tools > summary {
+  cursor:pointer;
+  padding:5px 10px;
+  font-size:12px;
+  font-weight:600;
+  color:var(--m);
+  list-style:none;
+  display:flex;
+  align-items:center;
+  gap:6px;
+}
+.dashboard .timeline-extra-tools > summary::-webkit-details-marker { display:none; }
+.dashboard .timeline-extra-tools > summary::after { content:"▾"; margin-left:auto; font-size:11px; }
+.dashboard .timeline-extra-tools[open] > summary::after { content:"▴"; }
+.dashboard .timeline-extra-body {
+  padding:8px 10px 10px;
+  border-top:1px solid var(--line);
+  display:grid;
+  gap:8px;
+}
+.dashboard .timeline-extra-body .timeline-key { margin:0; }
+.dashboard .timeline-extra-body .simulation-controls { margin:0; }
+.dashboard:not(.timeline-focused) .gantt {
+  max-height:clamp(500px, 68vh, 840px);
+}
+
+/* ==========================================================================
+   P2: Right-Side Structured Inspector Drawer (.timeline-stage)
+   ========================================================================== */
+.dashboard .timeline-stage {
+  display:block;
+  min-width:0;
+}
+.dashboard .timeline-main {
+  min-width:0;
+}
+.dashboard .timeline-stage:not(.has-detail) .detail {
+  display:none;
+}
+@media(min-width:1120px) {
+  .dashboard .timeline-stage.has-detail {
+    display:grid;
+    grid-template-columns:minmax(0, 1fr) clamp(350px, 28vw, 390px);
+    gap:14px;
+    align-items:start;
+  }
+  .dashboard .timeline-stage.has-detail .detail {
+    position:sticky;
+    top:76px;
+    max-height:calc(100vh - 96px);
+    overflow-y:auto;
+    overflow-x:hidden;
+    margin-top:0;
+    min-width:0;
+  }
+  .dashboard.timeline-focused .timeline-stage.has-detail .detail {
+    top:8px;
+    max-height:calc(100vh - 110px);
+  }
+}
+@media(max-width:1119px) {
+  .dashboard .timeline-stage.has-detail .detail {
+    margin-top:12px;
+  }
+}
+.dashboard .detail {
+  padding:14px;
+  border:1px solid var(--b);
+  border-radius:10px;
+  background:var(--panel);
+  min-width:0;
+  box-sizing:border-box;
+}
+.dashboard .inspector-card {
+  display:grid;
+  gap:12px;
+  min-width:0;
+}
+.dashboard .inspector-head {
+  display:flex;
+  align-items:flex-start;
+  justify-content:space-between;
+  gap:8px;
+}
+.dashboard .inspector-id-row {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:6px;
+}
+.dashboard .inspector-id {
+  font-size:12px;
+  font-weight:700;
+}
+.dashboard .inspector-close {
+  flex:none;
+  min-width:26px;
+  min-height:26px;
+  padding:2px 6px;
+  line-height:1;
+}
+.dashboard .inspector-title {
+  margin:0;
+  font-size:15px;
+  font-weight:700;
+  line-height:1.4;
+  color:var(--t);
+  word-break:break-word;
+}
+.dashboard .inspector-progress-box {
+  display:grid;
+  gap:6px;
+  padding:10px;
+  border-radius:8px;
+  border:1px solid var(--line);
+  background:var(--panel-2);
+}
+.dashboard .inspector-progress-head {
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  font-size:12px;
+}
+.dashboard .inspector-progress-bar {
+  height:6px;
+  border-radius:999px;
+  background:var(--line);
+  overflow:hidden;
+}
+.dashboard .inspector-progress-bar i {
+  display:block;
+  height:100%;
+  border-radius:999px;
+  background:linear-gradient(90deg, var(--acc) 0%, #38bdf8 100%);
+}
+.dashboard .inspector-grid {
+  display:grid;
+  grid-template-columns:repeat(2, minmax(0, 1fr));
+  gap:8px;
+}
+.dashboard .inspector-kv {
+  display:grid;
+  gap:2px;
+  padding:8px 10px;
+  border-radius:7px;
+  border:1px solid var(--line);
+  background:var(--panel-2);
+  font-size:12px;
+  min-width:0;
+}
+.dashboard .inspector-kv > span {
+  font-size:11px;
+  color:var(--m);
+}
+.dashboard .inspector-kv > strong {
+  font-size:12px;
+  color:var(--t);
+  word-break:break-word;
+}
+.dashboard .inspector-deps {
+  display:flex;
+  flex-wrap:wrap;
+  gap:4px;
+}
+.dashboard .inspector-dep {
+  font-size:11px;
+  padding:1px 6px;
+  border-radius:5px;
+  border:1px solid var(--b);
+  background:var(--c);
+}
+.dashboard .inspector-section {
+  display:grid;
+  gap:6px;
+}
+.dashboard .inspector-label {
+  font-size:11px;
+  font-weight:600;
+  color:var(--m);
+}
+.dashboard .inspector-commits {
+  list-style:none;
+  margin:0;
+  padding:0;
+  display:grid;
+  gap:5px;
+  font-size:12px;
+}
+.dashboard .inspector-commits li {
+  display:flex;
+  align-items:baseline;
+  gap:6px;
+  padding:5px 8px;
+  border-radius:6px;
+  background:var(--panel-2);
+  border:1px solid var(--line);
+}
+.dashboard .inspector-commits code {
+  flex:none;
+  font-size:11px;
+  color:var(--acc);
+}
+.dashboard .inspector-commits span {
+  flex:1;
+  min-width:0;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+.dashboard .inspector-commits small {
+  flex:none;
+  color:var(--m);
+  font-size:11px;
+}
+.dashboard .inspector-actions {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:6px;
+  padding-top:8px;
+  border-top:1px solid var(--line);
+}

@@ -251,11 +251,16 @@ $('compareSnapshot').addEventListener('click', () => {
 });
 
 let simulation = false, delays = {}, simulationResult = null;
-$('simEnabled').addEventListener('change', () => { simulation = $('simEnabled').checked; renderAll(false); });
+$('simEnabled').addEventListener('change', () => {
+  simulation = $('simEnabled').checked;
+  if (simulation && $('timelineExtraTools')) $('timelineExtraTools').open = true;
+  renderAll(false);
+});
 $('simApply').addEventListener('click', () => {
   const days = Number($('simDays').value), id = $('simTask').value;
   if (!id || !Number.isInteger(days) || days < 0 || days > 3650) { $('simResult').textContent = '请输入 0 至 3650 的整数天数'; return; }
   simulation = $('simEnabled').checked = true;
+  if ($('timelineExtraTools')) $('timelineExtraTools').open = true;
   if (days) delays[id] = days; else delete delays[id];
   renderAll(false);
 });
@@ -264,6 +269,7 @@ $('simTask').addEventListener('change', () => { $('simDays').value = delays[$('s
 
 $('plannerMode').addEventListener('change', () => {
   plannerMode = Boolean($('plannerMode').checked);
+  if (plannerMode && $('timelineExtraTools')) $('timelineExtraTools').open = true;
   $('timelineFocusPlanner').setAttribute?.('aria-pressed', String(plannerMode));
   if (!plannerMode) resetPlanGesture();
   renderAll(false);
@@ -2705,11 +2711,16 @@ function renderClaimTimes({ claimedAt, heartbeatAt, expiresAt }) {
 
 function renderDetail(data, m) {
   const el = $('detail');
+  const stage = $('timelineStage');
   const t = data.tasks.find((x) => x.id === selected);
   if (t) {
+    stage?.classList?.add?.('has-detail');
     const i = m.info[t.id];
     const claim = getTaskClaim(t.id);
-    const cmts = (last.commits?.[t.id] || []).slice(-3).map((c) => `<code>${esc(c.hash)}</code> ${esc(c.subject)}(${esc(c.date)})`).join(' · ');
+    const commits = (last.commits?.[t.id] || []).slice(-3);
+    const cmtsHtml = commits.length
+      ? `<div class="inspector-section"><div class="inspector-label">关联提交</div><ul class="inspector-commits">${commits.map((c) => `<li><code>${esc(c.hash)}</code> <span>${esc(c.subject)}</span> <small>${esc(c.date)}</small></li>`).join('')}</ul></div>`
+      : '';
     const handoffBtn = `<button type="button" data-handoff-task="${esc(t.id)}">复制开工说明</button>`;
     const claimDetailLine = isTimeMachine
       ? `<div class="detail-claim-box"><span class="claim-chip history">历史回放，不显示实时认领</span></div>`
@@ -2739,20 +2750,98 @@ function renderDetail(data, m) {
                   <button type="button" class="btn-sm" data-claim-op="heartbeat" data-claim-task="${esc(t.id)}">原持有人续租</button>
                   <button type="button" class="btn-sm" data-claim-op="force_release" data-claim-task="${esc(t.id)}">强制解锁</button>
                 </div></div>`;
-    const editBtn = isTimeMachine ? `<br>${handoffBtn}` : `<br><button type="button" data-edit-task>${plannerMode ? '规划/拆分任务' : '编辑任务'}</button> ${handoffBtn} ${m5Panels.issueMarkup(t.id)}
-      <button type="button" data-copy-task-link>复制任务链接</button> <span id="taskCopyMessage" role="status"></span>
-      <input type="url" id="taskLinkFallback" class="task-link-fallback" aria-label="任务链接" readonly hidden>`;
+    const editBtn = isTimeMachine
+      ? `<div class="inspector-actions">${handoffBtn}</div>`
+      : `<div class="inspector-actions">
+          <button type="button" data-edit-task>${plannerMode ? '规划/拆分任务' : '编辑任务'}</button>
+          ${handoffBtn}
+          ${m5Panels.issueMarkup(t.id)}
+          <button type="button" data-copy-task-link>复制任务链接</button>
+          <span id="taskCopyMessage" role="status"></span>
+          <input type="url" id="taskLinkFallback" class="task-link-fallback" aria-label="任务链接" readonly hidden>
+        </div>`;
     const ownerInfo = formatOwnerAndActor(t, claim);
-    renderMarkup(el, `<span class="detail-label">当前任务</span><b>${esc(t.id)} ${esc(t.title)}</b> · ${STATUS[t.status]} · ${esc(ownerInfo)}<br>
-      计划 ${t.start} ~ ${t.end}(应达 ${Math.round(i.expected)}%),实际 ${t.actualStart || '—'} ~ ${t.actualEnd || '—'}(完成 ${t.progress}%)<br>
-      依赖:${t.deps.length ? t.deps.join(', ') : '无'}${i.slip > 0 && t.status !== 'done' ? ` · <span class="red">预计延期 ${i.slip} 天(预计 ${fromDay(i.forecastEnd)} 完成)</span>` : ''}${i.critical ? ' · <span class="red">关键路径</span>' : ''}${cmts ? `<br>关联提交:${cmts}` : ''}${claimDetailLine}${editBtn}`);
+    const depsHtml = t.deps.length
+      ? t.deps.map((d) => `<code class="inspector-dep">${esc(d)}</code>`).join(' ')
+      : '<span class="empty">无</span>';
+    const slipHtml = i.slip > 0 && t.status !== 'done'
+      ? `<span class="status-chip yellow">预计延期 ${i.slip} 天 (${fromDay(i.forecastEnd)})</span>`
+      : '';
+    renderMarkup(el, `<div class="inspector-card">
+      <div class="inspector-head">
+        <div class="inspector-id-row">
+          <span class="detail-label inspector-id">${esc(t.id)}</span>
+          <span class="task-status st-${esc(t.status)}">${STATUS[t.status]}</span>
+          ${i.critical ? '<span class="status-chip red">关键路径</span>' : ''}
+          ${slipHtml}
+        </div>
+        <button type="button" class="btn-sm inspector-close" data-close-detail aria-label="关闭任务详情" title="关闭 (Esc)">✕</button>
+      </div>
+      <h3 class="inspector-title">${esc(t.title)}</h3>
+      <div class="inspector-progress-box">
+        <div class="inspector-progress-head">
+          <span>完成进度 <strong>${t.progress}%</strong></span>
+          <span class="empty">应达 ${Math.round(i.expected)}%</span>
+        </div>
+        <div class="inspector-progress-bar"><i style="width:${Math.max(0, Math.min(100, t.progress))}%"></i></div>
+      </div>
+      <div class="inspector-grid">
+        <div class="inspector-kv"><span>计划周期</span><strong>${t.start} ~ ${t.end}</strong></div>
+        <div class="inspector-kv"><span>实际周期</span><strong>${t.actualStart || '—'} ~ ${t.actualEnd || '—'}</strong></div>
+        <div class="inspector-kv"><span>负责人 / 执行</span><strong>${esc(ownerInfo)}</strong></div>
+        <div class="inspector-kv"><span>前置依赖</span><div class="inspector-deps">${depsHtml}</div></div>
+      </div>
+      ${cmtsHtml}
+      ${claimDetailLine}
+      ${editBtn}
+    </div>`);
     return;
   }
   const ms = m.milestones.find((x) => x.id === selected);
-  renderMarkup(el, ms
-    ? `<b>${esc(ms.name)}</b> · 计划交付 ${ms.due} · 完成 ${ms.doneCount}/${ms.taskCount} 项 ${delayBadge(ms)}`
-    : '<span>选择任务、里程碑或风险，即可在此查看详情。</span>');
+  stage?.classList?.toggle?.('has-detail', Boolean(ms));
+  if (ms) {
+    const pct = Math.round(ms.progress || 0);
+    renderMarkup(el, `<div class="inspector-card">
+      <div class="inspector-head">
+        <div class="inspector-id-row">
+          <span class="detail-label inspector-id">${esc(ms.id)}</span>
+          <span class="status-chip">里程碑</span>
+          ${delayBadge(ms)}
+        </div>
+        <button type="button" class="btn-sm inspector-close" data-close-detail aria-label="关闭里程碑详情" title="关闭 (Esc)">✕</button>
+      </div>
+      <h3 class="inspector-title">${esc(ms.name)}</h3>
+      <div class="inspector-progress-box">
+        <div class="inspector-progress-head">
+          <span>完成 ${ms.doneCount}/${ms.taskCount} 项</span>
+          <strong>${pct}%</strong>
+        </div>
+        <div class="inspector-progress-bar"><i style="width:${Math.max(0, Math.min(100, pct))}%"></i></div>
+      </div>
+      <div class="inspector-grid">
+        <div class="inspector-kv"><span>计划交付</span><strong>${ms.due}</strong></div>
+        <div class="inspector-kv"><span>预计完工</span><strong>${ms.forecast || ms.due}</strong></div>
+      </div>
+      ${ms.taskCount ? `<div class="inspector-actions"><button type="button" class="btn-sm stage-jump" data-show-stage="${esc(ms.id)}">筛选该阶段任务</button></div>` : ''}
+    </div>`);
+    return;
+  }
+  renderMarkup(el, '<span>选择任务、里程碑或风险，即可在此查看详情。</span>');
 }
+
+$('detail')?.addEventListener('click', (e) => {
+  if (!e.target?.closest?.('[data-close-detail]')) return;
+  selected = null;
+  if (last) renderAll(false);
+});
+
+document.addEventListener?.('keydown', (e) => {
+  if (e.key !== 'Escape' || !selected) return;
+  if (document.querySelector?.('dialog[open]')) return;
+  if (typeof planGesture !== 'undefined' && planGesture) return;
+  selected = null;
+  if (last) renderAll(false);
+});
 
 function renderRisks(data, m) {
   const tasks = new Map(data.tasks.map((task) => [task.id, task]));

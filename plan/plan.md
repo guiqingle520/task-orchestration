@@ -58,6 +58,9 @@ milestones:
   - id: M19
     name: 浅色精密驾驶舱主题与统一主题表重构
     due: 2026-12-02
+  - id: M20
+    name: 时间线工具栏瘦身与右侧 Inspector 抽屉升级
+    due: 2026-12-04
 tasks:
   - id: T-16
     title: 编写 Antigravity 代理启动脚本并验证端口检测与启动参数
@@ -696,7 +699,7 @@ tasks:
     status: done
     progress: 100
     actualStart: 2026-11-19
-    actualEnd: 2026-11-19
+    actualEnd: 2026-11-20
   - id: T-59
     title: 实现新项目接入向导支持目录计划预检、缺失计划模板预览创建与格式错误原文件保护
     owner: codex
@@ -1137,6 +1140,39 @@ tasks:
     progress: 100
     actualStart: 2026-11-30
     actualEnd: 2026-11-30
+  - id: T-99
+    title: P1 时间线顶部工具栏瘦身为 2 层极简栏 + 轻量折叠区，释放首屏甘特高度
+    owner: antigravity
+    milestone: M20
+    start: 2026-11-30
+    end: 2026-12-03
+    deps: [T-98]
+    status: done
+    progress: 100
+    actualStart: 2026-11-30
+    actualEnd: 2026-11-30
+  - id: T-100
+    title: P2 将任务详情面板升级为右侧结构化 Inspector 检视抽屉与并排联动舞台
+    owner: antigravity
+    milestone: M20
+    start: 2026-12-01
+    end: 2026-12-04
+    deps: [T-99]
+    status: done
+    progress: 100
+    actualStart: 2026-11-30
+    actualEnd: 2026-11-30
+  - id: T-101
+    title: 补充 P1/P2 前端验证并确保 npm test 与暗黑/浅色全视图验收通过
+    owner: antigravity
+    milestone: M20
+    start: 2026-12-03
+    end: 2026-12-04
+    deps: [T-100]
+    status: done
+    progress: 100
+    actualStart: 2026-11-30
+    actualEnd: 2026-11-30
 ---
 
 # 计划说明
@@ -1357,3 +1393,14 @@ tasks:
 
 变更记录:2026-11-30 规划者按用户要求新增里程碑 M19（T-97 ~ T-98，2026-12-02 交付），升级浅色模式为 Linear/Stripe 精密驾驶舱风格并与暗黑模式统一到 `web/theme-cockpit.css`，由 antigravity 承接。
 变更记录:2026-11-30 antigravity 完成 M19（T-97 ~ T-98）：将暗黑与浅色主题统一合并至 `web/theme-cockpit.css`（严格限定 `.dashboard[data-theme="dark"]` 与 `.dashboard[data-theme="light"]`，隔离 `.offline`），完成浅色三层冷白景深、磨砂侧栏/顶栏、浮起卡片、靛蓝主按钮、马卡龙胶囊、四态甘特与图表变量升级，并修复 `.kanban-deck-badge` 暗黑对比度及工时柱图左右边距。
+
+### M20 · 时间线工具栏瘦身与右侧 Inspector 抽屉升级
+
+| 任务 | 验收标准 |
+|---|---|
+| T-99 | `#timeline` 顶部收拢为「主控制条（含 `#gctrl`）+ 单行紧凑筛选栏 `#taskFilters` + 默认折叠 `<details class="timeline-extra-tools">`（图例/基线/模拟演练）」，规划模式或模拟演练激活时保持对应控件直达，非专注模式下 `#gantt` 高度提升至 `clamp(500px, 68vh, 840px)`，所有原有 ID 与 `timeline-view.test.mjs` 断言保持不变。 |
+| T-100 | 将 `#gantt`/`#kanban` 与 `#detail` 放入 `.timeline-stage`：未选中时甘特/看板占满 100%，选中任务或里程碑时桌面宽屏（`>=1120px`）右侧展开 `360px~390px` 独立滚动 Inspector 抽屉，窄屏回落底部流；支持 `data-close-detail` 与 `Esc` 收起；`renderDetail` 改用结构化卡片排版并保留全部原有信息与测试断言。 |
+| T-101 | `npm test` 与 `npm run plan:check` 全部通过，暗黑/浅色/离线导出全视图验证通过。 |
+
+变更记录:2026-11-30 规划者按用户要求新增里程碑 M20（T-99 ~ T-101，2026-12-04 交付），实施时间线工具栏瘦身（P1）与右侧结构化 Inspector 抽屉（P2），由 antigravity 承接。
+变更记录:2026-11-30 antigravity 完成 M20（T-99 ~ T-101）：实现时间线顶部工具栏瘦身（`#gctrl` 上移主控条、单行紧凑 `#taskFilters`、`#timelineExtraTools` 默认折叠、`#gantt` 高度提升）与右侧结构化 Inspector 抽屉（`.timeline-stage.has-detail` 并排联动、`data-close-detail` / `Esc` 收起、结构化进度/排期/M9 认领/Git 提交/操作栏卡片），全量测试通过。

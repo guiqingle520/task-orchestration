@@ -108,6 +108,7 @@
                 <button type="button" data-timeline-mode="gantt" class="on" aria-pressed="true">甘特图</button>
                 <button type="button" data-timeline-mode="kanban" aria-pressed="false">看板</button>
               </div>
+              <div id="gctrl" class="gctrl"></div>
               <div id="timelineActions" class="gctrl timeline-actions"></div>
               <button type="button" class="timeline-focus-planner" id="timelineFocusPlanner" aria-pressed="false" disabled>规划模式</button>
               <button type="button" id="timelineDetailJump" class="timeline-detail-link">任务详情 ↓</button>
@@ -142,37 +143,44 @@
           <div id="planGestureMessage" class="plan-gesture-message" role="status"></div>
           <div id="planDragTip" class="plan-drag-tip" hidden></div>
           <div id="timelineTools">
-          <div class="timeline-key">
-            <div id="gctrl" class="gctrl"></div>
-            <div class="legend">
-              <span><i class="sw plan"></i>计划</span><span><i class="sw act"></i>实际</span>
-              <span><i class="sw ghost"></i>基线</span><span><i class="sw slip"></i>预计延期</span>
-              <span><i class="sw milestone"></i>里程碑</span><span><i class="sw crit"></i>关键路径</span>
-              <span><i class="sw today"></i>今天</span>
+            <div class="task-filters" id="taskFilters" role="group" aria-label="筛选时间线和跟进任务" hidden>
+              <div class="task-filter-presets" id="taskFilterPresets" role="group" aria-label="快捷筛选">
+                <button type="button" class="filter-preset-btn on" data-filter-preset="all" aria-pressed="true">全部</button>
+                <button type="button" class="filter-preset-btn" data-filter-preset="open" aria-pressed="false">未完成</button>
+                <button type="button" class="filter-preset-btn" data-filter-preset="doing" aria-pressed="false">进行中</button>
+                <button type="button" class="filter-preset-btn" data-filter-preset="risk" aria-pressed="false">阻塞与逾期</button>
+              </div>
+              <div class="task-filter-field"><label for="taskQuery">搜索任务</label><input type="search" id="taskQuery" placeholder="搜索编号或标题" aria-label="搜索任务" autocomplete="off"></div>
+              <div class="task-filter-field"><label for="filterStatus">状态</label><select id="filterStatus" multiple data-empty-label="全部状态" aria-label="状态"><option value="todo">未开始</option><option value="doing">进行中</option><option value="blocked">阻塞</option><option value="done">已完成</option></select></div>
+              <div class="task-filter-field"><label for="filterOwner">负责人</label><select id="filterOwner" multiple data-empty-label="全部负责人" aria-label="负责人"></select></div>
+              <div class="task-filter-field"><label for="filterMilestone">里程碑</label><select id="filterMilestone" multiple data-empty-label="全部里程碑" aria-label="里程碑"></select></div>
+              <div class="task-filter-actions"><span id="filterCount" class="empty" role="status"></span><button type="button" id="clearTaskFilters">清空筛选</button><a href="#follow-up">日常跟进 ↓</a></div>
             </div>
+            <details id="timelineExtraTools" class="timeline-extra-tools">
+              <summary>图例 / 基线 / 模拟演练</summary>
+              <div class="timeline-extra-body">
+                <div class="timeline-key">
+                  <div class="legend">
+                    <span><i class="sw plan"></i>计划</span><span><i class="sw act"></i>实际</span>
+                    <span><i class="sw ghost"></i>基线</span><span><i class="sw slip"></i>预计延期</span>
+                    <span><i class="sw milestone"></i>里程碑</span><span><i class="sw crit"></i>关键路径</span>
+                    <span><i class="sw today"></i>今天</span>
+                  </div>
+                </div>
+                <div id="timelineOptions" class="gctrl timeline-options"></div>
+                <div class="simulation-controls"><label><input type="checkbox" id="simEnabled"> 模拟演练</label><span>拖动时间线上的蓝色任务条，或选择任务输入延期天数。</span><div class="simulation-task"><label for="simTask">任务</label> <select id="simTask"></select></div><label>延期天数 <input id="simDays" type="number" min="0" max="3650" value="0"></label><button type="button" id="simApply">推演</button><button type="button" id="simReset">清空推演</button></div>
+                <div id="simResult" class="sim-result" aria-live="polite"></div>
+              </div>
+            </details>
           </div>
-          <div id="timelineOptions" class="gctrl timeline-options"></div>
-          <div class="simulation-controls"><label><input type="checkbox" id="simEnabled"> 模拟演练</label><span>拖动时间线上的蓝色任务条，或选择任务输入延期天数。</span><div class="simulation-task"><label for="simTask">任务</label> <select id="simTask"></select></div><label>延期天数 <input id="simDays" type="number" min="0" max="3650" value="0"></label><button type="button" id="simApply">推演</button><button type="button" id="simReset">清空推演</button></div>
-          <div id="simResult" class="sim-result" aria-live="polite"></div>
-          <div class="task-filters" id="taskFilters" role="group" aria-label="筛选时间线和跟进任务" hidden>
-            <div class="task-filter-presets" id="taskFilterPresets" role="group" aria-label="快捷筛选">
-              <button type="button" class="filter-preset-btn on" data-filter-preset="all" aria-pressed="true">全部</button>
-              <button type="button" class="filter-preset-btn" data-filter-preset="open" aria-pressed="false">未完成</button>
-              <button type="button" class="filter-preset-btn" data-filter-preset="doing" aria-pressed="false">进行中</button>
-              <button type="button" class="filter-preset-btn" data-filter-preset="risk" aria-pressed="false">阻塞与逾期</button>
+          <div id="timelineStage" class="timeline-stage">
+            <div class="timeline-main">
+              <div id="gantt"></div>
+              <div id="kanbanNotice" class="kanban-notice" role="status" hidden></div>
+              <div id="kanban" class="kanban-board" hidden></div>
             </div>
-            <div class="task-filter-field"><label for="taskQuery">搜索任务</label><input type="search" id="taskQuery" placeholder="输入任务编号或标题" autocomplete="off"></div>
-            <div class="task-filter-field"><label for="filterStatus">状态</label><select id="filterStatus" multiple data-empty-label="全部状态"><option value="todo">未开始</option><option value="doing">进行中</option><option value="blocked">阻塞</option><option value="done">已完成</option></select></div>
-            <div class="task-filter-field"><label for="filterOwner">负责人</label><select id="filterOwner" multiple data-empty-label="全部负责人"></select></div>
-            <div class="task-filter-field"><label for="filterMilestone">里程碑</label><select id="filterMilestone" multiple data-empty-label="全部里程碑"></select></div>
-            <div class="task-filter-actions"><span id="filterCount" class="empty" role="status"></span><button type="button" id="clearTaskFilters">清空筛选</button><a href="#follow-up">查看日常跟进 ↓</a></div>
+            <div id="detail" class="detail" tabindex="-1"></div>
           </div>
-          </div>
-          <div id="gantt"></div>
-          <div id="kanbanNotice" class="kanban-notice" role="status" hidden></div>
-          <div id="kanban" class="kanban-board" hidden></div>
-          </div>
-          <div id="detail" class="detail" tabindex="-1"></div>
           <section id="follow-up" class="follow-up" aria-labelledby="follow-up-title" hidden>
             <div class="card-head"><h2 id="follow-up-title">日常跟进</h2><span class="empty">阻塞、逾期和 7 天内到期</span></div>
             <ul id="followUpTasks"></ul>

@@ -389,6 +389,13 @@
 .dashboard[data-theme="dark"] .picker-clear:hover { background: rgba(255, 255, 255, 0.08); color: var(--t); }
 .dashboard[data-theme="dark"] .toast-card { background: #14141a; color: var(--t); border-color: var(--b-strong); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65); }
 .dashboard[data-theme="dark"] .toast-locate { background: var(--panel-2); color: var(--t); border-color: var(--b); }
+.dashboard[data-theme="dark"] .timeline-extra-tools,
+.dashboard[data-theme="dark"] .inspector-progress-box,
+.dashboard[data-theme="dark"] .inspector-kv,
+.dashboard[data-theme="dark"] .inspector-commits li,
+.dashboard[data-theme="dark"] .detail-claim-box { background: var(--panel-2); border-color: var(--b); color: var(--t); }
+.dashboard[data-theme="dark"] .inspector-progress-bar { background: rgba(255, 255, 255, 0.08); }
+.dashboard[data-theme="dark"] .inspector-dep { background: #0d0d12; border-color: var(--b); color: var(--acc-hi); }
 
 
 /* ==========================================================================
@@ -732,3 +739,9 @@
   border-color: var(--b);
   box-shadow: 0 12px 32px rgba(15, 23, 42, 0.12);
 }
+.dashboard[data-theme="light"] .timeline-extra-tools,
+.dashboard[data-theme="light"] .inspector-progress-box,
+.dashboard[data-theme="light"] .inspector-kv,
+.dashboard[data-theme="light"] .inspector-commits li { background: #f8fafd; border-color: var(--b); }
+.dashboard[data-theme="light"] .inspector-progress-bar { background: #e2e8f0; }
+.dashboard[data-theme="light"] .inspector-dep { background: #ffffff; border-color: var(--b-strong); color: #4338ca; }
