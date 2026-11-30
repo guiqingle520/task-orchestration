@@ -52,6 +52,12 @@ milestones:
   - id: M17
     name: 发布 task-cockpit 1.5.1 补丁版本
     due: 2026-11-29
+  - id: M18
+    name: 极客精密暗黑驾驶舱主题与图表 Tab 修复
+    due: 2026-12-01
+  - id: M19
+    name: 浅色精密驾驶舱主题与统一主题表重构
+    due: 2026-12-02
 tasks:
   - id: T-16
     title: 编写 Antigravity 代理启动脚本并验证端口检测与启动参数
@@ -1076,6 +1082,61 @@ tasks:
     progress: 100
     actualStart: 2026-11-29
     actualEnd: 2026-11-29
+  - id: T-94
+    title: 新增极客精密暗黑主题 web/theme-cockpit-dark.css 并实现暗黑/浅色一键切换
+    owner: antigravity
+    milestone: M18
+    start: 2026-11-30
+    end: 2026-12-01
+    deps: [T-93]
+    status: done
+    progress: 100
+    actualStart: 2026-11-30
+    actualEnd: 2026-11-30
+  - id: T-95
+    title: 优化 web/charts.js SVG 暗黑兼容性并修复 overviewChartTabs 属性不匹配 Bug
+    owner: antigravity
+    milestone: M18
+    start: 2026-11-30
+    end: 2026-12-01
+    deps: [T-94]
+    status: done
+    progress: 100
+    actualStart: 2026-11-30
+    actualEnd: 2026-11-30
+  - id: T-96
+    title: 完成暗黑/浅色/离线导出全视图验收并确保 npm test 全部通过
+    owner: antigravity
+    milestone: M18
+    start: 2026-12-01
+    end: 2026-12-01
+    deps: [T-95]
+    status: done
+    progress: 100
+    actualStart: 2026-11-30
+    actualEnd: 2026-11-30
+  - id: T-97
+    title: 合并暗黑与 Linear/Stripe 浅色精密主题至 web/theme-cockpit.css 并更新 index.html
+    owner: antigravity
+    milestone: M19
+    start: 2026-11-30
+    end: 2026-12-02
+    deps: [T-96]
+    status: done
+    progress: 100
+    actualStart: 2026-11-30
+    actualEnd: 2026-11-30
+  - id: T-98
+    title: 核验暗黑与浅色双模式全视图无缝切换及 npm test 全量通过
+    owner: antigravity
+    milestone: M19
+    start: 2026-12-01
+    end: 2026-12-02
+    deps: [T-97]
+    status: done
+    progress: 100
+    actualStart: 2026-11-30
+    actualEnd: 2026-11-30
 ---
 
 # 计划说明
@@ -1275,3 +1336,24 @@ tasks:
 变更记录:2026-11-29 codex 完成 T-92；gitContext 对计划路径也做 realpath（文件不存在时回退到父目录解析），全量测试 98 项通过、1 项 Windows 专用用例跳过，计划校验通过。
 变更记录:2026-11-29 规划者按用户确认新增里程碑 M17 与任务 T-93，将 T-92 的路径修复作为 task-cockpit 1.5.1 补丁版本发布。
 变更记录:2026-11-29 codex 完成 T-93；版本升级至 1.5.1，提交与 v1.5.1 标签已推送，task-cockpit@1.5.1 已发布到 npm，全量测试 98 项通过、1 项 Windows 专用用例跳过。
+
+### M18 · 极客精密暗黑驾驶舱主题与图表 Tab 修复
+
+| 任务 | 验收标准 |
+|---|---|
+| T-94 | 新增 `web/theme-cockpit-dark.css`（严格限定 `.dashboard[data-theme="dark"]` 作用域，不污染 `.offline` 导出），覆盖三层明度、发丝边框、等宽数字、语义玻璃胶囊、左侧栏、顶部 HUD、KPI、甘特图、看板与 3D 扑克堆叠、M9 协同与团队矩阵、弹窗/搜索下拉/Toast；顶栏增加 `#themeToggle` 并支持 `localStorage` 持久化。 |
+| T-95 | `web/charts.js` 所有轨道与语义色改用 CSS 变量（带浅色 fallback）；修复 `web/index.html` 中 `#overviewChartTabs` 的 `data-overview-chart` 与 `web/app.js` `data-chart-tab` 不匹配问题，三项图表可正常切换。 |
+| T-96 | `npm test` 与 `npm run plan:check` 全部通过；暗黑/浅色/离线导出双模式视觉核验无白底漏色与对比度问题。 |
+
+变更记录:2026-11-30 规划者按用户要求新增里程碑 M18（T-94 ~ T-96，2026-12-01 交付），实施极客精密暗黑驾驶舱视觉升级、主题切换与图表 Tab 修复，由 antigravity 承接。
+变更记录:2026-11-30 antigravity 完成 M18（T-94 ~ T-96）：新增 `web/theme-cockpit-dark.css`（严格限定 `.dashboard[data-theme="dark"]`，隔离 `.offline` 导出），接入顶栏 `#themeToggle` 与 `localStorage` 持久化，优化 `web/charts.js` SVG 暗黑变量兼容并修复 `#overviewChartTabs` `data-chart-tab` 属性不匹配 Bug。
+
+### M19 · 浅色精密驾驶舱主题与统一主题表重构
+
+| 任务 | 验收标准 |
+|---|---|
+| T-97 | 将暗黑与浅色主题统一合并至 `web/theme-cockpit.css`（分别严格限定在 `.dashboard[data-theme="dark"]` 与 `.dashboard[data-theme="light"]`，隔离 `.offline` 导出）；浅色模式实现三层冷白景深 `#f4f6fa`、磨砂侧栏/顶栏、立体浮起卡片、靛蓝渐变主按钮、马卡龙高对比语义胶囊、四态甘特条、看板堆叠、团队矩阵、弹窗浮层与图表变量兼容。 |
+| T-98 | 暗黑/浅色一键切换无缝过渡，`npm test` 与 `npm run plan:check` 100% 通过。 |
+
+变更记录:2026-11-30 规划者按用户要求新增里程碑 M19（T-97 ~ T-98，2026-12-02 交付），升级浅色模式为 Linear/Stripe 精密驾驶舱风格并与暗黑模式统一到 `web/theme-cockpit.css`，由 antigravity 承接。
+变更记录:2026-11-30 antigravity 完成 M19（T-97 ~ T-98）：将暗黑与浅色主题统一合并至 `web/theme-cockpit.css`（严格限定 `.dashboard[data-theme="dark"]` 与 `.dashboard[data-theme="light"]`，隔离 `.offline`），完成浅色三层冷白景深、磨砂侧栏/顶栏、浮起卡片、靛蓝主按钮、马卡龙胶囊、四态甘特与图表变量升级，并修复 `.kanban-deck-badge` 暗黑对比度及工时柱图左右边距。

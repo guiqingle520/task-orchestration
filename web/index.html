@@ -5,8 +5,10 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>任务时间线驾驶舱</title>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="theme-cockpit.css">
 </head>
-<body class="dashboard" data-view="overview">
+<body class="dashboard" data-view="overview" data-theme="dark">
+<script>try{var t=localStorage.getItem('task-orchestration.theme');if(t==='light'||t==='dark')document.body.dataset.theme=t;}catch(_){}</script>
 <a class="skip-link" id="workspaceSkip" href="#overview">跳到项目总览</a>
 <div class="workspace-shell">
   <aside id="workspaceRail" class="workspace-rail" aria-label="工作区侧栏">
@@ -41,6 +43,7 @@
         <button id="reset" title="恢复为真实今天">重置</button>
         <label class="planner-toggle" id="plannerToggle" title="开启后可新建/拆分任务、拖拽调整排期并记录变更原因"><input type="checkbox" id="plannerMode"> 规划模式</label>
         <button id="syncGit" title="扫描 git commit 历史中的任务 ID 并同步进度">同步 Git</button>
+        <button type="button" id="themeToggle" class="theme-toggle-btn" title="切换暗黑 / 浅色主题" aria-pressed="true">☀ 浅色</button>
       </div>
     </header>
     <main class="dashboard-main">
@@ -181,9 +184,9 @@
             <h2>数据趋势</h2>
             <div class="snapshot-controls">
               <div class="seg" id="overviewChartTabs" role="group" aria-label="切换总览报表">
-                <button type="button" data-overview-chart="burndown" class="on" aria-pressed="true">燃尽趋势</button>
-                <button type="button" data-overview-chart="status" aria-pressed="false">状态分布</button>
-                <button type="button" data-overview-chart="throughput" aria-pressed="false">交付速率</button>
+                <button type="button" data-chart-tab="burndown" class="on" aria-pressed="true">燃尽趋势</button>
+                <button type="button" data-chart-tab="status" aria-pressed="false">状态分布</button>
+                <button type="button" data-chart-tab="throughput" aria-pressed="false">交付速率</button>
               </div>
               <select id="burndownScope" class="scope-select" aria-label="筛选燃尽图里程碑"><option value="all">全部里程碑</option></select>
             </div>

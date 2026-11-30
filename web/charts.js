@@ -1,10 +1,10 @@
 import { fromDay, toDay } from './metrics.js';
 
 const STATUS_META = [
-  { key: 'done', label: '已完成', color: '#16a34a' },
-  { key: 'doing', label: '进行中', color: '#2458cf' },
-  { key: 'blocked', label: '阻塞', color: '#dc2626' },
-  { key: 'todo', label: '未开始', color: '#94a3b8' },
+  { key: 'done', label: '已完成', color: 'var(--g, #16a34a)' },
+  { key: 'doing', label: '进行中', color: 'var(--acc, #2458cf)' },
+  { key: 'blocked', label: '阻塞', color: 'var(--r, #dc2626)' },
+  { key: 'todo', label: '未开始', color: 'var(--m, #94a3b8)' },
 ];
 
 export function computeStatusBreakdown(tasks, milestoneId = 'all') {
@@ -53,7 +53,7 @@ export function renderStatusDonutSvg(breakdown, esc = (s) => String(s)) {
 
   return `<div class="chart-donut-wrap">
     <svg viewBox="0 0 136 144" class="chart-donut-svg" role="img" aria-label="任务四态分布环形图">
-      <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="#f1f5f9" stroke-width="18"/>
+      <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="var(--chart-track, #f1f5f9)" stroke-width="18"/>
       ${arcs}
       <text x="${cx}" y="${cy - 3}" text-anchor="middle" font-size="18" font-weight="700" fill="var(--t)">${breakdown.donePct}%</text>
       <text x="${cx}" y="${cy + 13}" text-anchor="middle" font-size="10" fill="var(--m)">已完成 (${breakdown.total})</text>
@@ -114,7 +114,7 @@ export function renderThroughputSvg(throughput, esc = (s) => String(s)) {
     const h = (d.count / maxY) * plotH;
     const x = xCenter(i) - barW / 2;
     const y = yOf(d.count);
-    return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(1, h).toFixed(1)}" rx="2" fill="${d.count ? '#2458cf' : '#e2e8f0'}" opacity="0.82"><title>${esc(d.date)}：完成 ${d.count} 项（7日均值 ${d.avg7}）</title></rect>`;
+    return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(1, h).toFixed(1)}" rx="2" fill="${d.count ? 'var(--acc, #2458cf)' : 'var(--chart-zero, #e2e8f0)'}" opacity="0.86"><title>${esc(d.date)}：完成 ${d.count} 项（7日均值 ${d.avg7}）</title></rect>`;
   }).join('');
 
   const avgPts = list.map((d, i) => `${xCenter(i).toFixed(1)},${yOf(d.avg7).toFixed(1)}`).join(' ');
@@ -128,7 +128,7 @@ export function renderThroughputSvg(throughput, esc = (s) => String(s)) {
     <text x="${padL - 4}" y="${padT + 4}" text-anchor="end" font-size="9" fill="var(--m)">${Math.ceil(maxY)}</text>
     <text x="${padL - 4}" y="${H - padB}" text-anchor="end" font-size="9" fill="var(--m)">0</text>
     ${bars}
-    <polyline fill="none" stroke="#16a34a" stroke-width="2" points="${avgPts}"/>
+    <polyline fill="none" stroke="var(--g, #16a34a)" stroke-width="2" points="${avgPts}"/>
     ${xLabels}
   </svg>`;
 }
@@ -143,14 +143,14 @@ export function renderMilestoneCompareSvg(milestones, milestoneDelayFn, esc = (s
     const y = padT + i * rowH;
     const pct = Math.max(0, Math.min(100, Math.round(ms.progress || 0)));
     const delay = milestoneDelayFn ? milestoneDelayFn(ms) : null;
-    const color = delay ? '#dc2626' : pct === 100 ? '#16a34a' : '#2458cf';
+    const color = delay ? 'var(--r, #dc2626)' : pct === 100 ? 'var(--g, #16a34a)' : 'var(--acc, #2458cf)';
     const fillW = (pct / 100) * barAreaW;
     const tag = delay ? `${delay.label} ${delay.days}天` : pct === 100 ? '已交付' : `${pct}%`;
     return `<g>
       <text x="${padL - 8}" y="${y + 16}" text-anchor="end" font-size="11" font-weight="600" fill="var(--t)">${esc(ms.id)} · ${esc(ms.name.slice(0, 7))}${ms.name.length > 7 ? '…' : ''}<title>${esc(ms.id)} · ${esc(ms.name)}（${pct}%，截止 ${esc(ms.due)}）</title></text>
-      <rect x="${padL}" y="${y + 6}" width="${barAreaW}" height="12" rx="4" fill="#f1f5f9"/>
+      <rect x="${padL}" y="${y + 6}" width="${barAreaW}" height="12" rx="4" fill="var(--chart-track, #f1f5f9)"/>
       <rect x="${padL}" y="${y + 6}" width="${fillW.toFixed(1)}" height="12" rx="4" fill="${color}"><title>${esc(ms.id)} · ${esc(ms.name)}：${pct}%（已完成 ${ms.doneCount}/${ms.taskCount}）</title></rect>
-      <text x="${padL + barAreaW + 8}" y="${y + 16}" font-size="11" font-weight="600" fill="${delay ? '#b91c1c' : 'var(--m)'}">${esc(tag)}</text>
+      <text x="${padL + barAreaW + 8}" y="${y + 16}" font-size="11" font-weight="600" fill="${delay ? 'var(--r, #b91c1c)' : 'var(--m)'}">${esc(tag)}</text>
     </g>`;
   }).join('');
 
@@ -190,7 +190,7 @@ export function renderMemberLoadSvg(members, esc = (s) => String(s)) {
     }).join('');
     return `<g>
       <text x="${padL - 8}" y="${y + 15}" text-anchor="end" font-size="11" font-weight="600" fill="var(--t)">${esc(m.owner.slice(0, 10))}</text>
-      <rect x="${padL}" y="${y + 5}" width="${barW}" height="13" rx="3" fill="#f1f5f9"/>
+      <rect x="${padL}" y="${y + 5}" width="${barW}" height="13" rx="3" fill="var(--chart-track, #f1f5f9)"/>
       ${segs}
       <text x="${padL + barW + 8}" y="${y + 15}" font-size="11" fill="var(--m)">${m.total} 项</text>
     </g>`;
@@ -206,7 +206,7 @@ export function renderMemberLoadSvg(members, esc = (s) => String(s)) {
 export function renderCapacityHoursSvg(byOwner, esc = (s) => String(s)) {
   if (!byOwner?.length) return '';
   const list = byOwner.slice(0, 8);
-  const rowH = 30, padL = 88, padR = 56, padT = 8, W = 500;
+  const rowH = 30, padL = 96, padR = 76, padT = 8, W = 540;
   const barW = W - padL - padR;
   const maxH = Math.max(1, ...list.map((o) => Math.max(o.estimateHours || 0, (o.reportedActualHours || 0) + (o.inferredActualHours || 0))));
   const H = padT * 2 + list.length * rowH;
@@ -218,17 +218,17 @@ export function renderCapacityHoursSvg(byOwner, esc = (s) => String(s)) {
     const estW = (est / maxH) * barW;
     const actW = (act / maxH) * barW;
     const over = est > 0 && act > est * 1.15;
-    const actColor = over ? '#dc2626' : '#2458cf';
+    const actColor = over ? 'var(--r, #dc2626)' : 'var(--acc, #2458cf)';
     return `<g>
-      <text x="${padL - 8}" y="${y + 18}" text-anchor="end" font-size="11" font-weight="600" fill="var(--t)">${esc(o.owner.slice(0, 9))}</text>
-      <rect x="${padL}" y="${y + 4}" width="${estW.toFixed(1)}" height="8" rx="2" fill="#cbd5e1"><title>${esc(o.owner)} · 预估 ${est}h</title></rect>
+      <text x="${padL - 8}" y="${y + 18}" text-anchor="end" font-size="11" font-weight="600" fill="var(--t)">${esc(o.owner.slice(0, 11))}</text>
+      <rect x="${padL}" y="${y + 4}" width="${estW.toFixed(1)}" height="8" rx="2" fill="var(--chart-est, #cbd5e1)"><title>${esc(o.owner)} · 预估 ${est}h</title></rect>
       <rect x="${padL}" y="${y + 14}" width="${actW.toFixed(1)}" height="8" rx="2" fill="${actColor}"><title>${esc(o.owner)} · 实际 ${act}h（填报 ${o.reportedActualHours || 0}h + 推算 ${o.inferredActualHours || 0}h）</title></rect>
-      <text x="${padL + barW + 6}" y="${y + 17}" font-size="10" fill="${over ? '#b91c1c' : 'var(--m)'}">${Math.round(est)}h / ${Math.round(act)}h</text>
+      <text x="${padL + barW + 6}" y="${y + 17}" font-size="10" fill="${over ? 'var(--r, #b91c1c)' : 'var(--m)'}">${Math.round(est)}h / ${Math.round(act)}h</text>
     </g>`;
   }).join('');
 
   return `<div class="chart-block">
-    <div class="chart-inline-legend"><span><i class="chart-dot" style="background:#cbd5e1"></i>预估工时</span><span><i class="chart-dot" style="background:#2458cf"></i>实际工时</span><span><i class="chart-dot" style="background:#dc2626"></i>超出预估 15%+</span></div>
+    <div class="chart-inline-legend"><span><i class="chart-dot" style="background:var(--chart-est, #cbd5e1)"></i>预估工时</span><span><i class="chart-dot" style="background:var(--acc, #2458cf)"></i>实际工时</span><span><i class="chart-dot" style="background:var(--r, #dc2626)"></i>超出预估 15%+</span></div>
     <svg viewBox="0 0 ${W} ${H}" class="chart-wide-svg" role="img" aria-label="预估与实际工时对比柱状图">${rows}</svg>
   </div>`;
 }

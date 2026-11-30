@@ -274,6 +274,38 @@ $('burndownScope').addEventListener('change', () => {
   if (last) renderBurndown(last.data, last.m);
 });
 
+const THEME_STORAGE_KEY = 'task-orchestration.theme';
+function applyDashboardTheme(theme, persist = false) {
+  const next = theme === 'light' ? 'light' : 'dark';
+  if (document?.body?.dataset) document.body.dataset.theme = next;
+  const btn = $('themeToggle');
+  if (btn) {
+    const isDark = next === 'dark';
+    btn.textContent = isDark ? '☀ 浅色' : '☾ 暗黑';
+    btn.setAttribute?.('aria-pressed', String(isDark));
+    btn.title = isDark ? '切换到浅色模式' : '切换到暗黑驾驶舱模式';
+  }
+  if (persist && typeof localStorage !== 'undefined') {
+    try { localStorage.setItem(THEME_STORAGE_KEY, next); } catch {}
+  }
+}
+
+(() => {
+  let saved = '';
+  if (typeof localStorage !== 'undefined') {
+    try { saved = localStorage.getItem(THEME_STORAGE_KEY) || ''; } catch {}
+  }
+  const initial = saved === 'light' || saved === 'dark'
+    ? saved
+    : (document?.body?.dataset?.theme === 'light' ? 'light' : 'dark');
+  applyDashboardTheme(initial, false);
+})();
+
+$('themeToggle')?.addEventListener('click', () => {
+  const current = document?.body?.dataset?.theme === 'light' ? 'light' : 'dark';
+  applyDashboardTheme(current === 'dark' ? 'light' : 'dark', true);
+});
+
 function syncChartTabGroup(container, attr, activeVal) {
   container?.querySelectorAll?.(`[${attr}]`)?.forEach?.((btn) => {
     const on = btn.getAttribute(attr) === activeVal;
