@@ -6,5 +6,7 @@ claims.json
 *.claims.json
 owners.json
 *.owners.json
+decisions.json
+*.decisions.json
 *.lock/
 plan/integrations.json

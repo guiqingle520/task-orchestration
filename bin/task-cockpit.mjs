@@ -1,13 +1,14 @@
 #!/usr/bin/env node
-// task-cockpit 统一命令行入口：start (默认) | init | check | sync | spec | mcp | help
+// task-cockpit 统一命令行入口：start (默认) | demo (--demo) | init | check | sync | spec | mcp | help
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { homedir } from 'node:os';
-import { basename, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { checkAndFixPlanFile } from '../scripts/validate-plan.mjs';
 import { initPlanFile, minimalPlanExample } from '../server/init-plan.mjs';
+import { cleanupDemoSandbox, createDemoSandbox } from '../server/demo.mjs';
 import { createWorkspaces, registerWorkspace } from '../server/workspaces.mjs';
 import { startStdioServer } from '../server/mcp.mjs';
 
@@ -32,6 +33,7 @@ function printHelp() {
 
 用法:
   npx task-cockpit [start] [--port 5173] [--no-open]   启动驾驶舱并自动接入当前目录
+  npx task-cockpit --demo [--port 5173] [--no-open]    启动零门槛临时演示沙盒（退出自动清理）
   npx task-cockpit init [选项]                         在当前项目初始化 plan/plan.md
   npx task-cockpit check [plan/plan.md] [--fix]        校验计划（--fix 自动补齐并规范化字段）
   npx task-cockpit sync [--plan plan/plan.md]          根据 Git 提交历史同步任务进度
@@ -245,19 +247,32 @@ async function runCli() {
     return;
   }
 
-  if (first === 'start' || first.startsWith('-')) {
+  if (first === 'start' || first === 'demo' || first.startsWith('-')) {
+    const isDemo = first === 'demo' || args.includes('--demo');
     const cwd = process.cwd();
     const isInsidePkg = resolve(cwd) === resolve(PACKAGE_ROOT);
-    const configRoot = process.env.TASK_COCKPIT_HOME || (isInsidePkg ? PACKAGE_ROOT : DEFAULT_HOME);
     const desiredPort = Number(getArg(args, '--port') || process.env.PORT || 5173);
     const port = await findAvailablePort(desiredPort);
     const noOpen = args.includes('--no-open') || process.env.CI === 'true' || process.env.NODE_ENV === 'test';
-    const { projectId, registered } = ensureWorkspaceForCwd(cwd, configRoot);
-    if (registered) console.log(`✓ 已自动注册当前项目 (${projectId})`);
 
-    const url = projectId && projectId !== 'default'
-      ? `http://localhost:${port}/?project=${encodeURIComponent(projectId)}`
-      : `http://localhost:${port}`;
+    let configRoot = process.env.TASK_COCKPIT_HOME || (isInsidePkg ? PACKAGE_ROOT : DEFAULT_HOME);
+    let projectRoot = resolve(cwd);
+    let demoSandbox = null;
+    let url = `http://localhost:${port}`;
+
+    if (isDemo) {
+      demoSandbox = createDemoSandbox();
+      configRoot = demoSandbox.homeDir;
+      projectRoot = demoSandbox.primaryRepoRoot;
+      url = `http://localhost:${port}/?project=${encodeURIComponent('saas-launch')}`;
+      console.log('★ 演示沙盒模式已启动（不写入当前目录，退出服务后自动清理临时数据）');
+    } else {
+      const { projectId, registered } = ensureWorkspaceForCwd(cwd, configRoot);
+      if (registered) console.log(`✓ 已自动注册当前项目 (${projectId})`);
+      if (projectId && projectId !== 'default') {
+        url = `http://localhost:${port}/?project=${encodeURIComponent(projectId)}`;
+      }
+    }
 
     const serverScript = join(PACKAGE_ROOT, 'server', 'server.mjs');
     const child = spawn(process.execPath, [serverScript], {
@@ -267,9 +282,16 @@ async function runCli() {
         ...process.env,
         PORT: String(port),
         TASK_COCKPIT_HOME: configRoot,
-        TASK_COCKPIT_PROJECT_ROOT: resolve(cwd),
+        TASK_COCKPIT_PROJECT_ROOT: projectRoot,
+        ...(isDemo ? { TASK_COCKPIT_DEMO: '1' } : {}),
       },
     });
+    let cleaned = false;
+    const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
+      if (demoSandbox) cleanupDemoSandbox(demoSandbox.rootDir);
+    };
     if (!noOpen) {
       setTimeout(() => openBrowser(url), 350).unref();
     }
@@ -280,7 +302,11 @@ async function runCli() {
     const forward = (sig) => { if (!child.killed) child.kill(sig); };
     process.on('SIGINT', () => forward('SIGINT'));
     process.on('SIGTERM', () => forward('SIGTERM'));
-    child.on('exit', (code) => process.exit(code ?? 0));
+    process.on('exit', cleanup);
+    child.on('exit', (code) => {
+      cleanup();
+      process.exit(code ?? 0);
+    });
     return;
   }
 

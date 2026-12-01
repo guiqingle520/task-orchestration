@@ -43,10 +43,15 @@
         <button id="reset" title="恢复为真实今天">重置</button>
         <label class="planner-toggle" id="plannerToggle" title="开启后可新建/拆分任务、拖拽调整排期并记录变更原因"><input type="checkbox" id="plannerMode"> 规划模式</label>
         <button id="syncGit" title="扫描 git commit 历史中的任务 ID 并同步进度">同步 Git</button>
+        <button type="button" id="decisionHudBtn" class="decision-hud-btn" title="AI 等待人类决策队列 (HITL)" aria-haspopup="dialog" aria-controls="decisionDialog">
+          <span class="decision-hud-dot" aria-hidden="true"></span>
+          <span id="decisionHudLabel">决策 0</span>
+        </button>
         <button type="button" id="themeToggle" class="theme-toggle-btn" title="切换暗黑 / 浅色主题" aria-pressed="true">☀ 浅色</button>
       </div>
     </header>
     <main class="dashboard-main">
+      <div id="demoBanner" class="demo-banner" role="status" hidden>演示沙盒模式 · 所有拖拽、编辑、认领与决策操作仅保存在临时沙盒中，退出服务后自动清理。</div>
       <section id="portfolio" class="portfolio" aria-labelledby="portfolioTitle" tabindex="-1" hidden>
         <div class="overview-head">
           <div><h1 id="portfolioTitle">跨项目总览</h1><p>查看工作区所有项目的进度、风险和下一次交付。</p></div>
@@ -219,6 +224,10 @@
           <div class="card-head">
             <h2 id="today-action-title">今日行动</h2>
             <select id="todayActionOwner" class="scope-select" multiple data-empty-label="全部负责人" aria-label="按负责人筛选今日行动"></select>
+          </div>
+          <div class="action-group action-group-hitl" id="todayHitlGroup" hidden>
+            <div class="action-group-head"><h3>待人类决策（HITL）</h3><span id="todayHitlCount" class="empty"></span></div>
+            <ul id="todayHitlList" class="action-list"></ul>
           </div>
           <div class="action-group">
             <div class="action-group-head"><h3>进行中</h3><span id="todayDoingCount" class="empty"></span></div>
@@ -586,6 +595,20 @@
   </div>
   <div id="teamStackGrid" class="kanban-stack-grid"></div>
   <div id="teamStackDetail" class="kanban-stack-detail" aria-live="polite"></div>
+</dialog>
+
+<dialog id="decisionDialog" class="task-dialog decision-dialog" aria-labelledby="decisionDialogTitle">
+  <div class="decision-dialog-head">
+    <div>
+      <h2 id="decisionDialogTitle">AI 等待人类决策队列（HITL）</h2>
+      <p id="decisionDialogSummary" class="empty"></p>
+    </div>
+    <button type="button" id="closeDecisionDialog" class="btn-sm inspector-close" aria-label="关闭决策弹窗" title="关闭 (Esc)">✕</button>
+  </div>
+  <div class="decision-layout">
+    <div id="decisionList" class="decision-list" role="listbox" aria-label="决策列表"></div>
+    <div id="decisionDetail" class="decision-detail" aria-live="polite"></div>
+  </div>
 </dialog>
 
 <div id="toastStack" class="toast-stack" aria-live="polite" aria-atomic="false"></div>

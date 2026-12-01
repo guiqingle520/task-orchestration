@@ -64,6 +64,9 @@ milestones:
   - id: M21
     name: 操作手册同步 P0–P2 视觉升级与截图刷新
     due: 2026-12-05
+  - id: M22
+    name: Human-in-the-Loop 决策队列、--demo 沙盒与双语 README 收尾
+    due: 2026-12-10
 tasks:
   - id: T-16
     title: 编写 Antigravity 代理启动脚本并验证端口检测与启动参数
@@ -1231,6 +1234,72 @@ tasks:
     progress: 100
     actualStart: 2026-12-01
     actualEnd: 2026-12-01
+  - id: T-107
+    title: 实现 HITL 决策队列服务端存储、HTTP API、SSE 广播与 3 个 MCP Tools
+    owner: antigravity
+    milestone: M22
+    start: 2026-12-01
+    end: 2026-12-05
+    deps: [T-106]
+    status: done
+    progress: 100
+    actualStart: 2026-12-01
+    actualEnd: 2026-12-01
+  - id: T-108
+    title: 实现驾驶舱 HITL 顶栏 HUD 胶囊、今日行动置顶、双主题决策弹窗与 Toast 联动
+    owner: antigravity
+    milestone: M22
+    start: 2026-12-01
+    end: 2026-12-05
+    deps: [T-107]
+    status: done
+    progress: 100
+    actualStart: 2026-12-01
+    actualEnd: 2026-12-01
+  - id: T-109
+    title: 实现 npx task-cockpit --demo 零门槛演示沙盒、动态数据集与前端提示横幅
+    owner: antigravity
+    milestone: M22
+    start: 2026-12-01
+    end: 2026-12-05
+    deps: [T-108]
+    status: done
+    progress: 100
+    actualStart: 2026-12-01
+    actualEnd: 2026-12-01
+  - id: T-110
+    title: 拆分 README.zh-CN.md 并重写面向全球开发者的英文 README.md
+    owner: antigravity
+    milestone: M22
+    start: 2026-12-01
+    end: 2026-12-05
+    deps: [T-109]
+    status: done
+    progress: 100
+    actualStart: 2026-12-01
+    actualEnd: 2026-12-01
+  - id: T-111
+    title: 启动 --demo 自动拍摄 3 张新版高清实景截图并嵌入双语 README
+    owner: antigravity
+    milestone: M22
+    start: 2026-12-01
+    end: 2026-12-05
+    deps: [T-110]
+    status: done
+    progress: 100
+    actualStart: 2026-12-01
+    actualEnd: 2026-12-01
+  - id: T-112
+    title: 完成全量测试、npm pack --dry-run 打包审查与发版前检查
+    owner: antigravity
+    milestone: M22
+    start: 2026-12-01
+    end: 2026-12-05
+    deps: [T-111]
+    status: done
+    progress: 100
+    actualStart: 2026-12-01
+    actualEnd: 2026-12-01
 ---
 
 # 计划说明
@@ -1471,3 +1540,7 @@ tasks:
 变更记录:2026-12-01 antigravity 完成 T-105:补造多项目、Git 历史、双认领、团队配置与规划改期场景数据,统一重拍并核验其余 21 张手册截图(含 17-mobile-focus 与 18-plan-change),全手册 28 张截图已统一为 v1.6.0 视觉风格。
 
 变更记录:2026-12-01 antigravity 完成 T-106:修复暗黑模式弹框与卡片样式漏洞、统一全手册 28 张截图为暗黑主题(含 1 张浅色对比图)、升级 package.json 至 1.6.1 并推送 dev 与 v1.6.1 标签发布 GitHub Release。
+
+变更记录:2026-12-01 规划者按用户要求新增里程碑 M22(T-107 ~ T-112,2026-12-10 交付),涵盖 Human-in-the-Loop 决策队列、npx task-cockpit --demo 沙盒、双语 README 拆分、自动化截图与发版前全量检查,由 antigravity 承接。
+
+变更记录:2026-12-01 antigravity 完成 M22(T-107 ~ T-112):落地 HITL 决策队列(`server/decisions.mjs`、HTTP/SSE API、3 个 MCP Tools 与双主题 HUD/弹窗/Toast)、`npx task-cockpit --demo` 零门槛演示沙盒(`server/demo.mjs` + CLI)、`README.md`/`README.zh-CN.md` 拆分与 3 张 1440×900 `--demo` 实景截图替换，并完成 `npm test`、`npm run plan:check`、`npm pack --dry-run` 与 `git status` 收尾验收。

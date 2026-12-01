@@ -32,6 +32,7 @@
     "plugin.json",
     "mcp_config.json",
     "README.md",
+    "README.zh-CN.md",
     "AGENTS.md",
     "docs/M9_DESIGN.md"
   ],

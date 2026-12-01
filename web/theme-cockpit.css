@@ -166,7 +166,8 @@
 
 .dashboard[data-theme="dark"] :is(
   #syncGit, .overview-cta, .task-dialog button[type="submit"],
-  #claimAndCopyHandoffBtn, .portfolio-actions .portfolio-open
+  #claimAndCopyHandoffBtn, .portfolio-actions .portfolio-open,
+  button.decision-approve-btn
 ) {
   background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%);
   border-color: rgba(129, 140, 248, 0.55);
@@ -175,7 +176,8 @@
 }
 .dashboard[data-theme="dark"] :is(
   #syncGit, .overview-cta, .task-dialog button[type="submit"],
-  #claimAndCopyHandoffBtn, .portfolio-actions .portfolio-open
+  #claimAndCopyHandoffBtn, .portfolio-actions .portfolio-open,
+  button.decision-approve-btn
 ):hover:not(:disabled) {
   background: linear-gradient(135deg, #818cf8 0%, #6366f1 100%);
   border-color: rgba(165, 180, 252, 0.7);
@@ -429,6 +431,64 @@
 .dashboard[data-theme="dark"] .detail-claim-box { background: var(--panel-2); border-color: var(--b); color: var(--t); }
 .dashboard[data-theme="dark"] .inspector-progress-bar { background: rgba(255, 255, 255, 0.08); }
 .dashboard[data-theme="dark"] .inspector-dep { background: #0d0d12; border-color: var(--b); color: var(--acc-hi); }
+
+/* M22 Demo Banner & HITL Decision Queue (Dark) */
+.dashboard[data-theme="dark"] .demo-banner {
+  background: rgba(99, 102, 241, 0.12);
+  border-color: rgba(129, 140, 248, 0.34);
+  color: #c7d2fe;
+}
+.dashboard[data-theme="dark"] button.decision-hud-btn {
+  background: var(--panel-2);
+  border-color: var(--b);
+  color: var(--m);
+}
+.dashboard[data-theme="dark"] button.decision-hud-btn.has-pending {
+  background: rgba(251, 191, 36, 0.14);
+  border-color: rgba(251, 191, 36, 0.42);
+  color: #fde68a;
+}
+.dashboard[data-theme="dark"] .action-group-hitl {
+  background: rgba(251, 191, 36, 0.07);
+  border-color: rgba(251, 191, 36, 0.30);
+}
+.dashboard[data-theme="dark"] button.decision-resolve-cta {
+  background: rgba(251, 191, 36, 0.16);
+  border-color: rgba(251, 191, 36, 0.42);
+  color: #fde68a;
+}
+.dashboard[data-theme="dark"] button.decision-item { background: #101016; border-color: var(--b); color: var(--t); }
+.dashboard[data-theme="dark"] button.decision-item:hover { border-color: var(--b-strong); background: #171720; }
+.dashboard[data-theme="dark"] button.decision-item.sel { background: rgba(99, 102, 241, 0.16); border-color: rgba(129, 140, 248, 0.55); }
+.dashboard[data-theme="dark"] button.decision-option-card { background: #0d0d12; border-color: var(--b); color: var(--t); }
+.dashboard[data-theme="dark"] button.decision-option-card:hover:not(:disabled) { border-color: rgba(129, 140, 248, 0.45); }
+.dashboard[data-theme="dark"] button.decision-option-card.sel {
+  background: rgba(99, 102, 241, 0.16);
+  border-color: rgba(129, 140, 248, 0.65);
+  box-shadow: inset 0 0 0 1px rgba(129, 140, 248, 0.25);
+}
+.dashboard[data-theme="dark"] .decision-file-chip { background: #0d0d12; border-color: var(--b); color: #93c5fd; }
+.dashboard[data-theme="dark"] .task-dialog button.decision-approve-btn {
+  background: linear-gradient(180deg, #6366f1 0%, #4f46e5 100%);
+  border-color: rgba(129, 140, 248, 0.6);
+  color: #ffffff;
+  font-weight: 600;
+}
+.dashboard[data-theme="dark"] .task-dialog button.decision-reject-btn {
+  background: rgba(244, 63, 94, 0.20);
+  border-color: rgba(251, 113, 133, 0.55);
+  color: #fecdd3;
+}
+.dashboard[data-theme="dark"] .task-dialog button.decision-reject-btn:hover:not(:disabled) {
+  background: rgba(244, 63, 94, 0.24);
+  border-color: rgba(251, 113, 133, 0.65);
+}
+.dashboard[data-theme="dark"] .decision-resolved-banner { background: rgba(52, 211, 153, 0.10); border-color: rgba(52, 211, 153, 0.28); color: #a7f3d0; }
+.dashboard[data-theme="dark"] .decision-mcp-box { background: #09090d; border-color: var(--b); }
+.dashboard[data-theme="dark"] .decision-mcp-head { background: #101016; }
+.dashboard[data-theme="dark"] .decision-mcp-box pre { color: #a5f3fc; }
+.dashboard[data-theme="dark"] .toast-card.tone-decision { border-color: rgba(251, 191, 36, 0.45); }
+.dashboard[data-theme="dark"] .toast-decision { background: rgba(251, 191, 36, 0.16); border-color: rgba(251, 191, 36, 0.4); color: #fde68a; }
 
 
 /* ==========================================================================
@@ -798,3 +858,57 @@
 .dashboard[data-theme="light"] .inspector-commits li { background: #f8fafd; border-color: var(--b); }
 .dashboard[data-theme="light"] .inspector-progress-bar { background: #e2e8f0; }
 .dashboard[data-theme="light"] .inspector-dep { background: #ffffff; border-color: var(--b-strong); color: #4338ca; }
+
+/* M22 Demo Banner & HITL Decision Queue (Light) */
+.dashboard[data-theme="light"] .demo-banner {
+  background: #eef2ff;
+  border-color: #c7d2fe;
+  color: #3730a3;
+}
+.dashboard[data-theme="light"] button.decision-hud-btn {
+  background: #ffffff;
+  border-color: var(--b);
+  color: var(--m);
+}
+.dashboard[data-theme="light"] button.decision-hud-btn.has-pending {
+  background: #fffbeb;
+  border-color: #fcd34d;
+  color: #b45309;
+}
+.dashboard[data-theme="light"] .action-group-hitl {
+  background: #fffbeb;
+  border-color: #fde68a;
+}
+.dashboard[data-theme="light"] button.decision-resolve-cta {
+  background: #fef3c7;
+  border-color: #fcd34d;
+  color: #92400e;
+}
+.dashboard[data-theme="light"] button.decision-item { background: #f8fafd; border-color: var(--b); color: var(--t); }
+.dashboard[data-theme="light"] button.decision-item:hover { background: #f1f5f9; border-color: var(--b-strong); }
+.dashboard[data-theme="light"] button.decision-item.sel { background: #eef2ff; border-color: #6366f1; }
+.dashboard[data-theme="light"] button.decision-option-card { background: #ffffff; border-color: var(--b); color: var(--t); }
+.dashboard[data-theme="light"] button.decision-option-card:hover:not(:disabled) { border-color: #818cf8; }
+.dashboard[data-theme="light"] button.decision-option-card.sel {
+  background: #eef2ff;
+  border-color: #4f46e5;
+  box-shadow: inset 0 0 0 1px rgba(79, 70, 229, 0.22);
+}
+.dashboard[data-theme="light"] .decision-file-chip { background: #f1f5f9; border-color: var(--b); color: #1d4ed8; }
+.dashboard[data-theme="light"] .task-dialog button.decision-approve-btn {
+  background: linear-gradient(180deg, #6366f1 0%, #4f46e5 100%);
+  border-color: #4f46e5;
+  color: #ffffff;
+  font-weight: 600;
+}
+.dashboard[data-theme="light"] .task-dialog button.decision-reject-btn {
+  background: #fff1f2;
+  border-color: #fecdd3;
+  color: #be123c;
+}
+.dashboard[data-theme="light"] .decision-resolved-banner { background: #ecfdf5; border-color: #a7f3d0; color: #047857; }
+.dashboard[data-theme="light"] .decision-mcp-box { background: #f8fafd; border-color: var(--b); }
+.dashboard[data-theme="light"] .decision-mcp-head { background: #f1f5f9; }
+.dashboard[data-theme="light"] .decision-mcp-box pre { color: #0f172a; }
+.dashboard[data-theme="light"] .toast-card.tone-decision { border-color: #fcd34d; }
+.dashboard[data-theme="light"] .toast-decision { background: #fffbeb; border-color: #fcd34d; color: #b45309; }

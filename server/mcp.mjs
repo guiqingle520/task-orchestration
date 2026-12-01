@@ -14,6 +14,7 @@ import { filterTasks, followUpTasks } from '../web/m6.js';
 import { buildTaskHandoff, readyTasks } from '../web/task-handoff.js';
 import { checkTaskWrite, completeClaim } from './claims.mjs';
 import { mutateClaims, withClaimsSnapshot } from './claim-service.mjs';
+import { getDecisionSnapshot, listDecisionsSnapshot, requestDecision } from './decisions.mjs';
 import { atomicReplaceFile, PlanLockError, revisionOf } from './plan-lock.mjs';
 import { evaluateClaims } from '../web/claims.js';
 
@@ -158,6 +159,66 @@ export const MCP_TOOL_DEFINITIONS = [
   claimTool('plan_release_task', '释放认领。正常释放时提供执行人和租约代次，强制释放时提供原因。',
     ['id'], { ...forceFields, leaseId: { type: 'string' } }),
   {
+    name: 'plan_request_decision',
+    description: '当智能体遇到架构选型、高危变更或规格歧义时，向人类发起结构化决策请求并返回 WAIT_FOR_HUMAN。',
+    inputSchema: {
+      type: 'object',
+      required: ['actor', 'question'],
+      properties: {
+        projectId: { type: 'string', description: '项目 ID，默认使用工作区默认项目。' },
+        taskId: { type: 'string', description: '关联任务 ID（如 T-6）。' },
+        actor: { type: 'string', description: '发起请求的智能体或成员标识。' },
+        kind: { type: 'string', enum: ['choice', 'approval', 'input'], description: '决策类型：choice（多选一）/ approval（审批）/ input（文字答复）。' },
+        risk: { type: 'string', enum: ['normal', 'high'], description: '风险等级：normal 或 high。' },
+        question: { type: 'string', description: '需要人类裁决的具体问题。' },
+        context: { type: 'string', description: '背景上下文、权衡对比或影响说明。' },
+        options: {
+          type: 'array',
+          description: '可选方案列表（choice 类型必填）。',
+          items: {
+            type: 'object',
+            required: ['id', 'label'],
+            properties: {
+              id: { type: 'string' },
+              label: { type: 'string' },
+              desc: { type: 'string' },
+            },
+            additionalProperties: false,
+          },
+        },
+        filesTouched: { type: 'array', items: { type: 'string' }, description: '涉及的文件路径列表。' },
+        blocking: { type: 'boolean', description: '是否阻塞当前任务推进，默认 true。' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'plan_get_decision',
+    description: '按 decisionId 或 taskId 读取最新人类裁决结果及 nextAction（WAIT_FOR_HUMAN / RESUME_TASK / STOP_AND_REVISE）。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        projectId: { type: 'string', description: '项目 ID，默认使用工作区默认项目。' },
+        decisionId: { type: 'string', description: '决策编号，如 DEC-1。' },
+        taskId: { type: 'string', description: '按关联任务编号查询最新决策，如 T-6。' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'plan_list_decisions',
+    description: '列出指定项目待人类裁决或全部 HITL 决策队列。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        projectId: { type: 'string', description: '项目 ID，默认使用工作区默认项目。' },
+        status: { type: 'string', enum: ['pending', 'resolved', 'all'], description: '按状态筛选，默认 all。' },
+        taskId: { type: 'string', description: '按关联任务编号筛选。' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
     name: 'plan_spec',
     description: '读取计划规范、最小示例与模板。',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
@@ -247,6 +308,9 @@ export function createMcpService(rootDir = DEFAULT_ROOT, options = {}) {
     }
 
     if (claimActions.has(name)) return toolOk(mutateClaims(project, { ...input, action: claimActions.get(name) }, localToday()));
+    if (name === 'plan_request_decision') return toolOk(requestDecision(project, input));
+    if (name === 'plan_get_decision') return toolOk(getDecisionSnapshot(project, input));
+    if (name === 'plan_list_decisions') return toolOk({ ok: true, ...listDecisionsSnapshot(project, input) });
 
     if (name === 'plan_validate') {
       const snap = readPlanSnapshot(project);

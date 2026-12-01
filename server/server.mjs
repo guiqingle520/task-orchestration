@@ -18,6 +18,7 @@ import { createIntegrationService, IntegrationError } from './integrations.mjs';
 import { createFolderPicker, FolderPickerError } from './folder-picker.mjs';
 import { getClaimsSnapshot, mutateClaims, withClaimsSnapshot } from './claim-service.mjs';
 import { ClaimError, checkTaskWrite, claimsPath, completeClaim, readClaims, recordClaimEvent, writeClaims } from './claims.mjs';
+import { decisionsPath, listDecisionsSnapshot, requestDecision, resolveDecision } from './decisions.mjs';
 import { atomicReplaceFile, PlanLockError, revisionOf, withPlanLock } from './plan-lock.mjs';
 import {
   applyOwnerRenameToRoster, mergeOwnersWithPlan, normalizeOwnerName, normalizeOwnersConfig,
@@ -29,6 +30,7 @@ import { buildReport, computeCapacityMetrics, computeTimelineDiff } from '../web
 
 const root = join(fileURLToPath(new URL('..', import.meta.url)));
 const configRoot = process.env.TASK_COCKPIT_HOME || root;
+const demoMode = process.env.TASK_COCKPIT_DEMO === '1';
 const webDir = join(root, 'web');
 const port = Number(process.env.PORT || 5173);
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8' };
@@ -47,6 +49,12 @@ const integrations = createIntegrationService(configRoot, {
 });
 const watchers = new Map();
 
+function broadcastProjectChange(projectId) {
+  for (const [client, id] of clients) {
+    if (id === projectId) client.write('event: plan-change\ndata: changed\n\n');
+  }
+}
+
 // 监听目录以兼容编辑器通过重命名替换 plan.md 的保存方式。
 function watchProject(project) {
   if (watchers.has(project.id)) return;
@@ -55,14 +63,15 @@ function watchProject(project) {
   const planName = basename(project.planPath);
   const claimsName = basename(claimsPath(project.planPath));
   const ownersName = basename(ownersPath(project));
+  const decisionsName = basename(decisionsPath(project.planPath));
   try {
     const watcher = watch(dirname(project.planPath), (_event, filename) => {
       const name = filename && String(filename);
-      if (name && name !== planName && name !== claimsName && name !== ownersName) return;
+      if (name && name !== planName && name !== claimsName && name !== ownersName && name !== decisionsName) return;
       planChanged ||= !name || name === planName;
       clearTimeout(timer);
       timer = setTimeout(() => {
-        for (const [client, id] of clients) if (id === project.id) client.write('event: plan-change\ndata: changed\n\n');
+        broadcastProjectChange(project.id);
         if (!planChanged) return;
         planChanged = false;
         try {
@@ -393,7 +402,7 @@ createServer((req, res) => {
         actionBuckets.push(details.actions);
         return { ...summary, doingCount: details.doingCount, activeAgentCount: details.activeAgentCount };
       });
-      return json(res, 200, { today, default: registry.default, projects, todayActions: aggregatePortfolioActions(actionBuckets) });
+      return json(res, 200, { today, default: registry.default, demoMode, projects, todayActions: aggregatePortfolioActions(actionBuckets) });
     } catch { return json(res, 500, { message: '无法读取工作区项目列表' }); }
   }
   if (url.pathname === '/api/team' && req.method === 'GET') {
@@ -420,7 +429,7 @@ createServer((req, res) => {
         readOwnersFn: ({ id }) => readOwnersConfig(workspaces.get(id, registry)),
         teamConfig,
       });
-      return json(res, 200, overview);
+      return json(res, 200, { ...overview, demoMode });
     } catch (err) {
       return json(res, 500, { message: err.message || '无法生成团队负载与站会视图' });
     }
@@ -435,7 +444,7 @@ createServer((req, res) => {
         const metrics = compute(loaded.data, today);
         return { ...project, health: metrics.summary.health, overall: metrics.summary.overall, taskCount: loaded.data.tasks.length };
       });
-      return json(res, 200, { default: registry.default, projects });
+      return json(res, 200, { default: registry.default, demoMode, projects });
     } catch (err) { return json(res, 500, { message: err.message }); }
   }
   if (url.pathname === '/api/projects/preflight' && req.method === 'POST') {
@@ -508,6 +517,32 @@ createServer((req, res) => {
       catch (err) { planErrorResponse(res, err, 500); }
     });
   }
+  if (url.pathname === '/api/decisions' && req.method === 'GET') {
+    try {
+      return json(res, 200, listDecisionsSnapshot(project, {
+        status: url.searchParams.get('status') || 'all',
+        taskId: url.searchParams.get('taskId') || '',
+      }));
+    } catch (err) { return planErrorResponse(res, err, 500); }
+  }
+  if (url.pathname === '/api/decisions' && req.method === 'POST') {
+    return withJsonBody(req, res, 64 * 1024, (input) => {
+      try {
+        const result = requestDecision(project, input);
+        broadcastProjectChange(project.id);
+        json(res, 200, result);
+      } catch (err) { planErrorResponse(res, err, 500); }
+    });
+  }
+  if (url.pathname === '/api/decisions/resolve' && req.method === 'POST') {
+    return withJsonBody(req, res, 64 * 1024, (input) => {
+      try {
+        const result = resolveDecision(project, input);
+        broadcastProjectChange(project.id);
+        json(res, 200, result);
+      } catch (err) { planErrorResponse(res, err, 500); }
+    });
+  }
   if (url.pathname === '/api/capacity') {
     if (req.method === 'GET') return serveCapacity(res, project);
     if (req.method === 'POST') return withJsonBody(req, res, 256 * 1024, (input) => serveCapacity(res, project, input));
@@ -567,7 +602,7 @@ createServer((req, res) => {
     if (existsSync(project.planPath)) watchProject(project);
     const r = loadPlan(project);
     res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
-    return res.end(JSON.stringify({ ...r, projectId: project.id, errors: r.data ? validate(r.data) : r.error }));
+    return res.end(JSON.stringify({ ...r, projectId: project.id, demoMode, errors: r.data ? validate(r.data) : r.error }));
   }
   if (url.pathname === '/api/task' && req.method === 'POST') {
     return withJsonBody(req, res, 16 * 1024, (input) => {

@@ -13,7 +13,7 @@ import { buildTaskHandoff, readyTasks } from './task-handoff.js';
 import { installOwnerPanel, ownerLabel, UNASSIGNED } from './owner-panel.js';
 import { defaultClaimTtl, inferActorKind } from './claims.js';
 import { groupKanbanTasks, kanbanStatusTransition } from './kanban.js';
-import { diffExternalClaimUpdates, diffExternalTaskUpdates, installToastHost } from './toast.js';
+import { diffExternalClaimUpdates, diffExternalDecisionUpdates, diffExternalTaskUpdates, installToastHost } from './toast.js';
 import {
   computeMemberWorkload,
   computeStatusBreakdown,
@@ -72,10 +72,22 @@ let kanbanBusy = false;
 let lastNotifiedProjectId = null;
 let prevTaskSnapshot = null;
 let prevClaimsSnapshot = null;
+let decisionsSnapshot = { decisions: [], summary: { pending: 0, resolved: 0, total: 0 } };
+let prevDecisionsSnapshot = null;
+let decisionsSequence = 0;
+let activeDecisionId = null;
+let decisionDraftOption = null;
+let decisionDraftNote = '';
+let decisionBusy = false;
+let demoModeActive = false;
 let recentExternalDoneIds = new Set();
 let suppressToastUntil = 0;
 const markLocalWrite = (ms = 2500) => { suppressToastUntil = Date.now() + ms; };
-const toastHost = installToastHost($('toastStack'), { esc, onLocate: (taskId) => revealTimelineItem(taskId) });
+const toastHost = installToastHost($('toastStack'), {
+  esc,
+  onLocate: (taskId) => revealTimelineItem(taskId),
+  onOpenDecision: (decisionId) => openDecisionDialog(decisionId),
+});
 const taskFilterFields = { query: 'taskQuery', status: 'filterStatus', owner: 'filterOwner', milestone: 'filterMilestone' };
 const FILTER_STORAGE_PREFIX = 'task-orchestration.filters.';
 const OPEN_STATUSES = ['todo', 'doing', 'blocked'];
@@ -868,6 +880,7 @@ async function refreshProjects() {
   try {
     const res = await (await fetch('/api/projects')).json();
     if (portfolioActive || teamActive || sequence !== projectsSequence || !Array.isArray(res.projects)) return;
+    syncDemoBanner(res.demoMode);
     syncProjectOptions(res);
   } catch { /* 单项目回退 */ }
 }
@@ -903,6 +916,12 @@ function clearPlan() {
   claimsSnapshot = null;
   claimsFetchFailed = false;
   claimsSequence++;
+  decisionsSnapshot = { decisions: [], summary: { pending: 0, resolved: 0, total: 0 } };
+  prevDecisionsSnapshot = null;
+  decisionsSequence++;
+  activeDecisionId = null;
+  if ($('decisionDialog')?.open) $('decisionDialog').close?.();
+  renderDecisionHud();
   lastNotifiedProjectId = null;
   prevTaskSnapshot = null;
   prevClaimsSnapshot = null;
@@ -978,6 +997,8 @@ async function enterTimeMachine() {
     }
     isTimeMachine = true;
     ownerPanel.close();
+    if ($('decisionDialog')?.open) $('decisionDialog').close?.();
+    renderDecisionHud();
     resetPlanGesture();
     for (const id of ['taskDialog', 'milestoneDialog', 'planEditDialog', 'webhookDialog']) if ($(id)?.open) $(id).close();
     editingTask = taskEditBase = milestoneEditBase = planConfirmation = null;
@@ -1019,7 +1040,9 @@ function exitTimeMachine(restore = true) {
   }
   if (restore) {
     setPlanAvailable(true);
+    renderDecisionHud();
     renderAll(false);
+    void refreshDecisions();
   }
 }
 
@@ -1348,6 +1371,11 @@ document.addEventListener('click', (e) => {
     revealTimelineItem(followUp.dataset.followTask);
     return;
   }
+  const openDec = e.target.closest('[data-open-decision]');
+  if (openDec && last && !isTimeMachine) {
+    openDecisionDialog(openDec.dataset.openDecision);
+    return;
+  }
   const quickEdit = e.target.closest('[data-quick-edit]');
   if (quickEdit && last && !isTimeMachine) {
     const task = last.data.tasks.find((item) => item.id === quickEdit.dataset.quickEdit);
@@ -1548,6 +1576,7 @@ function updateWorkspaceNav() {
       if (last && !planGesture) renderGantt(last.data, last.m);
     });
   }
+  renderDecisionHud();
   return wasPortfolio !== portfolioActive || wasTeam !== teamActive;
 }
 
@@ -1568,6 +1597,7 @@ async function refresh(opts) {
     return;
   }
   if (sequence !== refreshSequence) return;
+  syncDemoBanner(res.demoMode);
   showErrors(res.errors?.length ? res.errors : res.message ? [res.message] : []);
   if (!res.data || !Array.isArray(res.data.tasks) || res.errors?.length) {
     if (!isTimeMachine) {
@@ -1602,6 +1632,7 @@ async function refresh(opts) {
   lastNotifiedProjectId = last.projectId;
   prevTaskSnapshot = last.data.tasks;
   void refreshClaims({ fromSse });
+  void refreshDecisions({ fromSse });
   $('updated').textContent = '更新于 ' + new Date().toLocaleTimeString();
   const linked = pendingTaskLink;
   pendingTaskLink = null;
@@ -1999,6 +2030,28 @@ function openHandoffModal(taskId) {
 }
 
 function renderTodayActions(data, m) {
+  const hitlItems = isTimeMachine ? [] : (decisionsSnapshot?.decisions || []).filter((item) => item.status === 'pending');
+  if ($('todayHitlGroup')) $('todayHitlGroup').hidden = hitlItems.length === 0;
+  if ($('todayHitlCount')) $('todayHitlCount').textContent = `${hitlItems.length} 项`;
+  if ($('todayHitlList')) {
+    renderMarkup($('todayHitlList'), hitlItems.map((d) => {
+      const wait = formatDecisionWait(d.createdAt);
+      const riskChip = d.risk === 'high'
+        ? '<span class="status-chip red">高危审批</span>'
+        : '<span class="status-chip yellow">待决策</span>';
+      const taskChip = d.taskId ? `<code class="inspector-dep">${esc(d.taskId)}</code> ` : '';
+      return `<li class="action-item action-item-hitl">
+        <div class="action-item-main">
+          ${riskChip}
+          <div class="action-item-info">
+            <button type="button" class="action-task-title" data-open-decision="${esc(d.id)}">${taskChip}${esc(d.question)}</button>
+            <span class="action-item-reason">🤖 ${esc(d.actor)} · ${esc(d.id)} · 已等待 ${esc(wait)}</span>
+          </div>
+        </div>
+        <div class="action-item-buttons"><button type="button" class="decision-resolve-cta" data-open-decision="${esc(d.id)}">立即裁决</button></div>
+      </li>`;
+    }).join(''));
+  }
   const ownerSelect = $('todayActionOwner');
   if (ownerSelect) {
     const owners = getMergedOwners(data);
@@ -3571,8 +3624,273 @@ const ownerPanel = installOwnerPanel($, {
   },
 });
 setPlanAvailable(false);
+renderDecisionHud();
 refresh();
 refreshProjects();
 bindEventsStream();
 // 监听不可用时仍可恢复更新。
 setInterval(refresh, 5000);
+
+function syncDemoBanner(isDemo) {
+  if (typeof isDemo === 'boolean') demoModeActive = isDemo;
+  if ($('demoBanner')) $('demoBanner').hidden = !demoModeActive;
+}
+
+function formatDecisionWait(iso) {
+  const ts = Date.parse(iso);
+  if (!Number.isFinite(ts)) return '刚刚';
+  const mins = Math.max(0, Math.floor((Date.now() - ts) / 60_000));
+  if (mins < 1) return '刚刚';
+  if (mins < 60) return `${mins} 分钟`;
+  if (mins < 1440) return `${Math.floor(mins / 60)} 小时`;
+  return `${Math.floor(mins / 1440)} 天`;
+}
+
+function renderDecisionHud() {
+  const btn = $('decisionHudBtn');
+  if (!btn) return;
+  const hidden = !last || isTimeMachine || portfolioActive || teamActive;
+  btn.hidden = hidden;
+  const pending = decisionsSnapshot?.summary?.pending || 0;
+  btn.classList?.toggle?.('has-pending', pending > 0);
+  if ($('decisionHudLabel')) {
+    $('decisionHudLabel').textContent = pending > 0 ? `⚠ ${pending} 待决策` : '决策 0';
+  }
+}
+
+function decisionMcpPayload(d, optId, note) {
+  if (!d) return {};
+  const resolved = d.status !== 'pending';
+  const previewStatus = resolved ? d.status : (d.kind === 'input' ? 'answered' : 'approved');
+  const nextAction = resolved
+    ? (d.status === 'rejected' ? 'STOP_AND_REVISE' : 'RESUME_TASK')
+    : 'RESUME_TASK';
+  return {
+    ok: true,
+    decisionId: d.id,
+    taskId: d.taskId,
+    status: previewStatus,
+    selectedOption: resolved ? d.selectedOption : (d.options?.length ? (optId || null) : null),
+    humanNote: resolved ? (d.humanNote || '') : (note || ''),
+    nextAction,
+  };
+}
+
+function updateDecisionPreview(d) {
+  const pre = $('decisionMcpPreview');
+  if (!pre || !d) return;
+  pre.textContent = JSON.stringify(decisionMcpPayload(d, decisionDraftOption, decisionDraftNote), null, 2);
+}
+
+function selectActiveDecision(id) {
+  const list = decisionsSnapshot?.decisions || [];
+  const next = list.find((item) => item.id === id)
+    || list.find((item) => item.status === 'pending')
+    || list[0]
+    || null;
+  activeDecisionId = next?.id || null;
+  decisionDraftOption = next?.selectedOption || next?.options?.[0]?.id || null;
+  decisionDraftNote = next?.humanNote || '';
+  return next;
+}
+
+function renderDecisionDialog() {
+  const listEl = $('decisionList');
+  const detailEl = $('decisionDetail');
+  const summaryEl = $('decisionDialogSummary');
+  if (!listEl || !detailEl) return;
+  const decisions = decisionsSnapshot?.decisions || [];
+  const summary = decisionsSnapshot?.summary || { pending: 0, resolved: 0, total: decisions.length };
+  if (summaryEl) {
+    summaryEl.textContent = `待裁决 ${summary.pending} 项 · 已处理 ${summary.resolved} 项`;
+  }
+  const active = decisions.find((item) => item.id === activeDecisionId) || selectActiveDecision(null);
+  const statusLabel = { pending: '待裁决', approved: '已批准', rejected: '已驳回', answered: '已答复' };
+
+  renderMarkup(listEl, decisions.map((d) => {
+    const isSel = active?.id === d.id;
+    const wait = d.status === 'pending' ? formatDecisionWait(d.createdAt) : '已结束';
+    return `<button type="button" class="decision-item ${isSel ? 'sel' : ''} st-${esc(d.status)}" data-select-decision="${esc(d.id)}" role="option" aria-selected="${isSel}">
+      <div class="decision-item-top">
+        <span class="decision-actor">🤖 ${esc(d.actor)}</span>
+        <span class="status-chip ${d.status === 'pending' ? (d.risk === 'high' ? 'red' : 'yellow') : (d.status === 'rejected' ? 'red' : 'green')}">${statusLabel[d.status] || esc(d.status)}</span>
+      </div>
+      <div class="decision-item-question">${esc(d.question)}</div>
+      <div class="decision-item-meta">${esc(d.id)}${d.taskId ? ` · ${esc(d.taskId)}` : ''}${d.risk === 'high' ? ' · 高危' : ''} · ${esc(wait)}</div>
+    </button>`;
+  }).join('') || '<div class="decision-empty">当前项目暂无 AI 决策请求。</div>');
+
+  if (!active) {
+    renderMarkup(detailEl, '<div class="decision-empty">选择左侧决策项以查看上下文，或等待 Agent 通过 MCP `plan_request_decision` 发起提问。</div>');
+    return;
+  }
+
+  const isPending = active.status === 'pending';
+  const filesHtml = active.filesTouched?.length
+    ? `<div class="decision-files">${active.filesTouched.map((file) => `<code class="decision-file-chip">${esc(file)}</code>`).join('')}</div>`
+    : '';
+  const optionsHtml = active.options?.length
+    ? `<div class="decision-options">${active.options.map((opt) => {
+      const checked = isPending ? decisionDraftOption === opt.id : active.selectedOption === opt.id;
+      return `<button type="button" class="decision-option-card ${checked ? 'sel' : ''}" data-decision-option="${esc(opt.id)}" ${isPending ? '' : 'disabled'}>
+        <div class="decision-option-head"><strong>${esc(opt.label)}</strong><code>${esc(opt.id)}</code></div>
+        ${opt.desc ? `<p>${esc(opt.desc)}</p>` : ''}
+      </button>`;
+    }).join('')}</div>`
+    : '';
+
+  const approveLabel = active.kind === 'input' ? '✓ 发送答复并唤醒 Agent' : '✓ 确认裁决并唤醒 Agent';
+  const actionHtml = isPending
+    ? `<div class="decision-actions">
+        <button type="button" class="decision-reject-btn" id="decisionRejectBtn" ${decisionBusy ? 'disabled' : ''}>✕ 驳回并要求重做</button>
+        <button type="button" class="decision-approve-btn" id="decisionApproveBtn" ${decisionBusy ? 'disabled' : ''}>${approveLabel}</button>
+      </div>`
+    : `<p class="decision-resolved-banner">已由 <strong>${esc(active.resolvedBy || 'human')}</strong> 于 ${esc((active.resolvedAt || '').slice(0, 19).replace('T', ' '))} 裁决为「${statusLabel[active.status] || esc(active.status)}」</p>`;
+
+  renderMarkup(detailEl, `<div class="decision-detail-card">
+    <div class="decision-detail-head">
+      <div class="inspector-id-row">
+        <span class="detail-label">${esc(active.id)}</span>
+        ${active.taskId ? `<button type="button" class="btn-sm" data-decision-jump="${esc(active.taskId)}">定位 ${esc(active.taskId)}</button>` : ''}
+        <span class="status-chip">${esc(active.actor)}</span>
+        ${active.risk === 'high' ? '<span class="status-chip red">高危变更审批</span>' : ''}
+        ${active.blocking ? '<span class="status-chip yellow">阻塞等待中</span>' : ''}
+      </div>
+    </div>
+    <h3 class="decision-question">${esc(active.question)}</h3>
+    ${active.context ? `<p class="decision-context">${esc(active.context)}</p>` : ''}
+    ${filesHtml}
+    ${optionsHtml}
+    <label class="decision-note-label">人类补充指令 / 裁决备注
+      <textarea id="decisionHumanNote" rows="2" placeholder="向 Agent 补充架构约束、验收条件或返工说明…" ${isPending ? '' : 'readonly'}>${esc(isPending ? decisionDraftNote : (active.humanNote || ''))}</textarea>
+    </label>
+    <p id="decisionActionStatus" class="empty" role="status"></p>
+    ${actionHtml}
+    <div class="decision-mcp-box">
+      <div class="decision-mcp-head"><span>MCP 实时回传载荷预览（<code>plan_get_decision</code>）</span></div>
+      <pre id="decisionMcpPreview"></pre>
+    </div>
+  </div>`);
+  updateDecisionPreview(active);
+}
+
+function openDecisionDialog(decisionId = null) {
+  if (!last || isTimeMachine) return;
+  selectActiveDecision(decisionId);
+  renderDecisionDialog();
+  $('decisionDialog')?.showModal?.();
+}
+
+async function refreshDecisions(opts) {
+  if (!last || isTimeMachine || portfolioActive || teamActive) {
+    renderDecisionHud();
+    return;
+  }
+  const fromSse = Boolean(opts?.fromSse);
+  const { projectId, epoch } = last;
+  const seq = ++decisionsSequence;
+  try {
+    const response = await fetch(apiUrl('/api/decisions', projectId));
+    const data = await response.json();
+    if (!last || seq !== decisionsSequence || epoch !== workspaceEpoch || last.projectId !== projectId) return;
+    if (!response.ok || !Array.isArray(data?.decisions)) {
+      decisionsSnapshot = { decisions: [], summary: { pending: 0, resolved: 0, total: 0 } };
+      renderDecisionHud();
+      renderTodayActions(last.data, last.m);
+      return;
+    }
+    const prevForToast = (fromSse && lastNotifiedProjectId === projectId) ? prevDecisionsSnapshot : null;
+    decisionsSnapshot = data;
+    prevDecisionsSnapshot = data.decisions;
+    if (fromSse && !(portfolioActive || teamActive) && prevForToast && Date.now() > suppressToastUntil) {
+      for (const notice of diffExternalDecisionUpdates(prevForToast, data.decisions)) {
+        toastHost.push(notice);
+      }
+    }
+    renderDecisionHud();
+    renderTodayActions(last.data, last.m);
+    if ($('decisionDialog')?.open) renderDecisionDialog();
+  } catch {
+    if (!last || seq !== decisionsSequence || epoch !== workspaceEpoch) return;
+    decisionsSnapshot = { decisions: [], summary: { pending: 0, resolved: 0, total: 0 } };
+    renderDecisionHud();
+  }
+}
+
+async function resolveActiveDecision(resolution) {
+  if (!last || isTimeMachine || decisionBusy) return;
+  const active = decisionsSnapshot?.decisions?.find((item) => item.id === activeDecisionId);
+  if (!active || active.status !== 'pending') return;
+  const statusEl = $('decisionActionStatus');
+  decisionBusy = true;
+  if ($('decisionApproveBtn')) $('decisionApproveBtn').disabled = true;
+  if ($('decisionRejectBtn')) $('decisionRejectBtn').disabled = true;
+  if (statusEl) statusEl.textContent = '正在写回裁决结果…';
+  try {
+    markLocalWrite();
+    const res = await fetch(apiUrl('/api/decisions/resolve', last.projectId), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        id: active.id,
+        resolution,
+        selectedOption: active.options?.length ? decisionDraftOption : null,
+        humanNote: decisionDraftNote,
+        resolvedBy: 'human',
+      }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body?.message || '裁决提交失败');
+    decisionBusy = false;
+    await refreshDecisions({ fromSse: false });
+    activeDecisionId = active.id;
+    renderDecisionDialog();
+  } catch (err) {
+    decisionBusy = false;
+    if ($('decisionApproveBtn')) $('decisionApproveBtn').disabled = false;
+    if ($('decisionRejectBtn')) $('decisionRejectBtn').disabled = false;
+    if (statusEl) statusEl.textContent = err.message || '裁决提交失败';
+  }
+}
+
+$('decisionHudBtn')?.addEventListener('click', () => openDecisionDialog());
+$('closeDecisionDialog')?.addEventListener('click', () => $('decisionDialog')?.close?.());
+$('decisionList')?.addEventListener('click', (e) => {
+  const btn = e.target?.closest?.('[data-select-decision]');
+  if (!btn) return;
+  selectActiveDecision(btn.dataset.selectDecision);
+  renderDecisionDialog();
+});
+$('decisionDetail')?.addEventListener('click', (e) => {
+  const optBtn = e.target?.closest?.('[data-decision-option]');
+  if (optBtn) {
+    decisionDraftOption = optBtn.dataset.decisionOption;
+    $('decisionDetail')?.querySelectorAll?.('[data-decision-option]')?.forEach?.((el) => {
+      el.classList?.toggle?.('sel', el.dataset.decisionOption === decisionDraftOption);
+    });
+    const active = decisionsSnapshot?.decisions?.find((item) => item.id === activeDecisionId);
+    updateDecisionPreview(active);
+    return;
+  }
+  const jumpBtn = e.target?.closest?.('[data-decision-jump]');
+  if (jumpBtn) {
+    const taskId = jumpBtn.dataset.decisionJump;
+    $('decisionDialog')?.close?.();
+    revealTimelineItem(taskId);
+    return;
+  }
+  if (e.target?.closest?.('#decisionApproveBtn')) {
+    const active = decisionsSnapshot?.decisions?.find((item) => item.id === activeDecisionId);
+    void resolveActiveDecision(active?.kind === 'input' ? 'answered' : 'approved');
+    return;
+  }
+  if (e.target?.closest?.('#decisionRejectBtn')) {
+    void resolveActiveDecision('rejected');
+  }
+});
+$('decisionDetail')?.addEventListener('input', (e) => {
+  if (e.target?.id !== 'decisionHumanNote') return;
+  decisionDraftNote = e.target.value;
+  const active = decisionsSnapshot?.decisions?.find((item) => item.id === activeDecisionId);
+  updateDecisionPreview(active);
+});
