@@ -291,6 +291,9 @@
 .dashboard[data-theme="dark"] :is(.lgroup, .gband, .lrow, .band):hover { background: rgba(255, 255, 255, 0.035); }
 .dashboard[data-theme="dark"] :is(.lgroup, .lrow, .band).sel { background: rgba(99, 102, 241, 0.14); }
 .dashboard[data-theme="dark"] .lrow.sel { box-shadow: inset 3px 0 0 var(--acc-hi); }
+.dashboard[data-theme="dark"] .lrow.st-row-doing { background: rgba(99, 102, 241, 0.07); box-shadow: inset 3px 0 0 var(--acc-hi); }
+.dashboard[data-theme="dark"] .lrow.st-row-doing.sel { background: rgba(99, 102, 241, 0.14); }
+.dashboard[data-theme="dark"] .claim-chip.unclaimed { background: rgba(148, 163, 184, 0.10); color: var(--m); border-color: rgba(148, 163, 184, 0.28); }
 .dashboard[data-theme="dark"] .gl { background: rgba(255, 255, 255, 0.045); }
 .dashboard[data-theme="dark"] .we { background: rgba(255, 255, 255, 0.02); }
 .dashboard[data-theme="dark"] .pbar { background: rgba(255, 255, 255, 0.08); }
@@ -382,7 +385,20 @@
 .dashboard[data-theme="dark"] .team-heat-cell.normal,
 .dashboard[data-theme="dark"] td.l1 { background: rgba(52, 211, 153, 0.14); color: #6ee7b7; border-color: rgba(52, 211, 153, 0.3); }
 .dashboard[data-theme="dark"] .claim-item,
-.dashboard[data-theme="dark"] .claim-event-item { background: var(--panel-2); border-color: var(--b); }
+.dashboard[data-theme="dark"] .claim-event-item,
+.dashboard[data-theme="dark"] .live-claim-item,
+.dashboard[data-theme="dark"] .handoff-claim-box,
+.dashboard[data-theme="dark"] .claim-banner { background: var(--panel-2); border-color: var(--b); color: var(--t); }
+.dashboard[data-theme="dark"] .live-claim-item.stale,
+.dashboard[data-theme="dark"] .claim-banner.stale { background: rgba(251, 191, 36, 0.10); border-color: rgba(251, 191, 36, 0.32); color: #fcd34d; }
+.dashboard[data-theme="dark"] .claim-banner.active { background: rgba(99, 102, 241, 0.14); border-color: rgba(129, 140, 248, 0.36); color: #c7d2fe; }
+.dashboard[data-theme="dark"] .claim-banner.history { background: rgba(148, 163, 184, 0.10); color: var(--m); }
+.dashboard[data-theme="dark"] .live-claim-note { background: #0d0d12; border-color: var(--b); color: var(--t); }
+.dashboard[data-theme="dark"] .ev-type { background: rgba(148, 163, 184, 0.14); color: var(--t); border: 1px solid var(--b); }
+.dashboard[data-theme="dark"] .tm-banner strong { color: #fef3c7; }
+.dashboard[data-theme="dark"] .tm-frame-info .tm-badge { background: rgba(251, 191, 36, 0.18); color: #fde68a; border: 1px solid rgba(251, 191, 36, 0.34); }
+.dashboard[data-theme="dark"] .team-state-badge.normal { background: rgba(52, 211, 153, 0.16); color: #6ee7b7; border: 1px solid rgba(52, 211, 153, 0.30); }
+.dashboard[data-theme="dark"] .team-state-badge.multi { background: rgba(251, 191, 36, 0.16); color: #fcd34d; border: 1px solid rgba(251, 191, 36, 0.30); }
 
 .dashboard[data-theme="dark"] dialog.task-dialog {
   background: #14141a;
@@ -393,7 +409,12 @@
 .dashboard[data-theme="dark"] dialog.task-dialog::backdrop { background: rgba(4, 4, 8, 0.72); backdrop-filter: blur(6px); }
 .dashboard[data-theme="dark"] .task-dialog :where(input:not([type="checkbox"]):not([type="radio"]), select, textarea) { background: #0d0d12; color: var(--t); border-color: var(--b); }
 .dashboard[data-theme="dark"] .task-dialog input[readonly] { background: #1a1a22; color: var(--m); }
-.dashboard[data-theme="dark"] .task-dialog select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%23a1a1aa' d='M2.5 4.5 6 8l3.5-3.5z'/%3E%3C/svg%3E"); }
+.dashboard[data-theme="dark"] .task-dialog select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%23a1a1aa' d='M2.5 4.5 6 8l3.5-3.5z'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  background-size: 12px 12px;
+}
 .dashboard[data-theme="dark"] .picker-popup { background: #14141a; color: var(--t); border-color: var(--b-strong); box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65); }
 .dashboard[data-theme="dark"] .picker-query { background: #0d0d12; color: var(--t); border-color: var(--b); }
 .dashboard[data-theme="dark"] .picker-option:hover,

@@ -61,6 +61,9 @@ milestones:
   - id: M20
     name: 时间线工具栏瘦身与右侧 Inspector 抽屉升级
     due: 2026-12-04
+  - id: M21
+    name: 操作手册同步 P0–P2 视觉升级与截图刷新
+    due: 2026-12-05
 tasks:
   - id: T-16
     title: 编写 Antigravity 代理启动脚本并验证端口检测与启动参数
@@ -1173,6 +1176,61 @@ tasks:
     progress: 100
     actualStart: 2026-11-30
     actualEnd: 2026-11-30
+  - id: T-102
+    title: 搭建示例项目与无头浏览器截图脚本,启动驾驶舱做一轮视觉验证
+    owner: antigravity
+    milestone: M21
+    start: 2026-12-01
+    end: 2026-12-01
+    deps: [T-101]
+    status: done
+    progress: 100
+    actualStart: 2026-12-01
+    actualEnd: 2026-12-01
+  - id: T-103
+    title: 刷新 docs/images/user-manual 截图并新增 Inspector 抽屉与主题切换截图
+    owner: antigravity
+    milestone: M21
+    start: 2026-12-02
+    end: 2026-12-03
+    deps: [T-102]
+    status: done
+    progress: 100
+    actualStart: 2026-12-01
+    actualEnd: 2026-12-01
+  - id: T-104
+    title: 更新 USER_MANUAL.md 版本说明与操作描述并通过 plan:check 与 npm test
+    owner: antigravity
+    milestone: M21
+    start: 2026-12-04
+    end: 2026-12-05
+    deps: [T-103]
+    status: done
+    progress: 100
+    actualStart: 2026-12-01
+    actualEnd: 2026-12-01
+  - id: T-105
+    title: 为其余手册场景(多项目、Git 历史、认领、团队、弹窗)构造示例数据并统一重拍截图
+    owner: antigravity
+    milestone: M21
+    start: 2026-12-01
+    end: 2026-12-05
+    deps: [T-104]
+    status: done
+    progress: 100
+    actualStart: 2026-12-01
+    actualEnd: 2026-12-01
+  - id: T-106
+    title: 升级版本至 1.6.1,推送仓库与 v1.6.1 标签并发布版本更新说明
+    owner: antigravity
+    milestone: M21
+    start: 2026-12-01
+    end: 2026-12-01
+    deps: [T-105]
+    status: done
+    progress: 100
+    actualStart: 2026-12-01
+    actualEnd: 2026-12-01
 ---
 
 # 计划说明
@@ -1404,3 +1462,12 @@ tasks:
 
 变更记录:2026-11-30 规划者按用户要求新增里程碑 M20（T-99 ~ T-101，2026-12-04 交付），实施时间线工具栏瘦身（P1）与右侧结构化 Inspector 抽屉（P2），由 antigravity 承接。
 变更记录:2026-11-30 antigravity 完成 M20（T-99 ~ T-101）：实现时间线顶部工具栏瘦身（`#gctrl` 上移主控条、单行紧凑 `#taskFilters`、`#timelineExtraTools` 默认折叠、`#gantt` 高度提升）与右侧结构化 Inspector 抽屉（`.timeline-stage.has-detail` 并排联动、`data-close-detail` / `Esc` 收起、结构化进度/排期/M9 认领/Git 提交/操作栏卡片），全量测试通过。
+-12-01 规划者按用户要求新增里程碑 M21(T-102 ~ T-104,2026-12-05 交付),验证 P0–P2 视觉升级并同步更新操作手册截图与操作描述,由 antigravity 承接。
+
+变更记录:2026-12-01 antigravity 完成 M21(T-102 ~ T-104):用示例项目「支付服务升级」和无头 Edge 做视觉验证,刷新 01/04/07/20/23 截图并新增 27(Inspector 抽屉)与 29(暗黑主题)截图;验证中顺手修复暗黑模式进行中行与「待认领」徽章底色、浅色里程碑表「查看阶段任务」按钮被裁切、抽屉内徽章拉伸;手册新增主题切换与 Inspector 章节并更新工具栏描述;npm test 99 项通过。
+
+变更记录:2026-12-01 规划者按用户要求在 M21 新增 T-105(依赖 T-104),为剩余手册截图构造多项目、Git 历史、认领、团队与弹窗场景数据并统一重拍。
+
+变更记录:2026-12-01 antigravity 完成 T-105:补造多项目、Git 历史、双认领、团队配置与规划改期场景数据,统一重拍并核验其余 21 张手册截图(含 17-mobile-focus 与 18-plan-change),全手册 28 张截图已统一为 v1.6.0 视觉风格。
+
+变更记录:2026-12-01 antigravity 完成 T-106:修复暗黑模式弹框与卡片样式漏洞、统一全手册 28 张截图为暗黑主题(含 1 张浅色对比图)、升级 package.json 至 1.6.1 并推送 dev 与 v1.6.1 标签发布 GitHub Release。

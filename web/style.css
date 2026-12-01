@@ -412,6 +412,9 @@ td.l1{background:#dcfce7}td.l2{background:#fef3c7}td.l3{background:#fecaca;font-
 .ms-progress-cell span { font-size:11px; font-weight:600; color:var(--t); min-width:30px; text-align:right; }
 .ms-forecast { display:block; font-size:11px; color:var(--r); }
 .ms-table-wrap { height:270px; overflow:auto; }
+.dashboard .ms-table .ms-progress-cell { min-width:70px; }
+.dashboard .ms-table td.ms-action-cell .stage-jump { padding:2px 6px; font-size:11px; white-space:nowrap; }
+.dashboard .ms-table :is(th,td) { padding-left:6px; padding-right:6px; }
 .ms-search { min-height:28px; padding:3px 8px; border:1px solid var(--b); border-radius:6px; font:inherit; font-size:12px; min-width:160px; max-width:220px; }
 .ms-pagination { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-top:10px; }
 .ms-page-btns { display:flex; align-items:center; gap:4px; flex-wrap:wrap; }
@@ -1899,6 +1902,7 @@ tr.state-normal .team-matrix-member { border-left-color:#16a34a; }
   border:1px solid var(--b);
   background:var(--c);
 }
+.dashboard .detail-claim-box .claim-chip { justify-self:start; width:fit-content; }
 .dashboard .inspector-section {
   display:grid;
   gap:6px;
