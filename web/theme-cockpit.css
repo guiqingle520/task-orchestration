@@ -184,13 +184,22 @@
 .dashboard[data-theme="dark"] .seg { background: #0b0b0f; border: 1px solid var(--b); padding: 2px; border-radius: 8px; }
 .dashboard[data-theme="dark"] .seg button { background: transparent; border-color: transparent; color: var(--m); }
 .dashboard[data-theme="dark"] .seg button.on,
+.dashboard[data-theme="dark"] .gctrl .seg button.on,
 .dashboard[data-theme="dark"] .gctrl button.on,
-.dashboard[data-theme="dark"] .filter-preset-btn.on,
 .dashboard[data-theme="dark"] .ms-page-btns .btn-sm.on {
-  background: var(--panel-hover);
-  color: #fff;
-  border-color: rgba(129, 140, 248, 0.45);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  background: #282838;
+  color: #ffffff;
+  font-weight: 600;
+  border-color: rgba(129, 140, 248, 0.48);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.10);
+}
+.dashboard[data-theme="dark"] .filter-preset-btn.on,
+.dashboard[data-theme="dark"] .task-filter-presets .filter-preset-btn.on {
+  background: #6366f1;
+  color: #ffffff;
+  font-weight: 600;
+  border-color: #6366f1;
+  box-shadow: 0 1px 6px rgba(99, 102, 241, 0.35);
 }
 
 .dashboard[data-theme="dark"] .theme-toggle-btn {
@@ -309,6 +318,8 @@
 .dashboard[data-theme="dark"] .bar.gsum i { background: var(--ms); }
 .dashboard[data-theme="dark"] .bar.ghost { border-color: rgba(148, 163, 184, 0.55); background: rgba(148, 163, 184, 0.08); }
 
+.dashboard[data-theme="dark"] .msline { border-left-color: rgba(167, 139, 250, 0.24); transition: opacity 0.15s ease, border-color 0.15s ease; }
+.dashboard[data-theme="dark"] .msline.sel { border-left-color: var(--acc-hi); opacity: 1; }
 .dashboard[data-theme="dark"] .msline em {
   background: rgba(17, 17, 21, 0.88);
   color: #c4b5fd;
@@ -316,9 +327,10 @@
   border-radius: 4px;
   backdrop-filter: blur(4px);
 }
-.dashboard[data-theme="dark"] .deps path { stroke: rgba(148, 163, 184, 0.35); }
-.dashboard[data-theme="dark"] .deps path.crit { stroke: var(--r); }
-.dashboard[data-theme="dark"] .deps path.sel { stroke: var(--acc-hi); }
+.dashboard[data-theme="dark"] .deps path:not(.dep-hit):not(.dep-draft) { stroke: rgba(148, 163, 184, 0.55); opacity: 0.35; transition: opacity 0.15s ease; }
+.dashboard[data-theme="dark"] .deps path.crit { stroke: var(--r); opacity: 0.68; }
+.dashboard[data-theme="dark"] .deps path.hl,
+.dashboard[data-theme="dark"] .deps path.sel { stroke: var(--acc-hi); opacity: 1; }
 
 .dashboard[data-theme="dark"] .tm-banner,
 .dashboard[data-theme="dark"] .time-machine-bar { background: rgba(251, 191, 36, 0.12); border-color: rgba(251, 191, 36, 0.36); color: #fde68a; }
@@ -559,14 +571,22 @@
   box-shadow: none;
 }
 .dashboard[data-theme="light"] .seg button.on,
+.dashboard[data-theme="light"] .gctrl .seg button.on,
 .dashboard[data-theme="light"] .gctrl button.on,
-.dashboard[data-theme="light"] .filter-preset-btn.on,
 .dashboard[data-theme="light"] .ms-page-btns .btn-sm.on {
   background: #ffffff;
   color: #4f46e5;
   font-weight: 600;
-  border-color: rgba(79, 70, 229, 0.2);
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+  border-color: rgba(79, 70, 229, 0.22);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.10);
+}
+.dashboard[data-theme="light"] .filter-preset-btn.on,
+.dashboard[data-theme="light"] .task-filter-presets .filter-preset-btn.on {
+  background: #4f46e5;
+  color: #ffffff;
+  font-weight: 600;
+  border-color: #4f46e5;
+  box-shadow: 0 1px 3px rgba(79, 70, 229, 0.22);
 }
 
 .dashboard[data-theme="light"] :is(
@@ -688,7 +708,19 @@
 .dashboard[data-theme="light"] .bar.act.st-doing i {
   background-image: repeating-linear-gradient(-45deg, #4f46e5 0px, #4f46e5 6px, #38bdf8 6px, #38bdf8 12px);
 }
-.dashboard[data-theme="light"] .msline { border-left-color: #7c3aed; }
+.dashboard[data-theme="light"] .bar.gsum {
+  background: rgba(124, 58, 237, 0.14);
+  border: 1px solid rgba(124, 58, 237, 0.24);
+}
+.dashboard[data-theme="light"] .bar.gsum i {
+  background: linear-gradient(90deg, #6366f1 0%, #8b5cf6 100%);
+}
+.dashboard[data-theme="light"] .deps path:not(.dep-hit):not(.dep-draft) { opacity: 0.35; transition: opacity 0.15s ease; }
+.dashboard[data-theme="light"] .deps path.crit { stroke: var(--r); opacity: 0.68; }
+.dashboard[data-theme="light"] .deps path.hl,
+.dashboard[data-theme="light"] .deps path.sel { stroke: var(--acc); opacity: 1; }
+.dashboard[data-theme="light"] .msline { border-left-color: rgba(124, 58, 237, 0.20); transition: opacity 0.15s ease, border-color 0.15s ease; }
+.dashboard[data-theme="light"] .msline.sel { border-left-color: var(--acc); opacity: 1; }
 .dashboard[data-theme="light"] .msline em {
   background: rgba(245, 243, 255, 0.95);
   color: #6d28d9;

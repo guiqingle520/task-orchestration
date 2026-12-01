@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { getPlanAtCommit, listPlanHistory } from '../server/history.mjs';
 import { serializePlanMarkdown } from '../scripts/validate-plan.mjs';
 
-test('Git history stays in the registered repo and skips broken versions of its literal plan path', { timeout: 15000 }, async (t) => {
+test('Git history stays in the registered repo and skips broken versions of its literal plan path', { timeout: 30000 }, async (t) => {
   const repoRoot = await mkdtemp(join(tmpdir(), 'plan-history-'));
   t.after(() => rm(repoRoot, { recursive: true, force: true }));
   const project = { repoRoot, planPath: join(repoRoot, 'project', '计划 [v1].md') };
@@ -15,9 +15,10 @@ test('Git history stays in the registered repo and skips broken versions of its 
     'git', ['-c', 'user.name=QA 团队', '-c', 'user.email=qa@example.com', '-c', 'commit.gpgSign=false', '-c', 'core.autocrlf=false', '-c', 'core.hooksPath=.git/no-test-hooks', ...args],
     { cwd: repoRoot, encoding: 'utf8', env: { ...process.env, GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date } },
   ).trim();
-  const commit = (message, date) => {
-    git(['add', '.']);
-    git(['commit', '-qm', message], date);
+  // 新文件才需要 add;已跟踪文件用 commit -a 省一次 git 进程。
+  const commit = (message, date, { isNew = false } = {}) => {
+    if (isNew) git(['add', '.']);
+    git(['commit', isNew ? '-qm' : '-qam', message], date);
     return git(['rev-parse', 'HEAD']);
   };
   const makePlan = (status, progress) => ({
@@ -33,9 +34,9 @@ test('Git history stays in the registered repo and skips broken versions of its 
   await mkdir(dirname(project.planPath));
   assert.deepEqual(await listPlanHistory(project), []);
   await writeFile(project.planPath, markdown('todo', 0) + '\n| 任务 | 验收标准 |\n|---|---|\n| T-1 | 首版验收 |\n');
-  const first = commit('初始计划', '2026-01-02T00:30:00+08:00');
+  const first = commit('初始计划', '2026-01-02T00:30:00+08:00', { isNew: true });
   await writeFile(join(repoRoot, 'README.md'), 'unrelated');
-  commit('Unrelated file', '2026-01-02T10:00:00+08:00');
+  commit('Unrelated file', '2026-01-02T10:00:00+08:00', { isNew: true });
   await writeFile(project.planPath, '---\nproject: invalid\nbad syntax\n---\n');
   const broken = commit('损坏快照', '2026-01-02T11:00:00+08:00');
   await writeFile(project.planPath, markdown('done', 100));

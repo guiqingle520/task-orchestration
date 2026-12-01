@@ -279,6 +279,7 @@ td.l1{background:#dcfce7}td.l2{background:#fef3c7}td.l3{background:#fecaca;font-
 .timeline-heading p { font-size:12px; }
 .timeline-key { margin:9px 0; }
 .dashboard .timeline-key :is(.gctrl,.legend),.dashboard .timeline-actions { margin:0; }
+.dashboard .timeline-heading :is(#gctrl,#timelineActions,#timelineModeSwitch,.gctrl,.seg) { margin:0; align-items:center; }
 .timeline-heading-actions,.timeline-view-controls { display:flex; align-items:center; gap:6px; }
 .timeline-heading-actions { flex-wrap:wrap; }
 .timeline-view-controls { gap:0; position:relative; }
@@ -1090,7 +1091,18 @@ td.l1{background:#dcfce7}td.l2{background:#fef3c7}td.l3{background:#fecaca;font-
 @media (prefers-reduced-motion: reduce) {
   .status-dot, .action-progress-bar i, .dashboard .bar.act.st-act-doing i { animation:none; }
 }
-.workspace-project-actions { display:flex; flex-wrap:wrap; gap:5px; }
+.workspace-project-actions {
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:6px;
+}
+.workspace-project-actions #addProjectBtn {
+  grid-column:1 / -1;
+}
+.workspace-project-actions button {
+  width:100%;
+  min-width:0;
+}
 .task-filter-presets {
   grid-column:1/-1;
   display:flex;
@@ -1715,6 +1727,18 @@ tr.state-normal .team-matrix-member { border-left-color:#16a34a; }
   display:block;
   min-width:0;
 }
+.dashboard .timeline-stage > *,
+.dashboard #detail,
+.dashboard .inspector-card,
+.dashboard .inspector-card > *,
+.dashboard .inspector-grid > *,
+.dashboard .inspector-commits li,
+.dashboard .detail-meta-grid > *,
+.dashboard .detail-commit-item {
+  min-width:0;
+  max-width:100%;
+  box-sizing:border-box;
+}
 .dashboard .timeline-main {
   min-width:0;
 }
@@ -1753,21 +1777,28 @@ tr.state-normal .team-matrix-member { border-left-color:#16a34a; }
   border-radius:10px;
   background:var(--panel);
   min-width:0;
+  max-width:100%;
   box-sizing:border-box;
+  overflow-x:hidden;
 }
 .dashboard .inspector-card {
   display:grid;
   gap:12px;
   min-width:0;
+  max-width:100%;
+  box-sizing:border-box;
 }
 .dashboard .inspector-head {
   display:flex;
   align-items:flex-start;
   justify-content:space-between;
   gap:8px;
+  min-width:0;
 }
 .dashboard .inspector-id-row {
   display:flex;
+  flex:1;
+  min-width:0;
   flex-wrap:wrap;
   align-items:center;
   gap:6px;
@@ -1776,8 +1807,10 @@ tr.state-normal .team-matrix-member { border-left-color:#16a34a; }
   font-size:12px;
   font-weight:700;
 }
-.dashboard .inspector-close {
-  flex:none;
+.dashboard .inspector-close,
+.dashboard [data-close-detail] {
+  flex:0 0 auto;
+  flex-shrink:0;
   min-width:26px;
   min-height:26px;
   padding:2px 6px;
@@ -1790,6 +1823,8 @@ tr.state-normal .team-matrix-member { border-left-color:#16a34a; }
   line-height:1.4;
   color:var(--t);
   word-break:break-word;
+  overflow-wrap:anywhere;
+  white-space:normal;
 }
 .dashboard .inspector-progress-box {
   display:grid;
@@ -1817,6 +1852,15 @@ tr.state-normal .team-matrix-member { border-left-color:#16a34a; }
   border-radius:999px;
   background:linear-gradient(90deg, var(--acc) 0%, #38bdf8 100%);
 }
+.dashboard .inspector-progress-bar.st-done i {
+  background:linear-gradient(90deg, #10b981 0%, #34d399 100%);
+}
+.dashboard .inspector-progress-bar.st-doing i {
+  background:linear-gradient(90deg, #6366f1 0%, #38bdf8 100%);
+}
+.dashboard .inspector-progress-bar.st-blocked i {
+  background:linear-gradient(90deg, #e11d48 0%, #fb7185 100%);
+}
 .dashboard .inspector-grid {
   display:grid;
   grid-template-columns:repeat(2, minmax(0, 1fr));
@@ -1840,6 +1884,8 @@ tr.state-normal .team-matrix-member { border-left-color:#16a34a; }
   font-size:12px;
   color:var(--t);
   word-break:break-word;
+  overflow-wrap:anywhere;
+  white-space:normal;
 }
 .dashboard .inspector-deps {
   display:flex;
@@ -1878,6 +1924,10 @@ tr.state-normal .team-matrix-member { border-left-color:#16a34a; }
   border-radius:6px;
   background:var(--panel-2);
   border:1px solid var(--line);
+  min-width:0;
+  max-width:100%;
+  box-sizing:border-box;
+  overflow:hidden;
 }
 .dashboard .inspector-commits code {
   flex:none;

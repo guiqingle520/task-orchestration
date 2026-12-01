@@ -2783,7 +2783,7 @@ function renderDetail(data, m) {
           <span>完成进度 <strong>${t.progress}%</strong></span>
           <span class="empty">应达 ${Math.round(i.expected)}%</span>
         </div>
-        <div class="inspector-progress-bar"><i style="width:${Math.max(0, Math.min(100, t.progress))}%"></i></div>
+        <div class="inspector-progress-bar st-${esc(t.status)}"><i style="width:${Math.max(0, Math.min(100, t.progress))}%"></i></div>
       </div>
       <div class="inspector-grid">
         <div class="inspector-kv"><span>计划周期</span><strong>${t.start} ~ ${t.end}</strong></div>
