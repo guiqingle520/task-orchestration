@@ -82,6 +82,8 @@ let decisionBusy = false;
 let demoModeActive = false;
 let recentExternalDoneIds = new Set();
 let suppressToastUntil = 0;
+let syncGitPending = null;
+let syncGitBusy = false;
 const markLocalWrite = (ms = 2500) => { suppressToastUntil = Date.now() + ms; };
 const toastHost = installToastHost($('toastStack'), {
   esc,
@@ -937,6 +939,7 @@ function clearPlan() {
   last = null;
   resetPlanGesture();
   planConfirmation = null;
+  syncGitPending = null;
   selected = null;
   editingTask = taskEditBase = milestoneEditBase = null;
   todayActionOwners = [];
@@ -944,7 +947,7 @@ function clearPlan() {
     $('claimsLiveEvents').hidden = true;
     $('claimsLiveEvents').open = false;
   }
-  for (const id of ['taskDialog', 'milestoneDialog', 'planEditDialog', 'handoffDialog', 'claimActionDialog']) if ($(id)?.open) $(id).close();
+  for (const id of ['taskDialog', 'milestoneDialog', 'planEditDialog', 'handoffDialog', 'claimActionDialog', 'syncGitDialog']) if ($(id)?.open) $(id).close();
   for (const id of ['kpis', 'gctrl', 'timelineActions', 'timelineOptions', 'timelineRange', 'gantt', 'detail', 'milestones', 'risks', 'load', 'burndownSummary',
     'burndownChart', 'snapshots', 'simTask', 'simResult', 'snapshotResult', 'reportMessage', 'webhookStatus', 'planGestureMessage', 'followUpTasks', 'todayFollowList', 'todayReadyList',
     'claimsLiveBody', 'claimsLiveEventList', 'ownerRosterList', 'planOwnerList']) {
@@ -1000,7 +1003,8 @@ async function enterTimeMachine() {
     if ($('decisionDialog')?.open) $('decisionDialog').close?.();
     renderDecisionHud();
     resetPlanGesture();
-    for (const id of ['taskDialog', 'milestoneDialog', 'planEditDialog', 'webhookDialog']) if ($(id)?.open) $(id).close();
+    syncGitPending = null;
+    for (const id of ['taskDialog', 'milestoneDialog', 'planEditDialog', 'webhookDialog', 'syncGitDialog']) if ($(id)?.open) $(id).close();
     editingTask = taskEditBase = milestoneEditBase = planConfirmation = null;
     historyCommits = res.commits;
     for (const [hash, frame] of Object.entries(res.frames || {})) historyCache.set(hash, frame);
@@ -1344,19 +1348,180 @@ $('today').value = (!pendingTaskLink && pageSearch.get('today')) || todayLocal()
 if (!$('today').value) $('today').value = todayLocal();
 $('today').addEventListener('change', refresh);
 $('reset').addEventListener('click', () => { $('today').value = todayLocal(); refresh(); });
+function renderSyncGitPreview(result) {
+  const changes = Array.isArray(result?.changes) ? result.changes : [];
+  const skipped = Array.isArray(result?.skippedLockedTasks) ? result.skippedLockedTasks : [];
+  const matched = Number(result?.matchedCommits ?? 0);
+  const titleById = new Map((last?.data?.tasks || []).map((t) => [t.id, t.title || '']));
+
+  if ($('syncGitSummary')) {
+    $('syncGitSummary').textContent = `扫描最近 200 条提交，命中 ${matched} 条任务提交，预计更新 ${changes.length} 项任务`
+      + (skipped.length ? `，跳过 ${skipped.length} 项活跃认领任务` : '');
+  }
+
+  const bodyEl = $('syncGitBody');
+  if (!bodyEl) return;
+
+  const sections = [];
+  if (changes.length > 0) {
+    sections.push(`<div class="sync-git-list">${changes.map((item) => {
+      const beforeStatus = STATUS[item.before?.status] || item.before?.status || '';
+      const afterStatus = STATUS[item.after?.status] || item.after?.status || '';
+      const dateChanges = [];
+      if ((item.before?.actualStart ?? null) !== (item.after?.actualStart ?? null)) {
+        dateChanges.push(`实际开始：${item.before?.actualStart || '—'} → ${item.after?.actualStart || '—'}`);
+      }
+      if ((item.before?.actualEnd ?? null) !== (item.after?.actualEnd ?? null)) {
+        dateChanges.push(`实际结束：${item.before?.actualEnd || '—'} → ${item.after?.actualEnd || '—'}`);
+      }
+      const commits = Array.isArray(item.commits) ? item.commits : [];
+      const shownCommits = commits.slice(-3);
+      const extraCount = commits.length - shownCommits.length;
+      const commitHtml = shownCommits.length
+        ? `<ul class="sync-git-commits">${shownCommits.map((c) => `<li><code>${esc(c.hash)}</code> ${esc(c.date)} ${esc(c.subject)}</li>`).join('')}${extraCount > 0 ? `<li class="sync-git-commits-more">另有 ${extraCount} 条相关提交</li>` : ''}</ul>`
+        : '';
+      return `
+        <div class="sync-git-item">
+          <div class="sync-git-item-head">
+            <span class="sync-git-task"><code>${esc(item.id)}</code> <strong>${esc(item.title || titleById.get(item.id) || '')}</strong></span>
+            <span class="sync-git-diff">
+              <span class="sync-git-before">${esc(beforeStatus)} ${item.before?.progress ?? 0}%</span>
+              <span class="sync-git-arrow">→</span>
+              <span class="sync-git-after">${esc(afterStatus)} ${item.after?.progress ?? 0}%</span>
+            </span>
+          </div>
+          ${dateChanges.length ? `<div class="sync-git-dates">${dateChanges.map(esc).join(' · ')}</div>` : ''}
+          ${commitHtml}
+        </div>
+      `;
+    }).join('')}</div>`);
+  } else {
+    let emptyMsg = '最近 200 条 Git 提交中未识别到当前计划的任务编号（如 T-1）。';
+    if (skipped.length > 0) {
+      emptyMsg = '命中的提交对应任务当前均持有活跃认领，已自动跳过，无待写入变更。';
+    } else if (matched > 0) {
+      emptyMsg = '已扫描最近 200 条提交，当前 plan/plan.md 进度已是最新，无需更新。';
+    }
+    sections.push(`
+      <div class="sync-git-empty">
+        <p>${esc(emptyMsg)}</p>
+        <p class="sync-git-hint">Commit 写法示例：<code>T-3 60%</code> · <code>done T-3</code> · <code>blocked T-3</code> · <code>feat(T-3): ...</code></p>
+      </div>
+    `);
+  }
+
+  if (skipped.length > 0) {
+    sections.push(`
+      <div class="sync-git-skipped">
+        <strong>已跳过 ${skipped.length} 项活跃认领任务</strong>
+        <ul>${skipped.map((item) => {
+          const title = titleById.get(item.id);
+          return `<li><code>${esc(item.id)}</code>${title ? ` ${esc(title)}` : ''}：由 ${esc(item.actor)} 持有活跃认领，将自动跳过以防覆盖</li>`;
+        }).join('')}</ul>
+      </div>
+    `);
+  }
+
+  bodyEl.innerHTML = sections.join('');
+}
+
+function closeSyncGitDialog() {
+  syncGitPending = null;
+  if ($('syncGitDialog')?.open) $('syncGitDialog').close();
+}
+
+$('closeSyncGit')?.addEventListener('click', closeSyncGitDialog);
+$('closeSyncGitTop')?.addEventListener('click', closeSyncGitDialog);
+$('syncGitDialog')?.addEventListener('close', () => { syncGitPending = null; });
+
 $('syncGit')?.addEventListener('click', async () => {
   if (!last || isTimeMachine) return;
   const { epoch, projectId } = last;
+  syncGitPending = null;
+  if ($('syncGitSummary')) $('syncGitSummary').textContent = '正在扫描最近 200 条 Git 提交…';
+  if ($('syncGitBody')) $('syncGitBody').innerHTML = '<p class="empty">正在分析提交记录与当前计划差异，请稍候…</p>';
+  if ($('syncGitStatus')) $('syncGitStatus').textContent = '';
+  if ($('confirmSyncGit')) {
+    $('confirmSyncGit').disabled = true;
+    $('confirmSyncGit').textContent = '确认同步';
+  }
+  $('syncGitDialog')?.showModal?.();
+
+  try {
+    const r = await (await fetch(apiUrl('/api/sync-git?dryRun=1', projectId), { method: 'POST' })).json();
+    if (!last || epoch !== workspaceEpoch) return;
+    if (!r.ok) {
+      if ($('syncGitSummary')) $('syncGitSummary').textContent = '扫描失败';
+      if ($('syncGitBody')) $('syncGitBody').innerHTML = '';
+      if ($('syncGitStatus')) $('syncGitStatus').textContent = `预览失败：${r.message || '未知错误'}`;
+      return;
+    }
+    renderSyncGitPreview(r);
+    const changeCount = Array.isArray(r.changes) ? r.changes.length : 0;
+    if (changeCount > 0) {
+      syncGitPending = { epoch, projectId, changeCount };
+      if ($('confirmSyncGit')) {
+        $('confirmSyncGit').disabled = false;
+        $('confirmSyncGit').textContent = `确认同步（更新 ${changeCount} 项）`;
+      }
+    } else if ($('confirmSyncGit')) {
+      $('confirmSyncGit').disabled = true;
+      $('confirmSyncGit').textContent = '无待同步变更';
+    }
+  } catch {
+    if (!last || epoch !== workspaceEpoch) return;
+    if ($('syncGitSummary')) $('syncGitSummary').textContent = '扫描失败';
+    if ($('syncGitBody')) $('syncGitBody').innerHTML = '';
+    if ($('syncGitStatus')) $('syncGitStatus').textContent = '预览请求失败';
+  }
+});
+
+$('confirmSyncGit')?.addEventListener('click', async () => {
+  if (!last || isTimeMachine || !syncGitPending || syncGitBusy) return;
+  if (syncGitPending.epoch !== workspaceEpoch || syncGitPending.projectId !== last.projectId) return;
+  const { epoch, projectId, changeCount } = syncGitPending;
+  const confirmBtn = $('confirmSyncGit');
+  syncGitBusy = true;
+  if (confirmBtn) {
+    confirmBtn.disabled = true;
+    confirmBtn.textContent = '同步中…';
+  }
+  if ($('syncGitStatus')) $('syncGitStatus').textContent = '';
   try {
     markLocalWrite();
     const r = await (await fetch(apiUrl('/api/sync-git', projectId), { method: 'POST' })).json();
     if (!last || epoch !== workspaceEpoch) return;
-    $('updated').textContent = r.ok
-      ? (r.touched.length ? `已同步: ${r.touched.join(', ')}` : 'Git 无新变更')
-      : `同步失败: ${r.message}`;
+    if (!r.ok) {
+      if ($('syncGitStatus')) $('syncGitStatus').textContent = `同步失败：${r.message || '未知错误'}`;
+      if (confirmBtn) {
+        confirmBtn.disabled = false;
+        confirmBtn.textContent = `确认同步（更新 ${changeCount} 项）`;
+      }
+      return;
+    }
+    const changes = Array.isArray(r.changes) ? r.changes : [];
+    const syncLabel = r.touched?.length ? `已同步: ${r.touched.join(', ')}` : 'Git 无新变更';
+    toastHost.push({
+      kind: 'git-sync',
+      tone: 'done',
+      title: changes.length ? `Git 同步完成（更新 ${changes.length} 项）` : 'Git 同步完成（无变更）',
+      detail: changes.length
+        ? changes.map((c) => `${c.id} ${STATUS[c.after?.status] || c.after?.status || ''} ${c.after?.progress ?? 0}%`).join(' · ')
+        : '',
+    });
+    closeSyncGitDialog();
     await refresh();
+    if (last && epoch === workspaceEpoch && $('updated')) $('updated').textContent = syncLabel;
   } catch {
-    if (last && epoch === workspaceEpoch) $('updated').textContent = '同步请求失败';
+    if (last && epoch === workspaceEpoch) {
+      if ($('syncGitStatus')) $('syncGitStatus').textContent = '同步请求失败';
+      if (confirmBtn) {
+        confirmBtn.disabled = false;
+        confirmBtn.textContent = `确认同步（更新 ${changeCount} 项）`;
+      }
+    }
+  } finally {
+    syncGitBusy = false;
   }
 });
 

@@ -113,9 +113,9 @@ function loadPlan(project) {
   return { ...snapshot, acceptanceByTask: extractAcceptanceByTask(raw), commits: getTaskCommitsMap(project.repoRoot) };
 }
 
-function syncFromGit(project) {
+function syncFromGit(project, { dryRun = false } = {}) {
   if (!existsSync(project.planPath)) return { ok: false, message: '找不到 plan/plan.md' };
-  return syncPlanFromCommits(project.planPath, readGitCommits(project.repoRoot));
+  return syncPlanFromCommits(project.planPath, readGitCommits(project.repoRoot), { dryRun });
 }
 
 function json(res, status, body) {
@@ -621,7 +621,8 @@ createServer((req, res) => {
     });
   }
   if (url.pathname === '/api/sync-git' && req.method === 'POST') {
-    try { return json(res, 200, syncFromGit(project)); }
+    const dryRun = url.searchParams.get('dryRun') === '1' || url.searchParams.get('dryRun') === 'true';
+    try { return json(res, 200, syncFromGit(project, { dryRun })); }
     catch (err) { return planErrorResponse(res, err, 500); }
   }
   if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(404); return res.end('Not found'); }

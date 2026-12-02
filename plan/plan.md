@@ -70,6 +70,12 @@ milestones:
   - id: M23
     name: 修复五项代码审查发现并验证回归
     due: 2026-12-02
+  - id: M24
+    name: 同步 Git 变更预览与确认弹框
+    due: 2026-12-03
+  - id: M25
+    name: 工作日历可视化选日与法定节假日预设
+    due: 2026-12-03
 tasks:
   - id: T-16
     title: 编写 Antigravity 代理启动脚本并验证端口检测与启动参数
@@ -1314,6 +1320,72 @@ tasks:
     progress: 100
     actualStart: 2026-12-02
     actualEnd: 2026-12-02
+  - id: T-114
+    title: 实现同步 Git 变更预览接口、确认弹框展示与自动化回归测试
+    owner: antigravity
+    milestone: M24
+    start: 2026-12-02
+    end: 2026-12-03
+    deps: []
+    status: done
+    progress: 100
+    actualStart: 2026-12-02
+    actualEnd: 2026-12-02
+  - id: T-115
+    title: 改造工作日历弹窗为可视化月历选日、范围添加与法定节假日一键预设并补充回归测试
+    owner: antigravity
+    milestone: M25
+    start: 2026-12-02
+    end: 2026-12-03
+    deps: []
+    status: done
+    progress: 100
+    actualStart: 2026-12-02
+    actualEnd: 2026-12-02
+  - id: T-116
+    title: 扩展工作日历节假日预设支持多国与多地区(CN/HK/US/UK/JP/SG/DE)并补充回归测试
+    owner: antigravity
+    milestone: M25
+    start: 2026-12-02
+    end: 2026-12-03
+    deps: [T-115]
+    status: done
+    progress: 100
+    actualStart: 2026-12-02
+    actualEnd: 2026-12-02
+  - id: T-117
+    title: 修复暗黑主题月历休班标记优先级、导入预设自动跳转含假日月份与点击芯片定位
+    owner: antigravity
+    milestone: M25
+    start: 2026-12-02
+    end: 2026-12-03
+    deps: [T-116]
+    status: done
+    progress: 100
+    actualStart: 2026-12-02
+    actualEnd: 2026-12-02
+  - id: T-118
+    title: 优化工作日历已选日期展示：连续区间自动合并、紧凑芯片排版及区间/逐日与本月筛选
+    owner: antigravity
+    milestone: M25
+    start: 2026-12-02
+    end: 2026-12-03
+    deps: [T-117]
+    status: done
+    progress: 100
+    actualStart: 2026-12-02
+    actualEnd: 2026-12-02
+  - id: T-119
+    title: 在工作日历与工时弹窗补充故事点说明备注、表头提示与打分参考
+    owner: antigravity
+    milestone: M25
+    start: 2026-12-02
+    end: 2026-12-03
+    deps: [T-118]
+    status: done
+    progress: 100
+    actualStart: 2026-12-02
+    actualEnd: 2026-12-02
 ---
 
 # 计划说明
@@ -1561,3 +1633,29 @@ tasks:
 变更记录:2026-12-01 规划者按用户要求新增里程碑 M22(T-107 ~ T-112,2026-12-10 交付),涵盖 Human-in-the-Loop 决策队列、npx task-cockpit --demo 沙盒、双语 README 拆分、自动化截图与发版前全量检查,由 antigravity 承接。
 
 变更记录:2026-12-01 antigravity 完成 M22(T-107 ~ T-112):落地 HITL 决策队列(`server/decisions.mjs`、HTTP/SSE API、3 个 MCP Tools 与双主题 HUD/弹窗/Toast)、`npx task-cockpit --demo` 零门槛演示沙盒(`server/demo.mjs` + CLI)、`README.md`/`README.zh-CN.md` 拆分与 3 张 1440×900 `--demo` 实景截图替换，并完成 `npm test`、`npm run plan:check`、`npm pack --dry-run` 与 `git status` 收尾验收。
+
+变更记录:2026-12-02 规划者按用户要求新增里程碑 M24 与任务 T-114（2026-12-03 交付），为「同步 Git」按钮增加预览弹框展示待同步任务变更、关联提交与跳过原因，由 antigravity 当日开始实现。
+
+变更记录:2026-12-02 antigravity 完成 T-114：新增只读 `POST /api/sync-git?dryRun=1` 变更预览接口与 `syncPlanFromCommits` `dryRun`/`changes`/`matchedCommits` 详情返回，构建 `#syncGitDialog` 预览确认弹框、暗黑/浅色双主题样式与同步完成 Toast 反馈，并补充 `tests/sync-git-dialog.test.mjs` 回归测试（全量 111 项测试通过）。
+
+变更记录:2026-12-02 规划者按用户反馈新增里程碑 M25 与任务 T-115（2026-12-03 交付），将「工作日历与工时」弹窗中的节假日与调休补班日手动文本框升级为可视化月历选日、日期范围添加、标签管理及 2026/2027 中国法定节假日一键预设，由 antigravity 当日开始实现。
+
+变更记录:2026-12-02 antigravity 完成 T-115：新增 `web/calendar-editor.js` 纯函数日历逻辑与 2026/2027 中国法定节假日调休预设，改造 `web/index.html` 与 `web/m5-panels.js` 的 `#capacityDialog` 为可视化月历点击切换 + 日期区间快速添加 + 带星期标签的可移除芯片列表，完善暗黑/浅色主题样式，并补充 `tests/calendar-editor.test.mjs` 回归测试（全量 114 项测试通过）。
+
+变更记录:2026-12-02 规划者按用户反馈在 M25 新增 T-116（依赖 T-115），将工作日历预设扩展为支持中国大陆、中国香港、美国、英国、日本、新加坡、德国 7 个地区（2026/2027），由 antigravity 当日开始实现。
+
+变更记录:2026-12-02 antigravity 完成 T-116：在 `web/calendar-editor.js` 扩充 CN/HK/US/UK/JP/SG/DE 七个地区 × 2026/2027 年共 14 组节假日与调休补班预设及浏览器语言默认地区识别，升级 `#capacityDialog` 与 `capacity-calendar-preview.html` 为地区+年份双下拉选择器，并扩充 `tests/calendar-editor.test.mjs` 全面覆盖 14 组预设与关键补休日期校验（全量 114 项测试通过）。
+
+变更记录:2026-12-02 规划者按用户截图反馈在 M25 新增 T-117（依赖 T-116），修复暗黑模式下月历休/班标记、模式切换与芯片删除按钮的 CSS 优先级冲突，导入预设后自动跳转到最近含假日月份，并支持点击日期芯片定位月历，由 antigravity 当日开始实现。
+
+变更记录:2026-12-02 antigravity 完成 T-117：在 `web/theme-cockpit.css` 以 `#capacityDialog` 作用域提升优先级彻底修复暗黑/浅色下 `休`/`班` 日历格、模式切换按钮及芯片删除 `×` 的底色冲突；在 `web/calendar-editor.js` 新增 `findNearestMarkedMonth` 使导入预设自动定位到最近含标记月份（如 2026 年中国预设从 12 月自动跳至 10 月）；在 `web/m5-panels.js` 支持点击右侧日期芯片跳转左侧月历并展示本月休/班统计，同步更新 `tests/calendar-editor.test.mjs` 回归测试（全量 114 项测试通过）。
+
+变更记录:2026-12-02 规划者按用户截图反馈在 M25 新增 T-118（依赖 T-117），将已选节假日/补班日列表升级为默认按连续日期区间合并展示、修复芯片按钮过高的样式问题并新增「合并区间 / 逐日明细」与「仅看当前月」切换，由 antigravity 当日开始实现。
+
+变更记录:2026-12-02 antigravity 完成 T-118：在 `web/calendar-editor.js` 新增 `compressDateRanges`、`formatDateRangeLabel` 与 `removeCalendarRange`；在 `web/index.html` 与 `web/m5-panels.js` 将已选节假日/补班日列表升级为默认「合并区间」展示（支持一键移除整段区间，也可切换「逐日明细」及「仅看当前月」）；在 `web/style.css` 与 `web/theme-cockpit.css` 覆写 `.dashboard button` 默认 `min-height: 30px` 高度让芯片恢复紧凑清晰，并补充 `tests/calendar-editor.test.mjs` 回归测试（全量 114 项测试通过）。
+
+变更记录:2026-12-02 antigravity 按用户反馈微调 `T-118`：将 `#capacityDialog` 弹窗宽度由 `800px` 放宽至 `960px`，左栏月历列宽与栏间距同步加宽。
+
+变更记录:2026-12-02 规划者按用户要求在 M25 新增 T-119（依赖 T-118），在「工作日历与工时」弹窗补充故事点概念说明、默认推算口径与斐波那契打分参考，由 antigravity 当日开始实现。
+
+变更记录:2026-12-02 antigravity 完成 T-119：在 `web/index.html` 的 `#capacityDialog` 补充「留空按 1 工作日 = 1 点推算」说明、可展开的「什么是故事点？查看打分参考」卡片（含 0 / 1 / 2–3 / 5 / 8–13 斐波那契参考）以及「故事点」表头 `?` 悬浮提示，并在 `web/style.css` 与 `web/theme-cockpit.css` 完成暗黑/浅色双主题样式适配（全量 114 项测试通过）。
