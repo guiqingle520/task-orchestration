@@ -24,7 +24,24 @@ export function parseScalar(v) {
   return v;
 }
 
-const stripComment = (s) => s.replace(/\s+#.*$/, '');
+export function stripYamlComment(line) {
+  const prefix = /^\s*(?:-\s+)?\w+:[ \t]*/.exec(line);
+  const start = prefix?.[0].length ?? 0;
+  const inlineList = line[start] === '[';
+  let quote = '', atValueStart = true;
+  for (let i = start; i < line.length; i++) {
+    const ch = line[i];
+    if (quote) {
+      if (ch === quote) quote = '';
+    } else if (ch === '#' && (i === 0 || /\s/.test(line[i - 1]))) {
+      return line.slice(0, i).trimEnd();
+    } else if (ch !== ' ' && ch !== '\t') {
+      if (atValueStart && (ch === '"' || ch === "'")) quote = ch;
+      atValueStart = inlineList && (i === start || ch === ',');
+    }
+  }
+  return line;
+}
 
 export function normalizePlan(data, { fix = false } = {}) {
   if (!data || typeof data !== 'object') return data;
@@ -80,7 +97,7 @@ export function parseFrontMatter(text, { normalize = true } = {}) {
   let list = null; // 当前列表
   let item = null;
   for (const raw of m[1].split(/\r?\n/)) {
-    const line = stripComment(raw).replace(/\s+$/, '');
+    const line = stripYamlComment(raw).trimEnd();
     if (!line.trim()) continue;
     let mm;
     if ((mm = line.match(/^(\w+):\s*(.*)$/))) {
@@ -102,7 +119,7 @@ export function parseFrontMatter(text, { normalize = true } = {}) {
 export function serializePlanMarkdown(data, rawMarkdown, changelogEntry = null, { allowStripComments = false } = {}) {
   const match = rawMarkdown.match(/^(\uFEFF?---\r?\n)([\s\S]*?)(\r?\n---)(?=\r?\n|$)/);
   if (!match) throw new Error('计划缺少 YAML front matter');
-  if (!allowStripComments && match[2].split(/\r?\n/).some((line) => /^\s*#/.test(line) || /\s+#/.test(line))) {
+  if (!allowStripComments && match[2].split(/\r?\n/).some((line) => stripYamlComment(line) !== line)) {
     throw new Error('front matter 含注释，无法安全重写');
   }
   const eol = match[1].includes('\r\n') ? '\r\n' : '\n';
@@ -112,7 +129,7 @@ export function serializePlanMarkdown(data, rawMarkdown, changelogEntry = null, 
     if (typeof value === 'number') return String(value);
     if (typeof value !== 'string' || /[\r\n]/.test(value)) throw new Error('字段值无法序列化');
     if (!value || /[\[\],:#'"{}]/.test(value) || /^\s|\s$/.test(value) || /^(?:null|~|-?\d+(?:\.\d+)?)$/.test(value)) {
-      if (value.includes('"') || /\s+#/.test(value)) throw new Error('字段含不支持的引号或注释字符');
+      if (value.includes('"')) throw new Error('字段含不支持的引号');
       return `"${value}"`;
     }
     return value;

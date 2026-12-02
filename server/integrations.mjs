@@ -7,6 +7,7 @@ import { IntegrationError, issueApiBase, sendIssueRequest } from './issue-transp
 import { reconcileDoneClaims } from './claims.mjs';
 import { atomicReplaceFile, revisionOf, withPlanLock } from './plan-lock.mjs';
 import { claimState } from '../web/claims.js';
+import { createWorkspaces } from './workspaces.mjs';
 
 export { IntegrationError };
 const fields = ['status', 'progress', 'actualStart', 'actualEnd'];
@@ -191,7 +192,16 @@ export function createIntegrationService(root, { readPlan, transport = sendIssue
     } catch (err) { if (err.code === 'ENOENT') return { projects: {} }; throw err; }
   };
   const write = (state) => atomicWrite(file, JSON.stringify(state, null, 2) + '\n');
-  const get = (id) => { const all = read().projects; return Object.hasOwn(all, id) ? all[id] : null; };
+  const workspaces = createWorkspaces(root, { configRoot: root });
+  // Registrations created before registrationId was introduced keep their original configuration.
+  function configKey(project) {
+    if (typeof project === 'string') {
+      const id = project;
+      project = workspaces.read().projects.find((entry) => entry.id === id) ?? { id };
+    }
+    return project.registrationId ? project.id + ':' + project.registrationId : project.id;
+  }
+  const get = (key) => { const all = read().projects; return Object.hasOwn(all, key) ? all[key] : null; };
   const target = ({ provider, apiBase, repo, token, enabled }) => hash([provider, apiBase, repo, token, enabled]);
   const bindingKey = (config, ids) => hash(ids.map((id) => config.issueMap[id] ?? null));
   const applyBindings = (projectId, config, bindings) => {
@@ -203,7 +213,8 @@ export function createIntegrationService(root, { readPlan, transport = sendIssue
     write(state);
     return current.issueMap;
   };
-  function save(projectId, input) {
+  function save(project, input) {
+    const projectId = configKey(project);
     if (inFlight.has(projectId)) throw new IntegrationError(409, '此项目正在同步，请稍后保存配置');
     const { provider, repo, enabled, token = '' } = input ?? {};
     if (!Object.hasOwn(defaults, provider) || typeof repo !== 'string' || repo.length > 255 || typeof enabled !== 'boolean'
@@ -230,8 +241,9 @@ export function createIntegrationService(root, { readPlan, transport = sendIssue
 
   async function synchronize(project, input) {
     const id = project.id;
-    if (inFlight.has(id)) throw new IntegrationError(409, '当前项目已有同步任务');
-    inFlight.add(id);
+    const key = configKey(project);
+    if (inFlight.has(key)) throw new IntegrationError(409, '当前项目已有同步任务');
+    inFlight.add(key);
     try {
       const { direction, taskIds, dryRun, previewId, expectedRevision, allowAll, expectedTarget } = input ?? {};
       if (!['push', 'pull'].includes(direction) || (taskIds != null && (!Array.isArray(taskIds) || taskIds.some((key) => typeof key !== 'string' || !idPattern.test(key))))) {
@@ -241,7 +253,7 @@ export function createIntegrationService(root, { readPlan, transport = sendIssue
       if (direction === 'pull' && dryRun !== true && (typeof previewId !== 'string' || !previewId || typeof expectedRevision !== 'string' || !expectedRevision)) {
         throw new IntegrationError(400, '请先预览远端变更，再确认写入');
       }
-      const config = get(id);
+      const config = get(key);
       if (direction === 'push' && expectedTarget && ['provider', 'apiBase', 'repo'].some((key) => expectedTarget[key] !== config?.[key])) {
         throw new IntegrationError(409, '平台配置已变化，请关闭并重新打开同步窗口', 'SYNC_TARGET_CHANGED');
       }
@@ -253,11 +265,11 @@ export function createIntegrationService(root, { readPlan, transport = sendIssue
       if (ids.some((taskId) => !all.has(taskId))) throw new IntegrationError(400, '同步任务不属于当前计划');
       const selection = { ...snapshot.data, tasks: ids.map((taskId) => all.get(taskId)) };
       const adapter = createIssueAdapter(config, transport);
-      const signature = hash([id, project.planPath, snapshot.revision, ids, target(config), bindingKey(config, ids)]);
+      const signature = hash([key, project.planPath, snapshot.revision, ids, target(config), bindingKey(config, ids)]);
       const stillCurrent = () => {
-        const latest = get(id);
+        const latest = get(key);
         const current = readPlan(project);
-        if (!latest || hash([id, project.planPath, current?.revision, ids, target(latest), bindingKey(latest, ids)]) !== signature) throw stale();
+        if (!latest || hash([key, project.planPath, current?.revision, ids, target(latest), bindingKey(latest, ids)]) !== signature) throw stale();
         return current;
       };
       if (direction === 'pull') {
@@ -290,7 +302,7 @@ export function createIntegrationService(root, { readPlan, transport = sendIssue
             stillCurrent();
             if (!atomicReplaceFile(planPath, output, revisionOf(current.raw))) throw stale();
           }
-          const issueMap = applyBindings(id, config, verified.bindings);
+          const issueMap = applyBindings(key, config, verified.bindings);
           return { ok: true, direction, dryRun: false, created: [], updated: [...changes.keys()], issueMap: publicIssueMap(issueMap), skippedConflicts: verified.skippedConflicts,
             touchedTasks: verified.proposedUpdates.map((item) => ({ id: item.id, beforeStatus: item.before.status, afterStatus: item.after.status })) };
         });
@@ -301,7 +313,7 @@ export function createIntegrationService(root, { readPlan, transport = sendIssue
       const created = [], updated = [], failed = [];
       let issueMap = config.issueMap;
       const persist = (taskId, issue) => {
-        issueMap = applyBindings(id, config, { [taskId]: { number: issue.number, url: issue.url, state: issue.state } });
+        issueMap = applyBindings(key, config, { [taskId]: { number: issue.number, url: issue.url, state: issue.state } });
       };
       for (const task of selection.tasks) {
         try {
@@ -337,7 +349,7 @@ export function createIntegrationService(root, { readPlan, transport = sendIssue
         } catch (err) { failed.push({ id: task.id, message: err instanceof IntegrationError ? err.message : '无法保存同步结果' }); }
       }
       return { ok: failed.length === 0, direction, created, updated, touchedTasks: [], skippedConflicts: [], issueMap: publicIssueMap(issueMap), failed };
-    } finally { inFlight.delete(id); }
+    } finally { inFlight.delete(key); }
   }
-  return { get: (id) => safeConfig(get(id)), save, synchronize };
+  return { get: (project) => safeConfig(get(configKey(project))), save, synchronize };
 }

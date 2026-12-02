@@ -95,7 +95,7 @@ codex mcp add task-orchestration -- npx -y task-cockpit mcp --root "/abs/path/to
 | `plan_claim_task` | Claim a task lease (`leaseId`) with TTL and optional `startImmediately` |
 | `plan_heartbeat_task` | Renew an active lease and attach progress notes |
 | `plan_release_task` | Release or force-unlock a task lease |
-| `plan_request_decision` | Submit a structured HITL decision (`choice` / `approval` / `input`) and return `WAIT_FOR_HUMAN` |
+| `plan_request_decision` | Submit a decision. Blocking requests return `WAIT_FOR_HUMAN`. Set `blocking: false` to continue working while a reply is pending. |
 | `plan_get_decision` | Poll human resolution (`status`, `selectedOption`, `humanNote`, `nextAction`) by `decisionId` or `taskId` |
 | `plan_list_decisions` | List `pending`, `resolved`, or all HITL decisions in the current project |
 | `plan_spec` | Read `PLAN_SPEC.md`, template, and minimal 4-field task example |

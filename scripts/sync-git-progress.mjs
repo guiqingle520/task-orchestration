@@ -10,9 +10,11 @@
 //   - 指定进度: "T-3 60%" / "[T-3: 60%]" / "T-3 progress 60"
 //   - 仅提及任务(如 "feat(T-3): xxx"): 若为 todo 则自动转为 doing、填 actualStart、progress 设为 મેં(默认至少 10)
 
-import { readFileSync } from 'node:fs';
-import { execFileSync } from 'node:child_process';
-import { parseFrontMatter, parseScalar, validate } from './validate-plan.mjs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { parseFrontMatter, parseScalar, stripYamlComment, validate } from './validate-plan.mjs';
 import { reconcileDoneClaims } from '../server/claims.mjs';
 import { atomicReplaceFile, PlanLockError, revisionOf, withPlanLock } from '../server/plan-lock.mjs';
 import { claimState } from '../web/claims.js';
@@ -160,7 +162,7 @@ export function updatePlanMarkdown(planText, tasks) {
       if (!entry) continue;
       if (entry[1].includes('-')) { writeItem(); item = []; }
       const remainder = entry[3];
-      const suffix = /[ \t]+#.*$/.exec(remainder)?.[0] ?? /[ \t]*$/.exec(remainder)[0];
+      const suffix = line.slice(stripYamlComment(line).trimEnd().length);
       const scalar = remainder.slice(0, remainder.length - suffix.length);
       const space = scalar ? /^[ \t]*/.exec(scalar)[0] : ' ';
       item.push({ index, key: entry[2], prefix: entry[1] + entry[2] + ':' + space, value: parseScalar(scalar), suffix });
@@ -226,7 +228,46 @@ export function getTaskCommitsMap(cwd = process.cwd()) {
   return map;
 }
 
-export function syncPlanFromCommits(planFile, commits, { describe = (task, commit) => `${task.id}@${commit.hash}` } = {}) {
+// Commit hooks replay the same instructions on the staged plan. A task or note
+// present only in the working tree must never be copied into the index.
+function stageCommitProgress(commits, eligibleIds) {
+  if (!eligibleIds.size) return;
+  const plan = 'plan/plan.md';
+  const git = (args, options = {}) => execFileSync('git', args, { encoding: 'utf8', ...options });
+  if (!git(['ls-files', '--stage', '--', plan]).trim()) return;
+  const staged = git(['show', ':' + plan]);
+  const data = parseFrontMatter(staged);
+  if (!Array.isArray(data?.tasks)) throw new Error('暂存区中的计划无效');
+  const byId = new Map(data.tasks.map((task) => [task.id, task]));
+  const changed = new Set();
+  for (const commit of commits) {
+    for (const [id, update] of commit.updates) {
+      const task = byId.get(id);
+      if (task && eligibleIds.has(id) && applyCommitToTask(task, update, commit.date)) changed.add(task);
+    }
+  }
+  if (!changed.size) return;
+  const tasks = [...changed];
+  const output = updatePlanMarkdown(staged, tasks);
+  if (validate(data).length || !verifyTaskUpdates(output, tasks)) throw new Error('无法安全更新暂存区的任务进度');
+
+  const dir = mkdtempSync(join(tmpdir(), 'task-cockpit-index-'));
+  try {
+    for (const [side, content] of [['before', staged], ['after', output]]) {
+      mkdirSync(join(dir, side));
+      writeFileSync(join(dir, side, 'plan.md'), content);
+    }
+    const diff = spawnSync('git', ['diff', '--no-index', '--no-ext-diff', '--no-textconv', '--no-color',
+      '--no-prefix', '--', 'before/plan.md', 'after/plan.md'], { cwd: dir });
+    if (diff.error) throw diff.error;
+    if (diff.status !== 1) throw new Error('无法生成暂存区的进度补丁');
+    git(['apply', '--cached', '-p1', '--directory=plan', '--whitespace=nowarn', '-'], { input: diff.stdout });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+export function syncPlanFromCommits(planFile, commits, { describe = (task, commit) => `${task.id}@${commit.hash}`, stageProgress = false } = {}) {
   return withPlanLock(planFile, (file) => {
     const raw = readFileSync(file, 'utf8');
     const data = parseFrontMatter(raw);
@@ -236,6 +277,7 @@ export function syncPlanFromCommits(planFile, commits, { describe = (task, commi
     const byId = new Map(data.tasks.map((task) => [task.id, task]));
     const touched = [];
     const skipped = new Map();
+    const eligibleIds = new Set();
     for (const commit of commits) {
       for (const [id, update] of commit.updates) {
         const task = byId.get(id);
@@ -243,8 +285,9 @@ export function syncPlanFromCommits(planFile, commits, { describe = (task, commi
         const claim = config.claims[id];
         if (claim && claimState(claim, task, now) === 'active') {
           skipped.set(id, { id, actor: claim.actor, leaseId: claim.leaseId });
-        } else if (applyCommitToTask(task, update, commit.date)) {
-          touched.push(describe(task, commit));
+        } else {
+          eligibleIds.add(id);
+          if (applyCommitToTask(task, update, commit.date)) touched.push(describe(task, commit));
         }
       }
     }
@@ -257,6 +300,7 @@ export function syncPlanFromCommits(planFile, commits, { describe = (task, commi
         throw new PlanLockError(409, 'CONFLICT', '计划已变化，请刷新后重试');
       }
     }
+    if (stageProgress) stageCommitProgress(commits, eligibleIds);
     return { ok: true, touched, skippedLockedTasks: [...skipped.values()] };
   });
 }
@@ -279,6 +323,7 @@ if (isCli) {
       ? [{ date: dateOverride, updates: parseCommitMessage(msgFile ? readFileSync(msgFile, 'utf8') : msgText) }]
       : readGitCommits();
     const result = syncPlanFromCommits(planFile, commits, {
+      stageProgress: args.includes('--stage-progress') && Boolean(msgFile) && planFile === 'plan/plan.md',
       describe: (task, { hash }) => `${task.id}${hash ? '@' + hash : ''}(${task.status} ${task.progress}%)`,
     });
     if (!result.ok) throw new Error(result.message);

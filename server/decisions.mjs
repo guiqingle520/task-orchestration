@@ -75,7 +75,7 @@ export function writeDecisions(planPath, config) {
 }
 
 export function nextActionFor(decision) {
-  if (!decision || decision.status === 'pending') return 'WAIT_FOR_HUMAN';
+  if (!decision || (decision.status === 'pending' && decision.blocking !== false)) return 'WAIT_FOR_HUMAN';
   if (decision.status === 'rejected') return 'STOP_AND_REVISE';
   return 'RESUME_TASK';
 }
@@ -262,8 +262,8 @@ export function resolveDecision(project, input = {}, now = Date.now()) {
     if ((resolution === 'approved' || resolution === 'answered') && decision.kind === 'choice' && decision.options.length > 0 && selectedRaw === null) {
       throw inputError('选择型决策确认裁决时必须选定一个方案 (selectedOption)');
     }
-    if (resolution === 'answered' && decision.kind === 'input' && !humanNote) {
-      throw inputError('输入型决策回答时必须填写 humanNote');
+    if (decision.kind === 'input' && resolution !== 'rejected' && (resolution !== 'answered' || !humanNote)) {
+      throw inputError('输入型决策须以 answered 提交文字答复并填写 humanNote');
     }
 
     const iso = new Date(now).toISOString();
@@ -306,7 +306,8 @@ export function getDecisionSnapshot(project, { decisionId = '', taskId = '' } = 
     const matches = config.decisions.filter((item) => item.taskId === tId);
     if (matches.length) {
       const pendingMatches = matches.filter((item) => item.status === 'pending');
-      const pool = pendingMatches.length ? pendingMatches : matches;
+      const blockingMatches = pendingMatches.filter((item) => item.blocking !== false);
+      const pool = blockingMatches.length ? blockingMatches : pendingMatches.length ? pendingMatches : matches;
       decision = [...pool].sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))[0];
     }
   }

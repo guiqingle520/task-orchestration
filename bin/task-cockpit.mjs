@@ -73,11 +73,10 @@ export function initProject(cwd = process.cwd(), options = {}) {
       '#!/bin/sh',
       '# 根据 commit message 中的任务 ID（如 "T-3 60%"、"done T-3"）自动更新 plan/plan.md',
       'if [ -f scripts/sync-git-progress.mjs ]; then',
-      '  node scripts/sync-git-progress.mjs --msg-file "$1" || exit 1',
+      '  node scripts/sync-git-progress.mjs --msg-file "$1" --stage-progress || exit 1',
       'else',
-      '  npx --no-install task-cockpit sync --msg-file "$1" || npx -y task-cockpit sync --msg-file "$1" || exit 1',
+      '  npx --no-install task-cockpit sync --msg-file "$1" --stage-progress || npx -y task-cockpit sync --msg-file "$1" --stage-progress || exit 1',
       'fi',
-      'git add plan/plan.md 2>/dev/null || true',
       '',
     ].join('\n');
     writeFileSync(join(hooksDir, 'pre-commit'), preCommit, 'utf8');

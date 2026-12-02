@@ -117,7 +117,7 @@ codex mcp add task-orchestration -- node "/绝对路径/task-orchestration/serve
 | `plan_claim_task` | 认领任务并返回租约代次 `leaseId` |
 | `plan_heartbeat_task` | 携带 `leaseId` 续租并更新进度备注 |
 | `plan_release_task` | 正常释放或强制解锁认领租约 |
-| `plan_request_decision` | 发起 HITL 人类决策请求（架构选型 / 高危审批 / 文本输入） |
+| `plan_request_decision` | 发起人类决策请求。默认等待裁决，传入 `blocking: false` 时可在等待答复期间继续工作。 |
 | `plan_get_decision` | 按 `decisionId` 或 `taskId` 读取裁决结果与 `nextAction` |
 | `plan_list_decisions` | 列出项目内 `pending` / `resolved` / 全部决策队列 |
 | `plan_spec` | 读取计划规范、模板与最小四字段示例 |

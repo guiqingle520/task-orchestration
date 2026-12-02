@@ -67,6 +67,9 @@ milestones:
   - id: M22
     name: Human-in-the-Loop 决策队列、--demo 沙盒与双语 README 收尾
     due: 2026-12-10
+  - id: M23
+    name: 修复五项代码审查发现并验证回归
+    due: 2026-12-02
 tasks:
   - id: T-16
     title: 编写 Antigravity 代理启动脚本并验证端口检测与启动参数
@@ -1300,9 +1303,23 @@ tasks:
     progress: 100
     actualStart: 2026-12-01
     actualEnd: 2026-12-01
+  - id: T-113
+    title: 隔离复用项目的集成配置、保护 Git 暂存区、修正两项决策行为和引号内井号解析并验证回归
+    owner: codex
+    milestone: M23
+    start: 2026-12-02
+    end: 2026-12-02
+    deps: []
+    status: done
+    progress: 100
+    actualStart: 2026-12-02
+    actualEnd: 2026-12-02
 ---
 
 # 计划说明
+
+变更记录:2026-12-02 规划者根据本次审查新增 M23，假设由 codex 当日完成 T-113 的五项修复及回归验证。
+变更记录:2026-12-02 codex 完成 T-113，五项审查场景通过回归验证，全量 109 项测试通过。
 
 变更记录:2026-11-17 规划者新增 T-16，按用户要求交付 Windows Antigravity Clash 代理启动脚本；由 codex 当日完成，不依赖驾驶舱功能。
 

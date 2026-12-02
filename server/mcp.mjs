@@ -160,7 +160,7 @@ export const MCP_TOOL_DEFINITIONS = [
     ['id'], { ...forceFields, leaseId: { type: 'string' } }),
   {
     name: 'plan_request_decision',
-    description: '当智能体遇到架构选型、高危变更或规格歧义时，向人类发起结构化决策请求并返回 WAIT_FOR_HUMAN。',
+    description: '向人类发起结构化决策请求。默认返回 WAIT_FOR_HUMAN；blocking 为 false 时返回 RESUME_TASK。',
     inputSchema: {
       type: 'object',
       required: ['actor', 'question'],

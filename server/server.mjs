@@ -43,7 +43,7 @@ const integrations = createIntegrationService(configRoot, {
   readPlan(project) {
     let current;
     try { current = workspaces.get(project.id); } catch { return null; }
-    if (current.planPath !== project.planPath || current.repoRoot !== project.repoRoot) return null;
+    if (current.registrationId !== project.registrationId || current.planPath !== project.planPath || current.repoRoot !== project.repoRoot) return null;
     return readPlanSnapshot(current, { includeRaw: true });
   },
 });
@@ -192,7 +192,7 @@ function serveCapacity(res, project, input) {
 async function serveIntegrations(res, project, action, input) {
   try {
     const result = action === 'sync' ? await integrations.synchronize(project, input)
-      : action === 'save' ? integrations.save(project.id, input) : integrations.get(project.id);
+      : action === 'save' ? integrations.save(project, input) : integrations.get(project);
     return json(res, 200, action === 'save' ? { ok: true, ...result } : result);
   } catch (err) {
     if (err instanceof IntegrationError) return json(res, err.status, { message: err.message, code: err.code });

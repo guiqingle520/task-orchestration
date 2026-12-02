@@ -109,7 +109,7 @@ export function createWorkspaces(root, {
     assertInside(repoRoot, file);
     validPlan(file);
     if (registry.projects.some(item => item.planPath === file)) throw new Error('计划路径已注册');
-    const project = { id, name, repoRoot, planPath: file };
+    const project = { id, name, repoRoot, planPath: file, registrationId: randomUUID() };
     registry.projects.push(project);
     saveRegistry(registry);
     return project;

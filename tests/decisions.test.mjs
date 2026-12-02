@@ -121,6 +121,18 @@ test('decisions sidecar lifecycle, validation, conflict guard, and project isola
   const byTask = getDecisionSnapshot(projA, { taskId: 'T-2' });
   assert.equal(byTask.decision.id, 'DEC-2');
   assert.equal(byTask.nextAction, 'STOP_AND_REVISE');
+
+  const input = { kind: 'input', taskId: 'T-2', actor: 'agent', question: 'Which date?' };
+  const required = requestDecision(projA, input);
+  const optional = requestDecision(projA, { ...input, blocking: false });
+  assert.equal(optional.nextAction, 'RESUME_TASK');
+  assert.equal(getDecisionSnapshot(projA, { decisionId: optional.decision.id }).nextAction, 'RESUME_TASK');
+  assert.equal(getDecisionSnapshot(projA, { taskId: 'T-2' }).decision.id, required.decision.id);
+  for (const [resolution, humanNote] of [['approved', ''], ['approved', 'Friday'], ['answered', '  ']]) {
+    assert.throws(() => resolveDecision(projA, { id: required.decision.id, resolution, humanNote }), { status: 400 });
+  }
+  assert.equal(getDecisionSnapshot(projA, { decisionId: required.decision.id }).status, 'pending');
+  assert.equal(resolveDecision(projA, { id: required.decision.id, resolution: 'rejected' }).nextAction, 'STOP_AND_REVISE');
 });
 
 test('MCP decision tools create, list, and fetch resolved decisions', async (t) => {

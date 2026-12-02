@@ -123,6 +123,43 @@ test('T-67 & T-69 & T-70: initProject creates valid plan, hooks, idempotent AGEN
   assert.match(checkOut, /校验通过/);
 });
 
+test('repository and installed commit hooks stage only task progress', async (t) => {
+  for (const source of ['repository', 'installed']) {
+    const root = await mkdtemp(join(tmpdir(), 'cockpit-hook-'));
+    t.after(() => rm(root, { recursive: true, force: true }));
+    const git = (...args) => execFileSync('git', ['-c', 'core.autocrlf=false', '-c', 'commit.gpgsign=false',
+      '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', ...args], { cwd: root, encoding: 'utf8' });
+    git('init', '-q');
+    const { planPath } = initProject(root, { hooks: true });
+    if (source === 'repository') {
+      await writeFile(join(root, '.githooks', 'commit-msg'), await readFile(new URL('../.githooks/commit-msg', import.meta.url)));
+    }
+    await mkdir(join(root, 'scripts'));
+    for (const script of ['validate-plan.mjs', 'sync-git-progress.mjs']) {
+      const url = new URL('../scripts/' + script, import.meta.url).href;
+      await writeFile(join(root, 'scripts', script), 'import ' + JSON.stringify(url));
+    }
+    git('add', 'plan/plan.md');
+    git('commit', '-qm', 'initial plan');
+    const seed = await readFile(planPath, 'utf8');
+    await writeFile(planPath, seed + '\nprivate draft\n');
+    git('commit', '--allow-empty', '-qm', 'unrelated change');
+    assert.equal(git('diff', '--cached', '--name-only').trim(), '');
+    assert.doesNotMatch(git('show', 'HEAD:plan/plan.md'), /private draft/);
+
+    await writeFile(planPath, seed + '\nselected note\n');
+    git('add', 'plan/plan.md');
+    await writeFile(planPath, seed + '\nselected note\nprivate draft\n');
+    git('commit', '-qm', 'T-1 40%');
+    const staged = git('show', ':plan/plan.md');
+    assert.match(staged, /selected note/);
+    assert.doesNotMatch(staged, /private draft/);
+    assert.equal(parseFrontMatter(staged).tasks[0].progress, 40);
+    assert.match(await readFile(planPath, 'utf8'), /private draft/);
+    assert.doesNotMatch(git('show', 'HEAD:plan/plan.md'), /private draft/);
+  }
+});
+
 test('T-71: MCP plan_spec and plan_init work on empty directory and refuse overwriting existing plan', async (t) => {
   const repo = await mkdtemp(join(tmpdir(), 'cockpit-mcp-init-'));
   const home = await mkdtemp(join(tmpdir(), 'cockpit-mcp-home-'));
