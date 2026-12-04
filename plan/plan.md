@@ -4,6 +4,9 @@ milestones:
   - id: M26
     name: 里程碑原子归档、前端减负与 MCP 历史回溯
     due: 2026-12-05
+  - id: M27
+    name: 文档体系同步（中英文 README 与操作手册截图全量更新）
+    due: 2026-12-05
 tasks:
   - id: T-120
     title: 实现里程碑归档核心引擎、ID 水位扫描、Sidecar 清理与 CLI
@@ -49,6 +52,39 @@ tasks:
     progress: 100
     actualStart: 2026-12-02
     actualEnd: 2026-12-02
+  - id: T-124
+    title: 更新 README.md 与 README.zh-CN.md（补充归档功能、15 个 MCP 工具与 CLI 命令）
+    owner: antigravity
+    milestone: M27
+    start: 2026-12-04
+    end: 2026-12-04
+    deps: []
+    status: done
+    progress: 100
+    actualStart: 2026-12-04
+    actualEnd: 2026-12-04
+  - id: T-125
+    title: 构造统一暗黑场景并拍摄新版操作手册弹窗实景截图
+    owner: antigravity
+    milestone: M27
+    start: 2026-12-04
+    end: 2026-12-04
+    deps: []
+    status: done
+    progress: 100
+    actualStart: 2026-12-04
+    actualEnd: 2026-12-04
+  - id: T-126
+    title: 同步更新 docs/USER_MANUAL.md 操作步骤、MCP 工具清单与命令索引
+    owner: antigravity
+    milestone: M27
+    start: 2026-12-04
+    end: 2026-12-05
+    deps: [T-125]
+    status: done
+    progress: 100
+    actualStart: 2026-12-04
+    actualEnd: 2026-12-04
 ---
 
 # 计划说明
@@ -66,3 +102,5 @@ tasks:
 变更记录:2026-12-02 antigravity 完成 M26（T-120 ~ T-123）：新增 `server/archive.mjs` 里程碑原子归档引擎（兼容平面 YAML、全局任务/里程碑 ID 水位、已完成跨边界依赖裁剪、认领/决策/工时 sidecar 校验清理、正文与独占变更记录迁移、冲突回滚）及 `scripts/archive-plan.mjs`（`npm run plan:archive` / `npx task-cockpit archive`）；在 `server/server.mjs` 新增 `/api/archives`、`/api/archives/:name`、`POST /api/plan/archive` 与 `/api/plan` `archiveMeta`；新增 `web/archive-panel.js` 归档向导与只读归档浏览器，并在 `web/m5-panels.js` / `web/app.js` 落地工作量表多维过滤草稿保留、时间线「折叠已完结阶段」与大计划时间机器提示；在 `server/mcp.mjs` 接入 `plan_list_archives` / `plan_get_archive`，同步更新 `docs/PLAN_SPEC.md` / `AGENTS.md` 与 `tests/archive.test.mjs`、`tests/mcp.test.mjs`、`tests/m5-panels.test.mjs`（全量 119 项测试通过）。
 
 变更记录:2026-12-03 planner 归档里程碑 M1, M2, M3, M4, M5, M6, M7, M8, M9, M10, M11, M12, M13, M14, M15, M16, M17, M18, M19, M20, M21, M22, M23, M24, M25（共 119 项任务）至 2026-12_M1-M25.md
+变更记录:2026-12-04 规划者按用户要求新增里程碑 M27（T-124 ~ T-126，2026-12-05 交付），同步更新 README.md、README.zh-CN.md 与 docs/USER_MANUAL.md（含可视化多地区工作日历、Git 同步预览、归档向导与历史回溯、HITL 与 --demo 实景截图）。
+变更记录:2026-12-04 antigravity 完成 M27（T-124 ~ T-126）：更新 README.md / README.zh-CN.md（补齐归档能力、15 个 MCP 工具表与 CLI 命令表）；统一暗黑主题重新拍摄并新增 docs/images/user-manual/13-capacity.png、29-hitl-decision.png、30-sync-git-preview.png、31-archive-wizard.png、32-archive-history.png；全面同步 docs/USER_MANUAL.md 操作指南与命令索引。
