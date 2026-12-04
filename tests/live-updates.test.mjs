@@ -9,6 +9,60 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { claimsPath, readClaims, writeClaims } from '../server/claims.mjs';
 import { withPlanLock } from '../server/plan-lock.mjs';
 
+const LIVE_PLAN_FIXTURE = `---
+project: task-orchestration
+milestones:
+  - id: M1
+    name: 基础功能
+    due: 2026-11-20
+  - id: M8
+    name: 今日行动
+    due: 2026-11-25
+tasks:
+  - id: T-1
+    title: 初始化核心框架
+    owner: alice
+    milestone: M1
+    start: 2026-11-16
+    end: 2026-11-17
+    deps: []
+    status: todo
+    progress: 0
+    actualStart: null
+    actualEnd: null
+  - id: T-2
+    title: 接入数据层
+    owner: bob
+    milestone: M1
+    start: 2026-11-18
+    end: 2026-11-19
+    deps: [T-1]
+    status: todo
+    progress: 0
+    actualStart: null
+    actualEnd: null
+  - id: T-57
+    title: 今日行动与现在可开工列表
+    owner: alice
+    milestone: M8
+    start: 2026-11-20
+    end: 2026-11-24
+    deps: [T-2]
+    status: todo
+    progress: 0
+    actualStart: null
+    actualEnd: null
+---
+
+# 计划说明
+
+| 任务 | 验收标准 |
+| --- | --- |
+| T-57 | 总览展示今日行动卡片，包含“现在可开工”任务列表 |
+
+变更记录:2026-11-19 规划者按用户要求初始化排期。
+`;
+
 test('plan and claim changes reach isolated SSE clients, with coordination across all write paths', { timeout: 25000 }, async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'plan-live-'));
   for (const path of ['server', 'scripts', 'web', 'package.json']) {
@@ -43,7 +97,7 @@ test('plan and claim changes reach isolated SSE clients, with coordination acros
   const file = join(root, 'plan', 'plan.md');
   await writeFile(file, '---\nproject: broken\ninvalid YAML\n---\n');
   assert.equal((await list())[0].health, 'unavailable');
-  const original = await readFile(resolve('plan/plan.md'), 'utf8');
+  const original = LIVE_PLAN_FIXTURE;
   await writeFile(file, original);
   const stream = await fetch(`${base}/api/events`, { signal: controller.signal });
   assert.match(stream.headers.get('content-type'), /text\/event-stream/);

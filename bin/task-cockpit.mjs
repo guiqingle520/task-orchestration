@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// task-cockpit 统一命令行入口：start (默认) | demo (--demo) | init | check | sync | spec | mcp | help
+// task-cockpit 统一命令行入口：start (默认) | demo (--demo) | init | check | sync | archive | spec | mcp | help
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { homedir } from 'node:os';
@@ -37,6 +37,7 @@ function printHelp() {
   npx task-cockpit init [选项]                         在当前项目初始化 plan/plan.md
   npx task-cockpit check [plan/plan.md] [--fix]        校验计划（--fix 自动补齐并规范化字段）
   npx task-cockpit sync [--plan plan/plan.md]          根据 Git 提交历史同步任务进度
+  npx task-cockpit archive [--milestones M1,M2] [--apply] 归档已完成里程碑并瘦身 plan.md
   npx task-cockpit spec [--template|--minimal]         输出 plan.md 规范、模板或最小示例（供 AI 读取）
   npx task-cockpit mcp [--root <dir>]                  启动标准 stdio MCP 服务
 
@@ -211,6 +212,13 @@ async function runCli() {
   if (first === 'sync') {
     const syncScript = join(PACKAGE_ROOT, 'scripts', 'sync-git-progress.mjs');
     const child = spawn(process.execPath, [syncScript, ...args.slice(1)], { stdio: 'inherit' });
+    child.on('exit', (code) => process.exit(code ?? 0));
+    return;
+  }
+
+  if (first === 'archive') {
+    const archiveScript = join(PACKAGE_ROOT, 'scripts', 'archive-plan.mjs');
+    const child = spawn(process.execPath, [archiveScript, ...args.slice(1)], { stdio: 'inherit' });
     child.on('exit', (code) => process.exit(code ?? 0));
     return;
   }

@@ -1,4 +1,20 @@
 import { renderCapacityHoursSvg } from './charts.js';
+import {
+  CALENDAR_PRESETS,
+  CALENDAR_YEARS,
+  addCalendarRange,
+  applyCalendarPreset,
+  buildMonthGrid,
+  compressDateRanges,
+  detectDefaultCalendarRegion,
+  findNearestMarkedMonth,
+  formatDateRangeLabel,
+  normalizeCalendarLists,
+  removeCalendarDate,
+  removeCalendarRange,
+  toggleCalendarDate,
+  weekdayLabel,
+} from './calendar-editor.js';
 
 const capacityFields = ['storyPoints', 'estimateHours', 'actualHours'];
 const providerBase = { github: 'https://api.github.com', gitlab: 'https://gitlab.com/api/v4' };
@@ -133,27 +149,406 @@ export function installM5Panels({ getLive, apiUrl, refresh, downloadFile, rerend
   });
 
   const capacityLabels = { storyPoints: '故事点', estimateHours: '预估工时', actualHours: '实际工时' };
+  function cloneCapacityTasks(rawTasks = {}) {
+    const out = {};
+    for (const [id, row] of Object.entries(rawTasks || {})) {
+      if (row && typeof row === 'object') out[id] = { ...row };
+    }
+    return out;
+  }
+
+  function flushVisibleCapacityRowsToDraft() {
+    const edit = capacityEdit;
+    const rowsRoot = $('capacityTaskRows');
+    if (!edit?.taskDraft || !rowsRoot?.querySelectorAll) return;
+    for (const row of rowsRoot.querySelectorAll('[data-capacity-id]')) {
+      const id = row.dataset.capacityId;
+      const values = Object.fromEntries([...row.querySelectorAll('[data-capacity-field]')]
+        .filter(({ value }) => String(value).trim() !== '')
+        .map((input) => [input.dataset.capacityField, Number(input.value)]));
+      if (Object.keys(values).length) edit.taskDraft[id] = values;
+      else delete edit.taskDraft[id];
+    }
+  }
+
+  function renderCapacityTaskRows() {
+    const edit = capacityEdit;
+    const rowsEl = $('capacityTaskRows');
+    if (!edit || !rowsEl) return;
+    const allTasks = edit.allTasks || [];
+    const msFilter = edit.taskFilter?.milestone || '';
+    const query = String(edit.taskFilter?.query || '').trim().toLowerCase();
+    const onlyOpen = Boolean(edit.taskFilter?.onlyOpen);
+    const filtered = allTasks.filter((task) => {
+      if (msFilter && task.milestone !== msFilter) return false;
+      if (onlyOpen && task.status === 'done') return false;
+      if (query && !`${task.id} ${task.title} ${task.owner || ''}`.toLowerCase().includes(query)) return false;
+      return true;
+    });
+    if ($('capacityTaskCount')) {
+      $('capacityTaskCount').textContent = `显示 ${filtered.length} / ${allTasks.length} 项`;
+    }
+    if (!filtered.length) {
+      rowsEl.innerHTML = '<tr><td colspan="4" class="empty">当前筛选条件下暂无任务</td></tr>';
+      return;
+    }
+    rowsEl.innerHTML = filtered.map(({ id, title }) =>
+      `<tr data-capacity-id="${esc(id)}"><th scope="row">${esc(id)} · ${esc(title)}</th>${capacityFields.map((field) =>
+        `<td><input type="number" min="0" step="any" data-capacity-field="${field}" aria-label="${esc(id)} ${capacityLabels[field]}"
+          value="${esc(edit.taskDraft?.[id]?.[field] ?? '')}"></td>`).join('')}</tr>`).join('');
+  }
+
+  function renderCalendarEditor() {
+    const cal = capacityEdit?.calendar;
+    if (!cal) return;
+    const holidaySet = new Set(cal.holidays);
+    const workdaySet = new Set(cal.workdays);
+    const excludeWeekends = $('capacityWeekends')?.checked !== false;
+    $('calModeHoliday')?.classList?.toggle('on', cal.mode === 'holiday');
+    $('calModeHoliday')?.setAttribute?.('aria-pressed', cal.mode === 'holiday' ? 'true' : 'false');
+    $('calModeWorkday')?.classList?.toggle('on', cal.mode === 'workday');
+    $('calModeWorkday')?.setAttribute?.('aria-pressed', cal.mode === 'workday' ? 'true' : 'false');
+    $('calListModeRange')?.classList?.toggle('on', cal.listMode !== 'daily');
+    $('calListModeRange')?.setAttribute?.('aria-pressed', cal.listMode !== 'daily' ? 'true' : 'false');
+    $('calListModeDaily')?.classList?.toggle('on', cal.listMode === 'daily');
+    $('calListModeDaily')?.setAttribute?.('aria-pressed', cal.listMode === 'daily' ? 'true' : 'false');
+
+    const grid = buildMonthGrid(cal.year, cal.month);
+    if ($('calMonthLabel')) $('calMonthLabel').textContent = grid.label;
+    if ($('calMonthGrid')) {
+      $('calMonthGrid').innerHTML = grid.cells.map((cell) => {
+        const isHoliday = holidaySet.has(cell.date);
+        const isWorkday = workdaySet.has(cell.date);
+        const isToday = cell.date === cal.today;
+        const cls = ['cal-day'];
+        if (!cell.inMonth) cls.push('is-outside');
+        if (cell.isWeekend && excludeWeekends) cls.push('is-weekend');
+        if (isToday) cls.push('is-today');
+        if (isHoliday) cls.push('is-holiday');
+        else if (isWorkday) cls.push('is-workday');
+        const tag = isHoliday
+          ? '<span class="cal-day-tag">休</span>'
+          : isWorkday
+            ? '<span class="cal-day-tag">班</span>'
+            : '';
+        const stateLabel = isHoliday
+          ? '节假日'
+          : isWorkday
+            ? '调休补班'
+            : (cell.isWeekend && excludeWeekends ? '周末' : '工作日');
+        return `<button type="button" class="${cls.join(' ')}" data-cal-date="${esc(cell.date)}" aria-pressed="${isHoliday || isWorkday ? 'true' : 'false'}" title="${esc(cell.date)}（${esc(weekdayLabel(cell.date))} · ${stateLabel}）"><span class="cal-day-num">${cell.day}</span>${tag}</button>`;
+      }).join('');
+    }
+    const monthPrefix = `${String(cal.year).padStart(4, '0')}-${String(cal.month).padStart(2, '0')}-`;
+    const mHolidays = cal.holidays.filter((d) => d.startsWith(monthPrefix)).length;
+    const mWorkdays = cal.workdays.filter((d) => d.startsWith(monthPrefix)).length;
+    const shownHolidays = cal.onlyCurrentMonth ? cal.holidays.filter((d) => d.startsWith(monthPrefix)) : cal.holidays;
+    const shownWorkdays = cal.onlyCurrentMonth ? cal.workdays.filter((d) => d.startsWith(monthPrefix)) : cal.workdays;
+    if ($('capacityHolidayCount')) {
+      $('capacityHolidayCount').textContent = cal.onlyCurrentMonth
+        ? `${shownHolidays.length}/${cal.holidays.length}`
+        : String(cal.holidays.length);
+    }
+    if ($('capacityWorkdayCount')) {
+      $('capacityWorkdayCount').textContent = cal.onlyCurrentMonth
+        ? `${shownWorkdays.length}/${cal.workdays.length}`
+        : String(cal.workdays.length);
+    }
+    if (mHolidays + mWorkdays > 0) {
+      message('calMonthSummary', `本月已标记：休 ${mHolidays} 天 · 班 ${mWorkdays} 天（点击日期可切换，点击右侧标签可跳转）`);
+    } else if (cal.holidays.length + cal.workdays.length > 0) {
+      message('calMonthSummary', '本月无标记（点击右侧日期标签或 ‹ › 查看其他月份）');
+    } else {
+      message('calMonthSummary', '点击日期即可切换「休 / 班」（自动去重互斥，节假日优先于补班日）');
+    }
+    const renderSingleChip = (d, kind) => `<span class="cal-chip is-${kind}"><button type="button" class="cal-chip-jump" data-cal-jump="${esc(d)}" title="在左侧月历查看 ${esc(d)}">${esc(d)} <em>${esc(weekdayLabel(d))}</em></button><button type="button" class="cal-chip-remove" data-cal-remove="${kind}" data-cal-date="${esc(d)}" aria-label="移除 ${esc(d)}">×</button></span>`;
+    const renderRangeChip = (range, kind) => {
+      if (range.count <= 1) return renderSingleChip(range.start, kind);
+      const endText = range.start.slice(0, 4) === range.end.slice(0, 4) ? range.end.slice(5) : range.end;
+      const label = formatDateRangeLabel(range);
+      return `<span class="cal-chip is-${kind} is-range"><button type="button" class="cal-chip-jump" data-cal-jump="${esc(range.start)}" title="在左侧月历查看 ${esc(label)}">${esc(range.start)} ~ ${esc(endText)} <em>${range.count}天</em></button><button type="button" class="cal-chip-remove" data-cal-remove="${kind}" data-cal-start="${esc(range.start)}" data-cal-end="${esc(range.end)}" aria-label="移除 ${esc(range.start)} 至 ${esc(range.end)}">×</button></span>`;
+    };
+    const renderChips = (shown, all, kind) => {
+      if (!shown.length) {
+        return cal.onlyCurrentMonth && all.length > 0
+          ? `<span class="cal-chip-empty">当前月无标记（共 ${all.length} 天）</span>`
+          : '<span class="cal-chip-empty">暂未设置</span>';
+      }
+      if (cal.listMode === 'daily') return shown.map((d) => renderSingleChip(d, kind)).join('');
+      return compressDateRanges(shown).map((range) => renderRangeChip(range, kind)).join('');
+    };
+    if ($('capacityHolidayChips')) $('capacityHolidayChips').innerHTML = renderChips(shownHolidays, cal.holidays, 'holiday');
+    if ($('capacityWorkdayChips')) $('capacityWorkdayChips').innerHTML = renderChips(shownWorkdays, cal.workdays, 'workday');
+  }
+
+  function shiftCalendarMonth(delta) {
+    const cal = capacityEdit?.calendar;
+    if (!cal) return;
+    let month = cal.month + delta;
+    let year = cal.year;
+    while (month < 1) { month += 12; year -= 1; }
+    while (month > 12) { month -= 12; year += 1; }
+    cal.year = year;
+    cal.month = month;
+    renderCalendarEditor();
+  }
+
+  function addRangeToCalendar(kind) {
+    const edit = capacityEdit;
+    const cal = edit?.calendar;
+    if (!edit?.config || !cal || !active(edit.state) || edit.busy) return;
+    const start = $('calRangeStart')?.value?.trim() || '';
+    const end = $('calRangeEnd')?.value?.trim() || '';
+    if (!start) {
+      message('capacityCalendarHint', '请先选择起始日期');
+      return;
+    }
+    try {
+      const next = addCalendarRange(cal, start, end, kind);
+      cal.holidays = next.holidays;
+      cal.workdays = next.workdays;
+      cal.year = Number(start.slice(0, 4));
+      cal.month = Number(start.slice(5, 7));
+      if ($('calRangeStart')) $('calRangeStart').value = '';
+      if ($('calRangeEnd')) $('calRangeEnd').value = '';
+      message('capacityCalendarHint', `已添加 ${next.count} 天${kind === 'workday' ? '调休补班日' : '节假日'}`);
+      renderCalendarEditor();
+    } catch (err) {
+      message('capacityCalendarHint', err.message);
+    }
+  }
+
+  function handleChipClick(event) {
+    const edit = capacityEdit;
+    const cal = edit?.calendar;
+    if (!edit?.config || !cal || !active(edit.state) || edit.busy) return;
+    const removeBtn = event.target?.closest?.('[data-cal-remove]');
+    if (removeBtn) {
+      const { calRemove, calDate, calStart, calEnd } = removeBtn.dataset;
+      const next = calStart && calEnd
+        ? removeCalendarRange(cal, calStart, calEnd, calRemove)
+        : removeCalendarDate(cal, calDate, calRemove);
+      cal.holidays = next.holidays;
+      cal.workdays = next.workdays;
+      message('capacityCalendarHint', '');
+      renderCalendarEditor();
+      return;
+    }
+    const jumpBtn = event.target?.closest?.('[data-cal-jump]');
+    if (jumpBtn) {
+      const date = jumpBtn.dataset.calJump;
+      if (date && /^\d{4}-\d{2}-\d{2}$/.test(date)) {
+        cal.year = Number(date.slice(0, 4));
+        cal.month = Number(date.slice(5, 7));
+        renderCalendarEditor();
+      }
+    }
+  }
+
+  bind('calPrevMonth', 'click', () => shiftCalendarMonth(-1));
+  bind('calNextMonth', 'click', () => shiftCalendarMonth(1));
+  bind('calTodayBtn', 'click', () => {
+    const cal = capacityEdit?.calendar;
+    if (!cal) return;
+    cal.year = Number(cal.today.slice(0, 4));
+    cal.month = Number(cal.today.slice(5, 7));
+    renderCalendarEditor();
+  });
+  bind('calModeHoliday', 'click', () => {
+    if (!capacityEdit?.calendar) return;
+    capacityEdit.calendar.mode = 'holiday';
+    renderCalendarEditor();
+  });
+  bind('calModeWorkday', 'click', () => {
+    if (!capacityEdit?.calendar) return;
+    capacityEdit.calendar.mode = 'workday';
+    renderCalendarEditor();
+  });
+  bind('calListModeRange', 'click', () => {
+    if (!capacityEdit?.calendar) return;
+    capacityEdit.calendar.listMode = 'range';
+    renderCalendarEditor();
+  });
+  bind('calListModeDaily', 'click', () => {
+    if (!capacityEdit?.calendar) return;
+    capacityEdit.calendar.listMode = 'daily';
+    renderCalendarEditor();
+  });
+  bind('calOnlyCurrentMonth', 'change', () => {
+    if (!capacityEdit?.calendar) return;
+    capacityEdit.calendar.onlyCurrentMonth = Boolean($('calOnlyCurrentMonth')?.checked);
+    renderCalendarEditor();
+  });
+  bind('capacityWeekends', 'change', () => renderCalendarEditor());
+  bind('calMonthGrid', 'click', (event) => {
+    const edit = capacityEdit;
+    const cal = edit?.calendar;
+    if (!edit?.config || !cal || !active(edit.state) || edit.busy) return;
+    const btn = event.target?.closest?.('[data-cal-date]');
+    if (!btn) return;
+    const next = toggleCalendarDate(cal, btn.dataset.calDate, cal.mode);
+    cal.holidays = next.holidays;
+    cal.workdays = next.workdays;
+    message('capacityCalendarHint', '');
+    renderCalendarEditor();
+  });
+  bind('calAddHolidayRange', 'click', () => addRangeToCalendar('holiday'));
+  bind('calAddWorkdayRange', 'click', () => addRangeToCalendar('workday'));
+  bind('capacityHolidayChips', 'click', handleChipClick);
+  bind('capacityWorkdayChips', 'click', handleChipClick);
+  bind('clearHolidaysBtn', 'click', () => {
+    const edit = capacityEdit;
+    if (!edit?.config || !edit.calendar || !active(edit.state) || edit.busy) return;
+    edit.calendar.holidays = [];
+    message('capacityCalendarHint', '已清空节假日');
+    renderCalendarEditor();
+  });
+  bind('clearWorkdaysBtn', 'click', () => {
+    const edit = capacityEdit;
+    if (!edit?.config || !edit.calendar || !active(edit.state) || edit.busy) return;
+    edit.calendar.workdays = [];
+    message('capacityCalendarHint', '已清空调休补班日');
+    renderCalendarEditor();
+  });
+  bind('capacityClearCalendar', 'click', () => {
+    const edit = capacityEdit;
+    if (!edit?.config || !edit.calendar || !active(edit.state) || edit.busy) return;
+    edit.calendar.holidays = [];
+    edit.calendar.workdays = [];
+    message('capacityCalendarHint', '已清空全部节假日与补班日');
+    renderCalendarEditor();
+  });
+  bind('capacityPresetRegion', 'change', () => {
+    if (capacityEdit?.calendar && $('capacityPresetRegion')) {
+      capacityEdit.preferredRegion = $('capacityPresetRegion').value;
+    }
+  });
+  bind('capacityImportPreset', 'click', () => {
+    const edit = capacityEdit;
+    const cal = edit?.calendar;
+    if (!edit?.config || !cal || !active(edit.state) || edit.busy) return;
+    const legacyPresetId = $('capacityPresetSelect')?.value;
+    const region = $('capacityPresetRegion')?.value;
+    const year = $('capacityPresetYear')?.value;
+    const presetId = region && year ? `${region}-${year}` : (legacyPresetId || 'cn-2026');
+    try {
+      const next = applyCalendarPreset(cal, presetId);
+      cal.holidays = next.holidays;
+      cal.workdays = next.workdays;
+      const target = findNearestMarkedMonth([...next.preset.holidays, ...next.preset.workdays], cal.year, cal.month);
+      if (target) {
+        cal.year = target.year;
+        cal.month = target.month;
+      }
+      message('capacityCalendarHint', `已导入 ${next.preset.label}（节假日 ${cal.holidays.length} 天 · 补班 ${cal.workdays.length} 天）`);
+      renderCalendarEditor();
+    } catch (err) {
+      message('capacityCalendarHint', err.message);
+    }
+  });
+
+  bind('capacityTaskRows', 'input', (event) => {
+    const edit = capacityEdit;
+    const input = event.target?.closest?.('[data-capacity-field]');
+    const row = input?.closest?.('[data-capacity-id]');
+    if (!edit?.taskDraft || !row) return;
+    const id = row.dataset.capacityId;
+    const field = input.dataset.capacityField;
+    const rawVal = String(input.value ?? '').trim();
+    if (rawVal === '') {
+      if (edit.taskDraft[id]) {
+        delete edit.taskDraft[id][field];
+        if (!Object.keys(edit.taskDraft[id]).length) delete edit.taskDraft[id];
+      }
+      return;
+    }
+    const parsed = Number(rawVal);
+    if (!Number.isFinite(parsed)) return;
+    edit.taskDraft[id] = { ...(edit.taskDraft[id] || {}), [field]: parsed };
+  });
+  bind('capacityMilestoneFilter', 'change', () => {
+    if (!capacityEdit?.taskFilter) return;
+    flushVisibleCapacityRowsToDraft();
+    capacityEdit.taskFilter.milestone = $('capacityMilestoneFilter')?.value || '';
+    renderCapacityTaskRows();
+  });
+  bind('capacityTaskSearch', 'input', () => {
+    if (!capacityEdit?.taskFilter) return;
+    flushVisibleCapacityRowsToDraft();
+    capacityEdit.taskFilter.query = $('capacityTaskSearch')?.value || '';
+    renderCapacityTaskRows();
+  });
+  bind('capacityOnlyOpen', 'change', () => {
+    if (!capacityEdit?.taskFilter) return;
+    flushVisibleCapacityRowsToDraft();
+    capacityEdit.taskFilter.onlyOpen = Boolean($('capacityOnlyOpen')?.checked);
+    renderCapacityTaskRows();
+  });
+
   bind('configCapacityBtn', 'click', async () => {
     const base = getLive(), state = view;
     if (!base || !active(state)) return;
-    const edit = capacityEdit = { state };
+    const todayStr = base.m?.today || new Date().toISOString().slice(0, 10);
+    const todayYear = Number(todayStr.slice(0, 4)) || 2026;
+    const todayMonth = Number(todayStr.slice(5, 7)) || 1;
+    const prevRegion = capacityEdit?.preferredRegion;
+    const edit = capacityEdit = {
+      state,
+      preferredRegion: prevRegion || detectDefaultCalendarRegion(globalThis.navigator?.language),
+      allTasks: base.data.tasks || [],
+      taskDraft: {},
+      taskFilter: { milestone: '', query: '', onlyOpen: false },
+      calendar: {
+        holidays: [],
+        workdays: [],
+        mode: 'holiday',
+        listMode: 'range',
+        onlyCurrentMonth: false,
+        year: todayYear,
+        month: todayMonth,
+        today: todayStr,
+      },
+    };
     $('capacitySave').disabled = true;
     $('capacityTaskRows').innerHTML = '';
+    if ($('capacityMilestoneFilter')) {
+      const msOptions = (base.data.milestones || []).map((ms) => `<option value="${esc(ms.id)}">${esc(ms.id)} · ${esc(ms.name)}</option>`).join('');
+      $('capacityMilestoneFilter').innerHTML = `<option value="">全部里程碑</option>${msOptions}`;
+      $('capacityMilestoneFilter').value = '';
+    }
+    if ($('capacityTaskSearch')) $('capacityTaskSearch').value = '';
+    if ($('capacityOnlyOpen')) $('capacityOnlyOpen').checked = false;
+    message('capacityTaskCount', '');
+    if ($('calRangeStart')) $('calRangeStart').value = '';
+    if ($('calRangeEnd')) $('calRangeEnd').value = '';
+    if ($('calOnlyCurrentMonth')) $('calOnlyCurrentMonth').checked = false;
+    if ($('capacityPresetRegion')) {
+      $('capacityPresetRegion').value = edit.preferredRegion;
+    }
+    if ($('capacityPresetYear')) {
+      $('capacityPresetYear').value = CALENDAR_YEARS.includes(todayYear) ? String(todayYear) : '2026';
+    }
+    if ($('capacityPresetSelect')) {
+      const defaultPreset = `cn-${todayYear}`;
+      $('capacityPresetSelect').value = CALENDAR_PRESETS[defaultPreset] ? defaultPreset : 'cn-2026';
+    }
+    message('capacityCalendarHint', '');
     message('capacityDialogStatus', '正在读取配置…');
+    renderCalendarEditor();
     show('capacityDialog');
     try {
       const { config } = await call('/api/capacity', state);
       if (capacityEdit !== edit || !active(state) || !$('capacityDialog').open) return;
       if (!config) throw new Error('服务未返回配置');
       edit.config = config;
+      edit.taskDraft = cloneCapacityTasks(config.tasks);
       $('capacityHours').value = config.hoursPerDay;
       $('capacityWeekends').checked = config.excludeWeekends;
-      $('capacityHolidays').value = config.holidays.join('\n');
-      $('capacityWorkdays').value = config.workdays.join('\n');
-      $('capacityTaskRows').innerHTML = base.data.tasks.map(({ id, title }) =>
-        `<tr data-capacity-id="${esc(id)}"><th scope="row">${esc(id)} · ${esc(title)}</th>${capacityFields.map((field) =>
-          `<td><input type="number" min="0" step="any" data-capacity-field="${field}" aria-label="${esc(id)} ${capacityLabels[field]}"
-            value="${esc(config.tasks[id]?.[field] ?? '')}"></td>`).join('')}</tr>`).join('');
+      const normalized = normalizeCalendarLists({ holidays: config.holidays, workdays: config.workdays });
+      edit.calendar.holidays = normalized.holidays;
+      edit.calendar.workdays = normalized.workdays;
+      renderCalendarEditor();
+      renderCapacityTaskRows();
       $('capacitySave').disabled = false;
       message('capacityDialogStatus', '');
     } catch (err) { if (capacityEdit === edit && active(state)) message('capacityDialogStatus', err.message); }
@@ -162,21 +557,15 @@ export function installM5Panels({ getLive, apiUrl, refresh, downloadFile, rerend
     event.preventDefault();
     const edit = capacityEdit;
     if (!edit?.config || !active(edit.state) || edit.busy) return;
-    const tasks = { ...edit.config.tasks };
-    for (const row of $('capacityTaskRows').querySelectorAll('[data-capacity-id]')) {
-      const id = row.dataset.capacityId;
-      const values = Object.fromEntries([...row.querySelectorAll('[data-capacity-field]')]
-        .filter(({ value }) => value.trim() !== '').map((input) => [input.dataset.capacityField, Number(input.value)]));
-      if (Object.keys(values).length) tasks[id] = values; else delete tasks[id];
-    }
-    const dates = (id) => $(id).value.trim().split(/[\s,，、]+/).filter(Boolean);
+    flushVisibleCapacityRowsToDraft();
+    const tasks = cloneCapacityTasks(edit.taskDraft);
     edit.busy = true;
     $('capacitySave').disabled = true;
     message('capacityDialogStatus', '正在保存…');
     try {
       const response = await call('/api/capacity', edit.state, {
         hoursPerDay: Number($('capacityHours').value), excludeWeekends: $('capacityWeekends').checked,
-        holidays: dates('capacityHolidays'), workdays: dates('capacityWorkdays'), tasks,
+        holidays: edit.calendar?.holidays || [], workdays: edit.calendar?.workdays || [], tasks,
       });
       if (capacityEdit !== edit || !active(edit.state)) return;
       edit.state.capacitySequence++;

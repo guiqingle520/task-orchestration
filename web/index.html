@@ -43,6 +43,7 @@
         <button id="reset" title="恢复为真实今天">重置</button>
         <label class="planner-toggle" id="plannerToggle" title="开启后可新建/拆分任务、拖拽调整排期并记录变更原因"><input type="checkbox" id="plannerMode"> 规划模式</label>
         <button id="syncGit" title="扫描 git commit 历史中的任务 ID 并同步进度">同步 Git</button>
+        <button type="button" id="archiveBtn" title="归档早期已完成里程碑或浏览历史归档">历史归档 <span id="archiveBtnBadge" class="archive-btn-badge" hidden></span></button>
         <button type="button" id="decisionHudBtn" class="decision-hud-btn" title="AI 等待人类决策队列 (HITL)" aria-haspopup="dialog" aria-controls="decisionDialog">
           <span class="decision-hud-dot" aria-hidden="true"></span>
           <span id="decisionHudLabel">决策 0</span>
@@ -469,19 +470,109 @@
   </form>
 </dialog>
 
-<dialog id="capacityDialog" class="task-dialog m5-wide" aria-labelledby="capacityTitle">
+<dialog id="capacityDialog" class="task-dialog m5-wide capacity-dialog" aria-labelledby="capacityTitle">
   <form id="capacityForm">
     <h2 id="capacityTitle">工作日历与工时</h2>
     <div class="field-row">
       <label>每日标准工时 <input id="capacityHours" type="number" min="1" max="24" step="any" required></label>
       <label><input id="capacityWeekends" type="checkbox"> 自动排除周末</label>
     </div>
-    <div class="field-row">
-      <label>节假日<textarea id="capacityHolidays" rows="2" placeholder="YYYY-MM-DD，每行一个"></textarea></label>
-      <label>调休补班日<textarea id="capacityWorkdays" rows="2" placeholder="YYYY-MM-DD，每行一个"></textarea></label>
+    <section class="cal-editor" aria-label="节假日与调休补班日可视化配置">
+      <div class="cal-preset-bar">
+        <span class="cal-preset-title">节假日预设</span>
+        <select id="capacityPresetRegion" class="cal-preset-region" aria-label="节假日预设地区">
+          <option value="cn">中国大陆 (CN · 含调休)</option>
+          <option value="hk">中国香港 (HK)</option>
+          <option value="us">美国联邦 (US)</option>
+          <option value="uk">英国 · 英格兰与威尔士 (UK)</option>
+          <option value="jp">日本 (JP)</option>
+          <option value="sg">新加坡 (SG)</option>
+          <option value="de">德国 · 全国统一 (DE)</option>
+        </select>
+        <select id="capacityPresetYear" class="cal-preset-year" aria-label="节假日预设年份">
+          <option value="2026">2026 年</option>
+          <option value="2027">2027 年</option>
+        </select>
+        <button type="button" id="capacityImportPreset">一键导入预设</button>
+        <button type="button" id="capacityClearCalendar" class="btn-sm">清空日历</button>
+        <span id="capacityCalendarHint" class="cal-inline-hint" role="status"></span>
+      </div>
+      <div class="cal-editor-grid">
+        <div class="cal-month-box">
+          <div class="cal-month-head">
+            <button type="button" id="calPrevMonth" class="btn-sm" aria-label="上个月">‹</button>
+            <strong id="calMonthLabel"></strong>
+            <button type="button" id="calNextMonth" class="btn-sm" aria-label="下个月">›</button>
+            <button type="button" id="calTodayBtn" class="btn-sm">本月</button>
+          </div>
+          <div class="cal-mode-seg" role="group" aria-label="点击月历时的标记模式">
+            <button type="button" id="calModeHoliday" class="on" data-cal-mode="holiday" aria-pressed="true">标为节假日 (休)</button>
+            <button type="button" id="calModeWorkday" data-cal-mode="workday" aria-pressed="false">标为调休补班 (班)</button>
+          </div>
+          <div class="cal-weekdays" aria-hidden="true"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>
+          <div id="calMonthGrid" class="cal-month-grid" role="grid" aria-label="工作日历月视图"></div>
+          <p id="calMonthSummary" class="cal-legend">点击日期即可切换「休 / 班」（自动去重互斥，节假日优先于补班日）</p>
+        </div>
+        <div class="cal-lists-box">
+          <div class="cal-range-box">
+            <span class="cal-range-title">按日期或区间快速添加</span>
+            <div class="cal-range-inputs">
+              <input id="calRangeStart" type="date" aria-label="起始日期">
+              <span class="cal-range-sep">至</span>
+              <input id="calRangeEnd" type="date" aria-label="结束日期（单日可留空）">
+            </div>
+            <div class="cal-range-actions">
+              <button type="button" id="calAddHolidayRange" class="btn-sm">+ 设为节假日</button>
+              <button type="button" id="calAddWorkdayRange" class="btn-sm">+ 设为补班日</button>
+            </div>
+          </div>
+          <div class="cal-list-toolbar">
+            <div class="cal-list-seg" role="group" aria-label="已选日期展示方式">
+              <button type="button" id="calListModeRange" class="on" aria-pressed="true">合并区间</button>
+              <button type="button" id="calListModeDaily" aria-pressed="false">逐日明细</button>
+            </div>
+            <label class="cal-month-filter"><input type="checkbox" id="calOnlyCurrentMonth"> 仅看当前月</label>
+          </div>
+          <div class="cal-chip-section">
+            <div class="cal-chip-head">
+              <span>已选节假日 (<span id="capacityHolidayCount">0</span> 天)</span>
+              <button type="button" id="clearHolidaysBtn" class="btn-link">清空</button>
+            </div>
+            <div id="capacityHolidayChips" class="cal-chips" aria-live="polite"></div>
+          </div>
+          <div class="cal-chip-section">
+            <div class="cal-chip-head">
+              <span>已选调休补班日 (<span id="capacityWorkdayCount">0</span> 天)</span>
+              <button type="button" id="clearWorkdaysBtn" class="btn-link">清空</button>
+            </div>
+            <div id="capacityWorkdayChips" class="cal-chips" aria-live="polite"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+    <div class="cal-hours-note">
+      <p class="empty">工时或故事点填写 0 会保留，留空按有效工作日数自动推算（故事点默认 1 工作日 = 1 点，仅看工时可留空）。</p>
+      <details class="cal-sp-guide">
+        <summary>什么是故事点？查看打分参考</summary>
+        <div class="cal-sp-guide-body">
+          <p><strong>故事点（Story Points）</strong>用于衡量任务的<strong>相对复杂度、工作量与不确定性</strong>（不直接等于小时数），适合跨成员对比吞吐量；与「预估 / 实际工时」分开核算，任务完成（<code>done</code>）时计入已完成故事点。</p>
+          <ul class="cal-sp-scale">
+            <li><code>0</code> <span>纯协调 / 占位项，不计入研发产出</span></li>
+            <li><code>1</code> <span>极小改动（改文案、调样式、改配置）</span></li>
+            <li><code>2–3</code> <span>常规小～中等功能（单模块开发与自测）</span></li>
+            <li><code>5</code> <span>较复杂功能（跨模块、联调或边界处理较多）</span></li>
+            <li><code>8–13</code> <span>大型需求或高不确定性（建议拆分为更小任务）</span></li>
+          </ul>
+        </div>
+      </details>
     </div>
-    <p class="empty">节假日优先于补班日。工时或故事点填写 0 会保留，留空才使用默认值或推算。</p>
-    <div class="m5-table-scroll"><table class="load"><thead><tr><th>任务</th><th>故事点</th><th>预估工时</th><th>实际工时</th></tr></thead><tbody id="capacityTaskRows"></tbody></table></div>
+    <div class="cap-task-toolbar" role="group" aria-label="筛选工时与故事点任务">
+      <select id="capacityMilestoneFilter" aria-label="按里程碑筛选任务"><option value="">全部里程碑</option></select>
+      <input id="capacityTaskSearch" type="search" placeholder="搜索任务编号或标题" autocomplete="off">
+      <label class="cap-open-filter"><input type="checkbox" id="capacityOnlyOpen"> 仅显示未完成</label>
+      <span id="capacityTaskCount" class="empty" role="status"></span>
+    </div>
+    <div class="m5-table-scroll"><table class="load"><thead><tr><th>任务</th><th>故事点 <span class="cal-help-badge" title="衡量任务相对复杂度与工作量的分值（非小时数）；留空默认按 1 有效工作日 = 1 点推算，填 0 保留为 0">?</span></th><th>预估工时</th><th>实际工时</th></tr></thead><tbody id="capacityTaskRows"></tbody></table></div>
     <p id="capacityDialogStatus" role="status"></p>
     <div class="dialog-actions"><button type="button" data-close-m5="capacityDialog">取消</button><button type="submit" id="capacitySave">保存配置</button></div>
   </form>
@@ -608,6 +699,62 @@
   <div class="decision-layout">
     <div id="decisionList" class="decision-list" role="listbox" aria-label="决策列表"></div>
     <div id="decisionDetail" class="decision-detail" aria-live="polite"></div>
+  </div>
+</dialog>
+
+<dialog id="syncGitDialog" class="task-dialog m5-wide sync-git-dialog" aria-labelledby="syncGitTitle">
+  <div class="sync-git-head">
+    <div>
+      <h2 id="syncGitTitle">同步 Git 提交进度</h2>
+      <p id="syncGitSummary" class="empty"></p>
+    </div>
+    <button type="button" id="closeSyncGitTop" class="btn-sm inspector-close" aria-label="关闭同步 Git 弹窗" title="关闭 (Esc)">✕</button>
+  </div>
+  <div id="syncGitBody" class="sync-git-body" aria-live="polite"></div>
+  <p id="syncGitStatus" role="status"></p>
+  <div class="dialog-actions">
+    <button type="button" id="closeSyncGit">关闭</button>
+    <button type="button" id="confirmSyncGit" disabled>确认同步</button>
+  </div>
+</dialog>
+
+<dialog id="archiveDialog" class="task-dialog m5-wide archive-dialog" aria-labelledby="archiveDialogTitle">
+  <div class="archive-dialog-head">
+    <div>
+      <h2 id="archiveDialogTitle">里程碑归档与历史记录</h2>
+      <p id="archiveDialogSubtitle" class="empty"></p>
+    </div>
+    <button type="button" id="closeArchiveDialogTop" class="btn-sm inspector-close" aria-label="关闭归档弹窗" title="关闭 (Esc)">✕</button>
+  </div>
+  <div class="seg archive-tabs" id="archiveTabs" role="group" aria-label="归档功能标签页">
+    <button type="button" data-archive-tab="manage" class="on" aria-pressed="true">归档管理</button>
+    <button type="button" data-archive-tab="history" aria-pressed="false">历史归档</button>
+  </div>
+  <div id="archiveManagePane" class="archive-pane">
+    <div class="archive-toolbar">
+      <div class="archive-toolbar-actions">
+        <button type="button" id="archiveSelectEligible" class="btn-sm">全选可归档</button>
+        <button type="button" id="archiveClearSelect" class="btn-sm">清空选择</button>
+      </div>
+      <div class="archive-toolbar-options">
+        <label><input type="checkbox" id="archiveMoveBody" checked> 迁移匹配正文小节与关联变更记录</label>
+        <label><input type="checkbox" id="archivePruneCrossDeps" checked> 自动裁剪已完成跨阶段依赖</label>
+      </div>
+    </div>
+    <div id="archiveMilestoneList" class="archive-ms-list" role="group" aria-label="选择要归档的里程碑"></div>
+    <div id="archivePreviewBox" class="archive-preview" aria-live="polite"></div>
+    <p id="archiveStatus" role="status"></p>
+    <div class="dialog-actions">
+      <button type="button" id="closeArchiveDialog">关闭</button>
+      <button type="button" id="archiveRunDryRun">刷新预演</button>
+      <button type="button" id="archiveConfirmBtn" disabled>确认归档</button>
+    </div>
+  </div>
+  <div id="archiveHistoryPane" class="archive-pane" hidden>
+    <div class="archive-history-layout">
+      <div id="archiveFileList" class="archive-file-list" role="listbox" aria-label="归档批次列表"></div>
+      <div id="archiveFileDetail" class="archive-file-detail" aria-live="polite"></div>
+    </div>
   </div>
 </dialog>
 

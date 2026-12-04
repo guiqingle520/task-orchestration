@@ -8,6 +8,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { claimsPath, readClaims, writeClaims } from '../server/claims.mjs';
 import { withPlanLock } from '../server/plan-lock.mjs';
 import { serializePlanMarkdown } from '../scripts/validate-plan.mjs';
+import { archivePlanMilestones } from '../server/archive.mjs';
 
 function createNdjsonClient(child) {
   let buf = '';
@@ -108,7 +109,7 @@ test('T-60: stdio MCP server supports query, validate, role guard, and dual-agen
   const names = list.result.tools.map((tool) => tool.name);
   assert.deepEqual(names, ['plan_list_projects', 'plan_get_overview', 'plan_get_task', 'plan_validate', 'plan_update_task',
     'plan_claim_task', 'plan_heartbeat_task', 'plan_release_task', 'plan_request_decision', 'plan_get_decision', 'plan_list_decisions',
-    'plan_spec', 'plan_init']);
+    'plan_spec', 'plan_init', 'plan_list_archives', 'plan_get_archive']);
 
   // 2. 查询与校验
   const projects = (await client.request('tools/call', { name: 'plan_list_projects', arguments: { today: '2026-11-19' } })).result;
@@ -282,4 +283,97 @@ test('M9 stdio claim race and stale generation protection across two MCP process
   });
   assert.equal(finished.claimReleased, true);
   assert.equal((await call(secondClient, 'plan_claim_task', { id: task.id, actor: first.actor })).code, 'TASK_ALREADY_DONE');
+});
+
+test('MCP plan_list_archives and plan_get_archive read historical archives and watermark safely', { timeout: 15000 }, async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'plan-mcp-archive-'));
+  await mkdir(join(root, 'plan'));
+  const planPath = join(root, 'plan', 'plan.md');
+  await writeFile(planPath, [
+    '---',
+    'project: mcp-archive-demo',
+    'milestones:',
+    '  - id: M1',
+    '    name: Phase One',
+    '    due: 2026-11-20',
+    '  - id: M2',
+    '    name: Phase Two',
+    '    due: 2026-12-05',
+    'tasks:',
+    '  - id: T-1',
+    '    title: Done Task One',
+    '    owner: antigravity',
+    '    milestone: M1',
+    '    start: 2026-11-18',
+    '    end: 2026-11-19',
+    '    deps: []',
+    '    status: done',
+    '    progress: 100',
+    '    actualStart: 2026-11-18',
+    '    actualEnd: 2026-11-19',
+    '  - id: T-2',
+    '    title: Active Task Two',
+    '    owner: codex',
+    '    milestone: M2',
+    '    start: 2026-12-01',
+    '    end: 2026-12-04',
+    '    deps: [T-1]',
+    '    status: todo',
+    '    progress: 0',
+    '    actualStart: null',
+    '    actualEnd: null',
+    '---',
+    '',
+    '# 计划说明',
+    '',
+    '### M1 · Phase One',
+    '',
+    '验收通过。',
+    '',
+  ].join('\n'), 'utf8');
+
+  const child = spawn(process.execPath, [resolve('server/mcp.mjs'), '--root', root], {
+    stdio: ['pipe', 'pipe', 'pipe'],
+  });
+  t.after(async () => {
+    child.kill();
+    if (child.exitCode === null && child.signalCode === null) await new Promise((r) => child.once('exit', r));
+    await rm(root, { recursive: true, force: true });
+  });
+
+  const client = createNdjsonClient(child);
+  await client.request('initialize');
+  const call = async (name, args = {}) => (await client.request('tools/call', { name, arguments: args })).result.structuredContent;
+
+  const before = await call('plan_list_archives');
+  assert.equal(before.ok, true);
+  assert.deepEqual(before.archives, []);
+  assert.equal(before.watermark.nextTaskId, 'T-3');
+  assert.deepEqual(before.archivableMilestoneIds, []);
+
+  // 把 T-2 改为 done 后，M1 才可安全归档（无未完成下游依赖）
+  const raw = await readFile(planPath, 'utf8');
+  await writeFile(planPath, raw.replace('status: todo\n    progress: 0\n    actualStart: null\n    actualEnd: null', 'status: done\n    progress: 100\n    actualStart: 2026-12-01\n    actualEnd: 2026-12-02'), 'utf8');
+  const archived = archivePlanMilestones(planPath, { milestoneIds: ['M1'], dryRun: false });
+
+  const after = await call('plan_list_archives');
+  assert.equal(after.archives.length, 1);
+  assert.equal(after.archives[0].archiveId, archived.archiveId);
+  assert.equal(after.watermark.archivedMaxTaskIdNum, 1);
+  assert.equal(after.watermark.nextTaskId, 'T-3');
+
+  const byName = await call('plan_get_archive', { name: archived.archiveFileName });
+  assert.equal(byName.archive.tasks[0].id, 'T-1');
+  const byMs = await call('plan_get_archive', { milestoneId: 'M1' });
+  assert.equal(byMs.archive.archiveId, archived.archiveId);
+  const byId = await call('plan_get_archive', { archiveId: archived.archiveId });
+  assert.match(byId.archive.body, /Phase One/);
+
+  const traversal = await call('plan_get_archive', { name: '../plan.md' });
+  assert.equal(traversal.status, 400);
+  assert.equal(traversal.code, 'INVALID_ARCHIVE_NAME');
+
+  const missing = await call('plan_get_archive', { milestoneId: 'M999' });
+  assert.equal(missing.status, 404);
+  assert.equal(missing.code, 'ARCHIVE_NOT_FOUND');
 });

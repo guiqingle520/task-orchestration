@@ -21,6 +21,13 @@ import { ClaimError, checkTaskWrite, claimsPath, completeClaim, readClaims, reco
 import { decisionsPath, listDecisionsSnapshot, requestDecision, resolveDecision } from './decisions.mjs';
 import { atomicReplaceFile, PlanLockError, revisionOf, withPlanLock } from './plan-lock.mjs';
 import {
+  archivePlanMilestones,
+  evaluateArchivableMilestones,
+  getArchiveMeta,
+  listArchives,
+  readArchive,
+} from './archive.mjs';
+import {
   applyOwnerRenameToRoster, mergeOwnersWithPlan, normalizeOwnerName, normalizeOwnersConfig,
   OwnersConfigError, ownersPath, readOwnersConfig, writeOwnersConfig,
 } from './owners.mjs';
@@ -110,12 +117,17 @@ function readPlanSnapshot(project, { includeRaw = false } = {}) {
 function loadPlan(project) {
   const { raw, ...snapshot } = readPlanSnapshot(project, { includeRaw: true });
   if (!snapshot.data) return snapshot;
-  return { ...snapshot, acceptanceByTask: extractAcceptanceByTask(raw), commits: getTaskCommitsMap(project.repoRoot) };
+  return {
+    ...snapshot,
+    acceptanceByTask: extractAcceptanceByTask(raw),
+    commits: getTaskCommitsMap(project.repoRoot),
+    archiveMeta: getArchiveMeta(project.planPath, snapshot.data, raw),
+  };
 }
 
-function syncFromGit(project) {
+function syncFromGit(project, { dryRun = false } = {}) {
   if (!existsSync(project.planPath)) return { ok: false, message: '找不到 plan/plan.md' };
-  return syncPlanFromCommits(project.planPath, readGitCommits(project.repoRoot));
+  return syncPlanFromCommits(project.planPath, readGitCommits(project.repoRoot), { dryRun });
 }
 
 function json(res, status, body) {
@@ -620,8 +632,49 @@ createServer((req, res) => {
       } catch (err) { planErrorResponse(res, err); }
     });
   }
+  if (url.pathname === '/api/archives' && req.method === 'GET') {
+    try {
+      const snap = readPlanSnapshot(project, { includeRaw: true });
+      const { archiveDir, archives } = listArchives(project.planPath);
+      const milestones = snap.data ? evaluateArchivableMilestones(project.planPath, snap.data) : [];
+      const meta = getArchiveMeta(project.planPath, snap.data || null, snap.raw || '');
+      return json(res, 200, { projectId: project.id, archiveDir, archives, milestones, meta, revision: snap.revision || null });
+    } catch (err) {
+      return planErrorResponse(res, err, 500);
+    }
+  }
+  if (url.pathname.startsWith('/api/archives/') && req.method === 'GET') {
+    try {
+      const name = decodeURIComponent(url.pathname.slice('/api/archives/'.length));
+      const archive = readArchive(project.planPath, name);
+      return json(res, 200, { projectId: project.id, archive });
+    } catch (err) {
+      if (err instanceof URIError) return json(res, 400, { message: '归档路径编码无效' });
+      return planErrorResponse(res, err, 400);
+    }
+  }
+  if (url.pathname === '/api/plan/archive' && req.method === 'POST') {
+    return withJsonBody(req, res, 64 * 1024, (input) => {
+      try {
+        const result = archivePlanMilestones(project.planPath, {
+          milestoneIds: input?.milestoneIds,
+          dryRun: input?.dryRun === true,
+          archiveName: input?.archiveName || '',
+          pruneCompletedCrossDeps: input?.pruneCompletedCrossDeps !== false,
+          moveBodySections: input?.moveBodySections !== false,
+          expectedRevision: input?.expectedRevision ?? null,
+          sourcePlanLabel: relative(project.repoRoot, project.planPath).replace(/\\/g, '/'),
+        });
+        if (!result.dryRun) broadcastProjectChange(project.id);
+        json(res, 200, result);
+      } catch (err) {
+        planErrorResponse(res, err, 400);
+      }
+    });
+  }
   if (url.pathname === '/api/sync-git' && req.method === 'POST') {
-    try { return json(res, 200, syncFromGit(project)); }
+    const dryRun = url.searchParams.get('dryRun') === '1' || url.searchParams.get('dryRun') === 'true';
+    try { return json(res, 200, syncFromGit(project, { dryRun })); }
     catch (err) { return planErrorResponse(res, err, 500); }
   }
   if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(404); return res.end('Not found'); }

@@ -2,6 +2,7 @@ import { bindProjectWizard } from './project-wizard.js';
 import { compute, previewPlanEdit, simulateDelays, toDay, fromDay } from './metrics.js';
 import { analyzeLoad, buildReport, buildReportSvg, comparePlans, computeBurndown, computeTimelineDiff } from './analysis.js';
 import { installM5Panels } from './m5-panels.js';
+import { installArchivePanel } from './archive-panel.js';
 import { filterTasks, followUpTasks, milestoneDelay, normalizeQuery, readTaskLink, taskLinkUrl } from './m6.js';
 import { closeSearchPicker, enhanceSearchPicker, syncSearchPicker } from './search-picker.js';
 import { installPortfolio } from './portfolio-panel.js';
@@ -82,6 +83,8 @@ let decisionBusy = false;
 let demoModeActive = false;
 let recentExternalDoneIds = new Set();
 let suppressToastUntil = 0;
+let syncGitPending = null;
+let syncGitBusy = false;
 const markLocalWrite = (ms = 2500) => { suppressToastUntil = Date.now() + ms; };
 const toastHost = installToastHost($('toastStack'), {
   esc,
@@ -365,12 +368,13 @@ $('loadViewTabs')?.addEventListener('click', (e) => {
   if (last) renderLoad(last.m);
 });
 
-function nextTaskId(tasks) {
-  const maxNum = tasks.reduce((max, t) => {
+function nextTaskId(tasks, archiveMeta = last?.archiveMeta) {
+  const activeMax = tasks.reduce((max, t) => {
     const m = /^T-(\d+)$/.exec(t.id);
     return m ? Math.max(max, Number(m[1])) : max;
   }, 0);
-  return `T-${maxNum + 1}`;
+  const archivedMax = Number(archiveMeta?.archivedMaxTaskIdNum || 0);
+  return `T-${Math.max(activeMax, archivedMax) + 1}`;
 }
 
 function openTaskModal(task, isNew = false, prefillReason = '', base = last) {
@@ -379,7 +383,7 @@ function openTaskModal(task, isNew = false, prefillReason = '', base = last) {
   isCreatingTask = isNew;
   editingTask = isNew
     ? {
-        id: nextTaskId(base.data.tasks),
+        id: nextTaskId(base.data.tasks, base.archiveMeta),
         title: '',
         owner: UNASSIGNED,
         milestone: base.data.milestones.at(-1)?.id || 'M1',
@@ -790,7 +794,7 @@ $('splitTaskBtn').addEventListener('click', async () => {
   const e = toDay($('planTaskEnd').value || editingTask.end);
   const mid = s + Math.floor((e - s) / 2);
   const secondStart = Math.min(e, mid + 1);
-  const newId = nextTaskId(base.data.tasks);
+  const newId = nextTaskId(base.data.tasks, base.archiveMeta);
   const baseTitle = ($('planTaskTitle').value || editingTask.title).trim();
   const firstTask = {
     ...editingTask,
@@ -904,6 +908,7 @@ function setPlanAvailable(available) {
   }
   if ($('burndownScope')) $('burndownScope').disabled = !available;
   m5Panels.setAvailable(isWritable ? last : null);
+  archivePanel.setAvailable(isWritable ? last : null);
 }
 
 function clearPlan() {
@@ -937,6 +942,7 @@ function clearPlan() {
   last = null;
   resetPlanGesture();
   planConfirmation = null;
+  syncGitPending = null;
   selected = null;
   editingTask = taskEditBase = milestoneEditBase = null;
   todayActionOwners = [];
@@ -944,7 +950,7 @@ function clearPlan() {
     $('claimsLiveEvents').hidden = true;
     $('claimsLiveEvents').open = false;
   }
-  for (const id of ['taskDialog', 'milestoneDialog', 'planEditDialog', 'handoffDialog', 'claimActionDialog']) if ($(id)?.open) $(id).close();
+  for (const id of ['taskDialog', 'milestoneDialog', 'planEditDialog', 'handoffDialog', 'claimActionDialog', 'syncGitDialog', 'archiveDialog']) if ($(id)?.open) $(id).close();
   for (const id of ['kpis', 'gctrl', 'timelineActions', 'timelineOptions', 'timelineRange', 'gantt', 'detail', 'milestones', 'risks', 'load', 'burndownSummary',
     'burndownChart', 'snapshots', 'simTask', 'simResult', 'snapshotResult', 'reportMessage', 'webhookStatus', 'planGestureMessage', 'followUpTasks', 'todayFollowList', 'todayReadyList',
     'claimsLiveBody', 'claimsLiveEventList', 'ownerRosterList', 'planOwnerList']) {
@@ -1000,7 +1006,8 @@ async function enterTimeMachine() {
     if ($('decisionDialog')?.open) $('decisionDialog').close?.();
     renderDecisionHud();
     resetPlanGesture();
-    for (const id of ['taskDialog', 'milestoneDialog', 'planEditDialog', 'webhookDialog']) if ($(id)?.open) $(id).close();
+    syncGitPending = null;
+    for (const id of ['taskDialog', 'milestoneDialog', 'planEditDialog', 'webhookDialog', 'syncGitDialog', 'archiveDialog']) if ($(id)?.open) $(id).close();
     editingTask = taskEditBase = milestoneEditBase = planConfirmation = null;
     historyCommits = res.commits;
     for (const [hash, frame] of Object.entries(res.frames || {})) historyCache.set(hash, frame);
@@ -1076,9 +1083,12 @@ async function loadHistoryFrame(index) {
   }
   if ($('tmBannerCommit')) $('tmBannerCommit').textContent = `${commit.shortHash} (${commit.date}) - ${commit.subject}`;
   if ($('tmFrameInfo')) {
+    const sizeWarn = liveBackup?.archiveMeta?.largePlanWarning
+      ? ' · <span class="tm-archive-tip">计划体积较大，建议归档早期已完成阶段以恢复全量预加载</span>'
+      : '';
     $('tmFrameInfo').innerHTML = `<span class="tm-badge">${esc(commit.shortHash)}</span>
       <b>${esc(commit.date)}</b> · ${esc(commit.author)} · ${esc(commit.subject)} ·
-      当时进度: <b>${Math.round(commit.overall)}%</b> (${commit.doneCount}/${commit.taskCount} 项完成)`;
+      当时进度: <b>${Math.round(commit.overall)}%</b> (${commit.doneCount}/${commit.taskCount} 项完成)${sizeWarn}`;
   }
 
   const frameDate = commit.date;
@@ -1344,19 +1354,180 @@ $('today').value = (!pendingTaskLink && pageSearch.get('today')) || todayLocal()
 if (!$('today').value) $('today').value = todayLocal();
 $('today').addEventListener('change', refresh);
 $('reset').addEventListener('click', () => { $('today').value = todayLocal(); refresh(); });
+function renderSyncGitPreview(result) {
+  const changes = Array.isArray(result?.changes) ? result.changes : [];
+  const skipped = Array.isArray(result?.skippedLockedTasks) ? result.skippedLockedTasks : [];
+  const matched = Number(result?.matchedCommits ?? 0);
+  const titleById = new Map((last?.data?.tasks || []).map((t) => [t.id, t.title || '']));
+
+  if ($('syncGitSummary')) {
+    $('syncGitSummary').textContent = `扫描最近 200 条提交，命中 ${matched} 条任务提交，预计更新 ${changes.length} 项任务`
+      + (skipped.length ? `，跳过 ${skipped.length} 项活跃认领任务` : '');
+  }
+
+  const bodyEl = $('syncGitBody');
+  if (!bodyEl) return;
+
+  const sections = [];
+  if (changes.length > 0) {
+    sections.push(`<div class="sync-git-list">${changes.map((item) => {
+      const beforeStatus = STATUS[item.before?.status] || item.before?.status || '';
+      const afterStatus = STATUS[item.after?.status] || item.after?.status || '';
+      const dateChanges = [];
+      if ((item.before?.actualStart ?? null) !== (item.after?.actualStart ?? null)) {
+        dateChanges.push(`实际开始：${item.before?.actualStart || '—'} → ${item.after?.actualStart || '—'}`);
+      }
+      if ((item.before?.actualEnd ?? null) !== (item.after?.actualEnd ?? null)) {
+        dateChanges.push(`实际结束：${item.before?.actualEnd || '—'} → ${item.after?.actualEnd || '—'}`);
+      }
+      const commits = Array.isArray(item.commits) ? item.commits : [];
+      const shownCommits = commits.slice(-3);
+      const extraCount = commits.length - shownCommits.length;
+      const commitHtml = shownCommits.length
+        ? `<ul class="sync-git-commits">${shownCommits.map((c) => `<li><code>${esc(c.hash)}</code> ${esc(c.date)} ${esc(c.subject)}</li>`).join('')}${extraCount > 0 ? `<li class="sync-git-commits-more">另有 ${extraCount} 条相关提交</li>` : ''}</ul>`
+        : '';
+      return `
+        <div class="sync-git-item">
+          <div class="sync-git-item-head">
+            <span class="sync-git-task"><code>${esc(item.id)}</code> <strong>${esc(item.title || titleById.get(item.id) || '')}</strong></span>
+            <span class="sync-git-diff">
+              <span class="sync-git-before">${esc(beforeStatus)} ${item.before?.progress ?? 0}%</span>
+              <span class="sync-git-arrow">→</span>
+              <span class="sync-git-after">${esc(afterStatus)} ${item.after?.progress ?? 0}%</span>
+            </span>
+          </div>
+          ${dateChanges.length ? `<div class="sync-git-dates">${dateChanges.map(esc).join(' · ')}</div>` : ''}
+          ${commitHtml}
+        </div>
+      `;
+    }).join('')}</div>`);
+  } else {
+    let emptyMsg = '最近 200 条 Git 提交中未识别到当前计划的任务编号（如 T-1）。';
+    if (skipped.length > 0) {
+      emptyMsg = '命中的提交对应任务当前均持有活跃认领，已自动跳过，无待写入变更。';
+    } else if (matched > 0) {
+      emptyMsg = '已扫描最近 200 条提交，当前 plan/plan.md 进度已是最新，无需更新。';
+    }
+    sections.push(`
+      <div class="sync-git-empty">
+        <p>${esc(emptyMsg)}</p>
+        <p class="sync-git-hint">Commit 写法示例：<code>T-3 60%</code> · <code>done T-3</code> · <code>blocked T-3</code> · <code>feat(T-3): ...</code></p>
+      </div>
+    `);
+  }
+
+  if (skipped.length > 0) {
+    sections.push(`
+      <div class="sync-git-skipped">
+        <strong>已跳过 ${skipped.length} 项活跃认领任务</strong>
+        <ul>${skipped.map((item) => {
+          const title = titleById.get(item.id);
+          return `<li><code>${esc(item.id)}</code>${title ? ` ${esc(title)}` : ''}：由 ${esc(item.actor)} 持有活跃认领，将自动跳过以防覆盖</li>`;
+        }).join('')}</ul>
+      </div>
+    `);
+  }
+
+  bodyEl.innerHTML = sections.join('');
+}
+
+function closeSyncGitDialog() {
+  syncGitPending = null;
+  if ($('syncGitDialog')?.open) $('syncGitDialog').close();
+}
+
+$('closeSyncGit')?.addEventListener('click', closeSyncGitDialog);
+$('closeSyncGitTop')?.addEventListener('click', closeSyncGitDialog);
+$('syncGitDialog')?.addEventListener('close', () => { syncGitPending = null; });
+
 $('syncGit')?.addEventListener('click', async () => {
   if (!last || isTimeMachine) return;
   const { epoch, projectId } = last;
+  syncGitPending = null;
+  if ($('syncGitSummary')) $('syncGitSummary').textContent = '正在扫描最近 200 条 Git 提交…';
+  if ($('syncGitBody')) $('syncGitBody').innerHTML = '<p class="empty">正在分析提交记录与当前计划差异，请稍候…</p>';
+  if ($('syncGitStatus')) $('syncGitStatus').textContent = '';
+  if ($('confirmSyncGit')) {
+    $('confirmSyncGit').disabled = true;
+    $('confirmSyncGit').textContent = '确认同步';
+  }
+  $('syncGitDialog')?.showModal?.();
+
+  try {
+    const r = await (await fetch(apiUrl('/api/sync-git?dryRun=1', projectId), { method: 'POST' })).json();
+    if (!last || epoch !== workspaceEpoch) return;
+    if (!r.ok) {
+      if ($('syncGitSummary')) $('syncGitSummary').textContent = '扫描失败';
+      if ($('syncGitBody')) $('syncGitBody').innerHTML = '';
+      if ($('syncGitStatus')) $('syncGitStatus').textContent = `预览失败：${r.message || '未知错误'}`;
+      return;
+    }
+    renderSyncGitPreview(r);
+    const changeCount = Array.isArray(r.changes) ? r.changes.length : 0;
+    if (changeCount > 0) {
+      syncGitPending = { epoch, projectId, changeCount };
+      if ($('confirmSyncGit')) {
+        $('confirmSyncGit').disabled = false;
+        $('confirmSyncGit').textContent = `确认同步（更新 ${changeCount} 项）`;
+      }
+    } else if ($('confirmSyncGit')) {
+      $('confirmSyncGit').disabled = true;
+      $('confirmSyncGit').textContent = '无待同步变更';
+    }
+  } catch {
+    if (!last || epoch !== workspaceEpoch) return;
+    if ($('syncGitSummary')) $('syncGitSummary').textContent = '扫描失败';
+    if ($('syncGitBody')) $('syncGitBody').innerHTML = '';
+    if ($('syncGitStatus')) $('syncGitStatus').textContent = '预览请求失败';
+  }
+});
+
+$('confirmSyncGit')?.addEventListener('click', async () => {
+  if (!last || isTimeMachine || !syncGitPending || syncGitBusy) return;
+  if (syncGitPending.epoch !== workspaceEpoch || syncGitPending.projectId !== last.projectId) return;
+  const { epoch, projectId, changeCount } = syncGitPending;
+  const confirmBtn = $('confirmSyncGit');
+  syncGitBusy = true;
+  if (confirmBtn) {
+    confirmBtn.disabled = true;
+    confirmBtn.textContent = '同步中…';
+  }
+  if ($('syncGitStatus')) $('syncGitStatus').textContent = '';
   try {
     markLocalWrite();
     const r = await (await fetch(apiUrl('/api/sync-git', projectId), { method: 'POST' })).json();
     if (!last || epoch !== workspaceEpoch) return;
-    $('updated').textContent = r.ok
-      ? (r.touched.length ? `已同步: ${r.touched.join(', ')}` : 'Git 无新变更')
-      : `同步失败: ${r.message}`;
+    if (!r.ok) {
+      if ($('syncGitStatus')) $('syncGitStatus').textContent = `同步失败：${r.message || '未知错误'}`;
+      if (confirmBtn) {
+        confirmBtn.disabled = false;
+        confirmBtn.textContent = `确认同步（更新 ${changeCount} 项）`;
+      }
+      return;
+    }
+    const changes = Array.isArray(r.changes) ? r.changes : [];
+    const syncLabel = r.touched?.length ? `已同步: ${r.touched.join(', ')}` : 'Git 无新变更';
+    toastHost.push({
+      kind: 'git-sync',
+      tone: 'done',
+      title: changes.length ? `Git 同步完成（更新 ${changes.length} 项）` : 'Git 同步完成（无变更）',
+      detail: changes.length
+        ? changes.map((c) => `${c.id} ${STATUS[c.after?.status] || c.after?.status || ''} ${c.after?.progress ?? 0}%`).join(' · ')
+        : '',
+    });
+    closeSyncGitDialog();
     await refresh();
+    if (last && epoch === workspaceEpoch && $('updated')) $('updated').textContent = syncLabel;
   } catch {
-    if (last && epoch === workspaceEpoch) $('updated').textContent = '同步请求失败';
+    if (last && epoch === workspaceEpoch) {
+      if ($('syncGitStatus')) $('syncGitStatus').textContent = '同步请求失败';
+      if (confirmBtn) {
+        confirmBtn.disabled = false;
+        confirmBtn.textContent = `确认同步（更新 ${changeCount} 项）`;
+      }
+    }
+  } finally {
+    syncGitBusy = false;
   }
 });
 
@@ -1438,7 +1609,12 @@ document.addEventListener('click', (e) => {
     if (act === 'new-task') { openTaskModal(null, true); return; }
     if (act === 'new-milestone') {
       milestoneEditBase = { ...last };
-      const nextIdx = last.data.milestones.length + 1;
+      const activeMaxMs = last.data.milestones.reduce((max, ms) => {
+        const match = /^M(\d+)$/.exec(ms.id);
+        return match ? Math.max(max, Number(match[1])) : max;
+      }, 0);
+      const archivedMaxMs = Number(last.archiveMeta?.archivedMaxMilestoneIdNum || 0);
+      const nextIdx = Math.max(activeMaxMs, archivedMaxMs) + 1;
       $('msIdInput').value = `M${nextIdx}`;
       $('msNameInput').value = '';
       $('msDueInput').value = last.m.today;
@@ -1451,6 +1627,12 @@ document.addEventListener('click', (e) => {
     if (act === 'today') scrollToTodayNext = true;
     if (act === 'expand') collapsed.clear();
     if (act === 'collapse') collapsed = new Set(ids);
+    if (act === 'collapse-done') {
+      for (const ms of last.data.milestones) {
+        const msTasks = last.data.tasks.filter((t) => t.milestone === ms.id);
+        if (msTasks.length > 0 && msTasks.every((t) => t.status === 'done')) collapsed.add(ms.id);
+      }
+    }
     if (act === 'toggle-time-machine') {
       if (isTimeMachine) exitTimeMachine();
       else void enterTimeMachine();
@@ -1550,6 +1732,7 @@ function updateWorkspaceNav() {
   if ($('team')) $('team').hidden = !teamActive;
   if ($('teamCrumb')) $('teamCrumb').hidden = !teamActive;
   $('singleProjectView').hidden = $('project').hidden = $('plannerToggle').hidden = $('syncGit').hidden = workspaceViewActive;
+  if ($('archiveBtn')) $('archiveBtn').hidden = workspaceViewActive;
   if ($('viewCrumbSep')) $('viewCrumbSep').hidden = workspaceViewActive;
   if ($('viewCrumb')) {
     $('viewCrumb').hidden = workspaceViewActive;
@@ -1609,7 +1792,8 @@ async function refresh(opts) {
     return;
   }
   const refreshed = { projectId: res.projectId || projectId, epoch: workspaceEpoch, data: res.data, revision: res.revision || '',
-    acceptanceByTask: res.acceptanceByTask || {}, commits: res.commits || {}, m: compute(res.data, $('today').value || todayLocal()) };
+    acceptanceByTask: res.acceptanceByTask || {}, commits: res.commits || {}, archiveMeta: res.archiveMeta || null,
+    m: compute(res.data, $('today').value || todayLocal()) };
   if (isTimeMachine) {
     liveBackup = refreshed;
     return;
@@ -2312,7 +2496,7 @@ function renderCtrl() {
   $('timelineActions').innerHTML =
     `<button data-act="today">回到今天</button><button type="button" data-act="toggle-time-machine" class="${isTimeMachine ? 'on' : ''}" aria-pressed="${isTimeMachine}" title="基于 Git 历史切片回放计划演进">时间机器</button>`;
   $('timelineOptions').innerHTML =
-    `<button data-act="expand">全部展开</button><button data-act="collapse">全部折叠</button>` +
+    `<button data-act="expand">全部展开</button><button data-act="collapse">全部折叠</button><button type="button" data-act="collapse-done">折叠已完结阶段</button>` +
     `<label class="ghost-toggle" title="在甘特图上叠加历史基线幽灵条对比排期演变"><input type="checkbox" id="showBaselineGhost" ${showBaselineGhost ? 'checked' : ''}> 叠加基线幽灵条</label>` +
     plannerBtns;
 }
@@ -3367,6 +3551,13 @@ const m5Panels = installM5Panels({
     renderDetail(last.data, last.m);
     if ($('taskDialog')?.open && $('taskIssue') && editingTask && !isCreatingTask) $('taskIssue').innerHTML = m5Panels.issueMarkup(editingTask.id);
   },
+});
+const archivePanel = installArchivePanel({
+  getLive: () => !isTimeMachine && last?.epoch === workspaceEpoch ? last : null,
+  apiUrl,
+  refresh,
+  esc,
+  showToast: (notice) => toastHost.push(notice),
 });
 const portfolio = installPortfolio({
   esc,

@@ -76,14 +76,16 @@ codex mcp add task-orchestration -- npx -y task-cockpit mcp --root "/abs/path/to
 - **Markdown Single Source of Truth (`plan/plan.md`)**: Human-readable YAML front matter + acceptance tables live right inside Git alongside your code, validated via schema & cycle-free dependency checks.
 - **Human-in-the-Loop (HITL) Decision Queue**: When an AI coding agent hits an architectural choice, high-risk migration, or spec ambiguity, it calls `plan_request_decision` and pauses (`WAIT_FOR_HUMAN`). A pulsing top-bar HUD pill, pinned Today Actions card, and SSE toast alert the developer to resolve it in a structured modal — returning `RESUME_TASK` or `STOP_AND_REVISE` straight to the agent via `plan_get_decision`.
 - **Multi-Agent Claim Leases**: Agents claim tasks with TTL leases (`plan_claim_task` / `plan_heartbeat_task` / `plan_release_task`) backed by cross-process directory locks and atomic file replacement, preventing two agents from overwriting each other's work.
-- **Precision Dark & Light Cockpit**: Toggle seamlessly between Geek Dark (default) and Linear-inspired Light mode; includes a compact timeline toolbar, right-side structured Inspector drawer, drag-and-drop 3D-stacked Kanban board, and what-if delay simulation.
-- **Git Time Machine**: Scrub through `plan/plan.md` commit history in read-only playback with baseline ghost bars and timeline diffs.
+- **Precision Dark & Light Cockpit**: Toggle seamlessly between Geek Dark (default) and Linear-inspired Light mode; includes a compact timeline toolbar (with a **Fold Completed Stages** toggle), right-side structured Inspector drawer, drag-and-drop 3D-stacked Kanban board, and what-if delay simulation.
+- **Visual Multi-Region Working Calendar & Workload Filters**: Interactive month-grid calendar editor with one-click regional holiday/makeup-workday presets (`CN`, `HK`, `US`, `UK`, `JP`, `SG`, `DE` for 2026/2027), date-range batch selection, and multi-dimensional workload table filtering.
+- **Atomic Milestone Archiving & MCP Archive Lookup**: Safely archive completed earlier milestones into `plan/archive/*.md` (`npx task-cockpit archive` or the in-app Archive Wizard) while keeping active `plan/plan.md` lean, preserving global task/milestone ID watermarks (`nextTaskId` / `nextMilestoneId`), and exposing read-only `plan_list_archives` / `plan_get_archive` lookup for AI agents.
+- **Git Time Machine & Safe Sync Preview**: Scrub through `plan/plan.md` commit history in read-only playback with baseline ghost bars, or inspect matched commits and task diffs in a **dry-run Sync Git preview dialog** before writing back.
 - **Cross-Project Team Collision Matrix**: Detect daily parallel overload across multiple registered repos and review daily standups grouped by human or AI actor.
 - **Sanitized Offline HTML Export**: Generate a self-contained, CSP-locked static HTML report with optional owner anonymization and internal note/commit stripping.
 
 ---
 
-## MCP Tools Reference (13 Tools)
+## MCP Tools Reference (15 Tools)
 
 | Tool | Description |
 | --- | --- |
@@ -100,6 +102,8 @@ codex mcp add task-orchestration -- npx -y task-cockpit mcp --root "/abs/path/to
 | `plan_list_decisions` | List `pending`, `resolved`, or all HITL decisions in the current project |
 | `plan_spec` | Read `PLAN_SPEC.md`, template, and minimal 4-field task example |
 | `plan_init` | Initialize a valid `plan/plan.md` in an empty repository and register it |
+| `plan_list_archives` | List historical archive batches, global ID watermarks (`nextTaskId` / `nextMilestoneId`), and archivable milestones (read-only) |
+| `plan_get_archive` | Read archived milestone/task snapshots by archive `name`, `archiveId`, or `milestoneId` (read-only) |
 
 ---
 
@@ -112,9 +116,11 @@ codex mcp add task-orchestration -- npx -y task-cockpit mcp --root "/abs/path/to
 | `npx task-cockpit init [--all]` | Initialize `plan/plan.md` (optionally install `.githooks` & `AGENTS.md`) |
 | `npx task-cockpit check [--fix]` | Validate or normalize `plan/plan.md` |
 | `npx task-cockpit sync` | Sync task status/progress from Git commit messages (`T-3 60%`, `done T-3`) |
+| `npx task-cockpit archive [--milestones M1,M2] [--apply]` | Dry-run or atomically archive completed earlier milestones into `plan/archive/` |
 | `npx task-cockpit mcp --root <dir>` | Start stdio MCP server |
 | `npm start` | Start cockpit from source repository |
 | `npm run plan:check` | Validate repository `plan/plan.md` |
+| `npm run plan:archive` | Dry-run archive preview from source repository (pass `-- --apply` to write) |
 | `npm test` | Run full Node built-in test suite |
 
 See [AGENTS.md](AGENTS.md) for contributor rules, [docs/PLAN_SPEC.md](docs/PLAN_SPEC.md) for plan schema, [docs/M9_DESIGN.md](docs/M9_DESIGN.md) for multi-agent leasing design, and [docs/USER_MANUAL.md](docs/USER_MANUAL.md) for the full Chinese user manual.

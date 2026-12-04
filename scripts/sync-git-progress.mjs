@@ -15,7 +15,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseFrontMatter, parseScalar, stripYamlComment, validate } from './validate-plan.mjs';
-import { reconcileDoneClaims } from '../server/claims.mjs';
+import { readClaims, reconcileDoneClaims } from '../server/claims.mjs';
 import { atomicReplaceFile, PlanLockError, revisionOf, withPlanLock } from '../server/plan-lock.mjs';
 import { claimState } from '../web/claims.js';
 
@@ -267,42 +267,95 @@ function stageCommitProgress(commits, eligibleIds) {
   }
 }
 
-export function syncPlanFromCommits(planFile, commits, { describe = (task, commit) => `${task.id}@${commit.hash}`, stageProgress = false } = {}) {
-  return withPlanLock(planFile, (file) => {
+export function syncPlanFromCommits(planFile, commits, { describe = (task, commit) => `${task.id}@${commit.hash}`, stageProgress = false, dryRun = false } = {}) {
+  const snapshotExec = (task) => ({
+    status: task.status ?? 'todo',
+    progress: task.progress ?? 0,
+    actualStart: task.actualStart ?? null,
+    actualEnd: task.actualEnd ?? null,
+  });
+
+  const runSync = (file) => {
     const raw = readFileSync(file, 'utf8');
     const data = parseFrontMatter(raw);
     if (!data || !Array.isArray(data.tasks)) return { ok: false, message: 'plan.md 格式错误' };
     const now = Date.now();
-    const config = reconcileDoneClaims(file, data, now);
+    const config = dryRun ? readClaims(file) : reconcileDoneClaims(file, data, now);
     const byId = new Map(data.tasks.map((task) => [task.id, task]));
+    const beforeById = new Map(data.tasks.map((task) => [task.id, snapshotExec(task)]));
     const touched = [];
     const skipped = new Map();
     const eligibleIds = new Set();
+    const commitsByTask = new Map();
+    let matchedCommits = 0;
+
     for (const commit of commits) {
+      let commitMatchedPlan = false;
       for (const [id, update] of commit.updates) {
         const task = byId.get(id);
         if (!task) continue;
+        commitMatchedPlan = true;
         const claim = config.claims[id];
         if (claim && claimState(claim, task, now) === 'active') {
           skipped.set(id, { id, actor: claim.actor, leaseId: claim.leaseId });
         } else {
           eligibleIds.add(id);
-          if (applyCommitToTask(task, update, commit.date)) touched.push(describe(task, commit));
+          if (applyCommitToTask(task, update, commit.date)) {
+            touched.push(describe(task, commit));
+            const list = commitsByTask.get(id) || [];
+            const entry = { hash: commit.hash || '', date: commit.date || '', subject: commit.subject || '' };
+            if (!entry.hash || !list.some((item) => item.hash === entry.hash)) {
+              list.push(entry);
+              commitsByTask.set(id, list);
+            }
+          }
         }
       }
+      if (commitMatchedPlan) matchedCommits += 1;
     }
+
+    const changes = [];
+    for (const task of data.tasks) {
+      const before = beforeById.get(task.id);
+      const after = snapshotExec(task);
+      if (JSON.stringify(before) !== JSON.stringify(after)) {
+        changes.push({
+          id: task.id,
+          title: task.title || '',
+          before,
+          after,
+          commits: (commitsByTask.get(task.id) || []).map((c) => ({
+            hash: c.hash || '',
+            date: c.date || '',
+            subject: c.subject || '',
+          })),
+        });
+      }
+    }
+
     if (touched.length) {
       const errors = validate(data);
       if (errors.length) return { ok: false, message: errors.join('; ') };
-      const output = updatePlanMarkdown(raw, data.tasks);
-      if (!verifyTaskUpdates(output, data.tasks)) return { ok: false, message: '无法安全写回任务进度，计划未修改' };
-      if (output !== raw && !atomicReplaceFile(file, output, revisionOf(raw))) {
-        throw new PlanLockError(409, 'CONFLICT', '计划已变化，请刷新后重试');
+      if (!dryRun) {
+        const output = updatePlanMarkdown(raw, data.tasks);
+        if (!verifyTaskUpdates(output, data.tasks)) return { ok: false, message: '无法安全写回任务进度，计划未修改' };
+        if (output !== raw && !atomicReplaceFile(file, output, revisionOf(raw))) {
+          throw new PlanLockError(409, 'CONFLICT', '计划已变化，请刷新后重试');
+        }
       }
     }
-    if (stageProgress) stageCommitProgress(commits, eligibleIds);
-    return { ok: true, touched, skippedLockedTasks: [...skipped.values()] };
-  });
+    if (!dryRun && stageProgress) stageCommitProgress(commits, eligibleIds);
+    return {
+      ok: true,
+      dryRun: Boolean(dryRun),
+      matchedCommits,
+      changes,
+      touched,
+      skippedLockedTasks: [...skipped.values()],
+    };
+  };
+
+  return dryRun ? runSync(planFile) : withPlanLock(planFile, runSync);
 }
 
 // CLI 入口

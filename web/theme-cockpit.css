@@ -165,7 +165,7 @@
 }
 
 .dashboard[data-theme="dark"] :is(
-  #syncGit, .overview-cta, .task-dialog button[type="submit"],
+  #syncGit, #confirmSyncGit, .overview-cta, .task-dialog button[type="submit"],
   #claimAndCopyHandoffBtn, .portfolio-actions .portfolio-open,
   button.decision-approve-btn
 ) {
@@ -175,7 +175,7 @@
   box-shadow: 0 2px 12px rgba(99, 102, 241, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.2);
 }
 .dashboard[data-theme="dark"] :is(
-  #syncGit, .overview-cta, .task-dialog button[type="submit"],
+  #syncGit, #confirmSyncGit, .overview-cta, .task-dialog button[type="submit"],
   #claimAndCopyHandoffBtn, .portfolio-actions .portfolio-open,
   button.decision-approve-btn
 ):hover:not(:disabled) {
@@ -489,6 +489,124 @@
 .dashboard[data-theme="dark"] .decision-mcp-box pre { color: #a5f3fc; }
 .dashboard[data-theme="dark"] .toast-card.tone-decision { border-color: rgba(251, 191, 36, 0.45); }
 .dashboard[data-theme="dark"] .toast-decision { background: rgba(251, 191, 36, 0.16); border-color: rgba(251, 191, 36, 0.4); color: #fde68a; }
+.dashboard[data-theme="dark"] .sync-git-item,
+.dashboard[data-theme="dark"] .sync-git-empty {
+  background: rgba(255, 255, 255, 0.03);
+  border-color: var(--b);
+}
+.dashboard[data-theme="dark"] .sync-git-after { color: #34d399; }
+.dashboard[data-theme="dark"] .sync-git-skipped {
+  background: rgba(251, 191, 36, 0.10);
+  border-color: rgba(251, 191, 36, 0.32);
+  color: #fde68a;
+}
+.dashboard[data-theme="dark"] #capacityDialog :is(.cal-month-box, .cal-range-box, .cal-chip-section) {
+  background: rgba(255, 255, 255, 0.03);
+  border-color: var(--b);
+}
+.dashboard[data-theme="dark"] #capacityDialog .cal-mode-seg {
+  background: #0d0d12;
+  border-color: var(--b);
+}
+.dashboard[data-theme="dark"] #capacityDialog .cal-mode-seg button {
+  background: transparent;
+  border-color: transparent;
+  color: var(--m);
+}
+.dashboard[data-theme="dark"] #capacityDialog .cal-mode-seg button:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--t);
+}
+.dashboard[data-theme="dark"] #capacityDialog #calModeHoliday.on {
+  background: rgba(244, 63, 94, 0.22);
+  border-color: rgba(251, 113, 133, 0.65);
+  color: #fecdd3;
+  font-weight: 600;
+}
+.dashboard[data-theme="dark"] #capacityDialog #calModeWorkday.on {
+  background: rgba(99, 102, 241, 0.28);
+  border-color: rgba(129, 140, 248, 0.7);
+  color: #e0e7ff;
+  font-weight: 600;
+}
+.dashboard[data-theme="dark"] #capacityDialog button.cal-day {
+  background: #0d0d12;
+  border-color: var(--b);
+  color: var(--t);
+}
+.dashboard[data-theme="dark"] #capacityDialog button.cal-day:hover {
+  background: #171722;
+  border-color: rgba(129, 140, 248, 0.55);
+}
+.dashboard[data-theme="dark"] #capacityDialog button.cal-day.is-weekend:not(.is-holiday):not(.is-workday) {
+  background: rgba(255, 255, 255, 0.02);
+  color: var(--m);
+}
+.dashboard[data-theme="dark"] #capacityDialog button.cal-day.is-holiday,
+.dashboard[data-theme="dark"] #capacityDialog .cal-chip.is-holiday {
+  background: rgba(244, 63, 94, 0.20);
+  border-color: rgba(251, 113, 133, 0.65);
+  color: #fda4af;
+}
+.dashboard[data-theme="dark"] #capacityDialog button.cal-day.is-holiday:hover {
+  background: rgba(244, 63, 94, 0.28);
+  border-color: rgba(251, 113, 133, 0.8);
+}
+.dashboard[data-theme="dark"] #capacityDialog button.cal-day.is-workday,
+.dashboard[data-theme="dark"] #capacityDialog .cal-chip.is-workday {
+  background: rgba(99, 102, 241, 0.24);
+  border-color: rgba(129, 140, 248, 0.7);
+  color: #c7d2fe;
+}
+.dashboard[data-theme="dark"] #capacityDialog button.cal-day.is-workday:hover {
+  background: rgba(99, 102, 241, 0.34);
+  border-color: rgba(129, 140, 248, 0.85);
+}
+.dashboard[data-theme="dark"] #capacityDialog .cal-list-seg {
+  background: #0d0d12;
+  border-color: var(--b);
+}
+.dashboard[data-theme="dark"] #capacityDialog .cal-list-seg button {
+  min-height: 0;
+  padding: 3px 9px;
+  background: transparent;
+  border-color: transparent;
+  color: var(--m);
+}
+.dashboard[data-theme="dark"] #capacityDialog .cal-list-seg button.on {
+  background: rgba(99, 102, 241, 0.24);
+  border-color: rgba(129, 140, 248, 0.65);
+  color: #e0e7ff;
+  font-weight: 600;
+}
+.dashboard[data-theme="dark"] #capacityDialog .cal-chip button,
+.dashboard[data-theme="dark"] #capacityDialog .cal-chip button:hover:not(:disabled),
+.dashboard[data-theme="dark"] #capacityDialog .btn-link,
+.dashboard[data-theme="dark"] #capacityDialog .btn-link:hover:not(:disabled) {
+  min-height: 0;
+  height: auto;
+  padding: 1px 2px;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  color: inherit;
+}
+.dashboard[data-theme="dark"] #capacityDialog .cal-sp-guide {
+  background: rgba(255, 255, 255, 0.03);
+  border-color: var(--b);
+}
+.dashboard[data-theme="dark"] #capacityDialog .cal-sp-guide summary {
+  color: #a5b4fc;
+}
+.dashboard[data-theme="dark"] #capacityDialog .cal-sp-scale code {
+  background: #0d0d12;
+  border-color: var(--b-strong);
+  color: #e0e7ff;
+}
+.dashboard[data-theme="dark"] #capacityDialog .cal-help-badge {
+  border-color: var(--b-strong);
+  color: var(--m);
+}
 
 
 /* ==========================================================================
@@ -580,7 +698,7 @@
 
 /* Primary & Secondary Buttons */
 .dashboard[data-theme="light"] :is(
-  #syncGit, .overview-cta, .task-dialog button[type="submit"],
+  #syncGit, #confirmSyncGit, .overview-cta, .task-dialog button[type="submit"],
   #claimAndCopyHandoffBtn, .portfolio-actions .portfolio-open
 ) {
   background: linear-gradient(180deg, #5b54f1 0%, #4f46e5 100%);
@@ -589,7 +707,7 @@
   box-shadow: 0 2px 10px rgba(79, 70, 229, 0.28);
 }
 .dashboard[data-theme="light"] :is(
-  #syncGit, .overview-cta, .task-dialog button[type="submit"],
+  #syncGit, #confirmSyncGit, .overview-cta, .task-dialog button[type="submit"],
   #claimAndCopyHandoffBtn, .portfolio-actions .portfolio-open
 ):hover:not(:disabled) {
   background: linear-gradient(180deg, #6366f1 0%, #4338ca 100%);
@@ -912,3 +1030,158 @@
 .dashboard[data-theme="light"] .decision-mcp-box pre { color: #0f172a; }
 .dashboard[data-theme="light"] .toast-card.tone-decision { border-color: #fcd34d; }
 .dashboard[data-theme="light"] .toast-decision { background: #fffbeb; border-color: #fcd34d; color: #b45309; }
+.dashboard[data-theme="light"] .sync-git-item,
+.dashboard[data-theme="light"] .sync-git-empty {
+  background: #f8fafd;
+  border-color: var(--b);
+}
+.dashboard[data-theme="light"] .sync-git-after { color: #059669; }
+.dashboard[data-theme="light"] .sync-git-skipped {
+  background: #fffbeb;
+  border-color: #fde68a;
+  color: #b45309;
+}
+.dashboard[data-theme="light"] #capacityDialog :is(.cal-month-box, .cal-range-box, .cal-chip-section) {
+  background: #f8fafd;
+  border-color: var(--b);
+}
+.dashboard[data-theme="light"] #capacityDialog .cal-mode-seg {
+  background: #ffffff;
+  border-color: var(--b);
+}
+.dashboard[data-theme="light"] #capacityDialog .cal-mode-seg button {
+  background: transparent;
+  border-color: transparent;
+  color: var(--m);
+}
+.dashboard[data-theme="light"] #capacityDialog .cal-mode-seg button:hover:not(:disabled) {
+  background: #f1f5f9;
+  color: var(--t);
+}
+.dashboard[data-theme="light"] #capacityDialog #calModeHoliday.on {
+  background: #fff1f2;
+  border-color: #fda4af;
+  color: #e11d48;
+  font-weight: 600;
+}
+.dashboard[data-theme="light"] #capacityDialog #calModeWorkday.on {
+  background: #eef2ff;
+  border-color: #6366f1;
+  color: #3730a3;
+  font-weight: 600;
+}
+.dashboard[data-theme="light"] #capacityDialog button.cal-day {
+  background: #ffffff;
+  border-color: var(--b);
+  color: var(--t);
+}
+.dashboard[data-theme="light"] #capacityDialog button.cal-day:hover {
+  background: #f8fafc;
+  border-color: #818cf8;
+}
+.dashboard[data-theme="light"] #capacityDialog button.cal-day.is-weekend:not(.is-holiday):not(.is-workday) {
+  background: #f1f5f9;
+  color: var(--muted-2);
+}
+.dashboard[data-theme="light"] #capacityDialog button.cal-day.is-holiday,
+.dashboard[data-theme="light"] #capacityDialog .cal-chip.is-holiday {
+  background: #fff1f2;
+  border-color: #fda4af;
+  color: #e11d48;
+}
+.dashboard[data-theme="light"] #capacityDialog button.cal-day.is-holiday:hover {
+  background: #ffe4e6;
+  border-color: #fb7185;
+}
+.dashboard[data-theme="light"] #capacityDialog button.cal-day.is-workday,
+.dashboard[data-theme="light"] #capacityDialog .cal-chip.is-workday {
+  background: #eef2ff;
+  border-color: #818cf8;
+  color: #4338ca;
+}
+.dashboard[data-theme="light"] #capacityDialog button.cal-day.is-workday:hover {
+  background: #e0e7ff;
+  border-color: #6366f1;
+}
+.dashboard[data-theme="light"] #capacityDialog .cal-list-seg {
+  background: #ffffff;
+  border-color: var(--b);
+}
+.dashboard[data-theme="light"] #capacityDialog .cal-list-seg button {
+  min-height: 0;
+  padding: 3px 9px;
+  background: transparent;
+  border-color: transparent;
+  color: var(--m);
+}
+.dashboard[data-theme="light"] #capacityDialog .cal-list-seg button.on {
+  background: #eef2ff;
+  border-color: #6366f1;
+  color: #3730a3;
+  font-weight: 600;
+}
+.dashboard[data-theme="light"] #capacityDialog .cal-chip button,
+.dashboard[data-theme="light"] #capacityDialog .cal-chip button:hover:not(:disabled),
+.dashboard[data-theme="light"] #capacityDialog .btn-link,
+.dashboard[data-theme="light"] #capacityDialog .btn-link:hover:not(:disabled) {
+  min-height: 0;
+  height: auto;
+  padding: 1px 2px;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  color: inherit;
+}
+.dashboard[data-theme="light"] #capacityDialog .cal-sp-guide {
+  background: #f8fafd;
+  border-color: var(--b);
+}
+.dashboard[data-theme="light"] #capacityDialog .cal-sp-guide summary {
+  color: #4f46e5;
+}
+.dashboard[data-theme="light"] #capacityDialog .cal-sp-scale code {
+  background: #ffffff;
+  border-color: var(--b);
+  color: #3730a3;
+}
+.dashboard[data-theme="light"] #capacityDialog .cal-help-badge {
+  border-color: var(--b-strong);
+  color: var(--m);
+}
+
+.dashboard[data-theme="dark"] #archiveDialog .archive-ms-item,
+.dashboard[data-theme="dark"] #archiveDialog .archive-preview,
+.dashboard[data-theme="dark"] #archiveDialog .archive-file-btn,
+.dashboard[data-theme="dark"] #archiveDialog .archive-body-pre {
+  background: rgba(255, 255, 255, 0.03);
+  border-color: var(--b);
+}
+.dashboard[data-theme="dark"] #archiveDialog .archive-ms-item.is-selected,
+.dashboard[data-theme="dark"] #archiveDialog .archive-file-btn.on {
+  background: rgba(99, 102, 241, 0.14);
+  border-color: rgba(129, 140, 248, 0.65);
+}
+.dashboard[data-theme="dark"] #archiveDialog .archive-ms-item.is-eligible .archive-ms-reason {
+  color: #34d399;
+}
+.dashboard[data-theme="dark"] #archiveDialog .archive-preview-error {
+  color: #fca5a5;
+}
+.dashboard[data-theme="light"] #archiveDialog .archive-ms-item,
+.dashboard[data-theme="light"] #archiveDialog .archive-preview,
+.dashboard[data-theme="light"] #archiveDialog .archive-file-btn,
+.dashboard[data-theme="light"] #archiveDialog .archive-body-pre {
+  background: #f8fafd;
+  border-color: var(--b);
+}
+.dashboard[data-theme="light"] #archiveDialog .archive-ms-item.is-selected,
+.dashboard[data-theme="light"] #archiveDialog .archive-file-btn.on {
+  background: #eef2ff;
+  border-color: #6366f1;
+}
+.dashboard[data-theme="light"] #archiveDialog .archive-ms-item.is-eligible .archive-ms-reason {
+  color: #059669;
+}
+.dashboard[data-theme="light"] #archiveDialog .archive-preview-error {
+  color: #dc2626;
+}

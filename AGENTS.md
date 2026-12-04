@@ -14,6 +14,7 @@
 ## 启动与验证
 - 在项目根目录运行 `npm start`,打开 `http://localhost:5173`;可用环境变量 `PORT` 修改端口。
 - 运行 `npm run plan:check` 或 `node scripts/validate-plan.mjs` 校验计划。项目目前没有配置独立的测试脚本;代码变更还应按受影响功能做针对性验证。
+- 运行 `npm run plan:archive`（默认预演 `--dry-run`，加 `--apply` 正式写入）可安全归档早期已完成里程碑至 `plan/archive/`，保持活跃 `plan/plan.md` 轻量化；也可通过 MCP 只读工具 `plan_list_archives` / `plan_get_archive` 回溯历史归档。
 - `npm run plan:sync` 会扫描 Git 历史并可能修改 `plan/plan.md`;运行前先确认需要同步,随后校验计划并检查变更。
 - `.githooks/` 提供提交前校验及根据提交消息同步进度的钩子;仅在 Git 配置了 `core.hooksPath=.githooks` 时自动生效。
 - `CLAUDE.md` 和 `GEMINI.md` 引用本文件;更新共用项目指引时维护 `AGENTS.md`。
