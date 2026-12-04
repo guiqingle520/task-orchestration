@@ -15,6 +15,8 @@ test('queries combine exact structured filters with case-insensitive ID or title
     task('T-31', '2026-11-18', { title: 'HTML 工时', owner: 'dev', milestone: 'M2' }),
   ];
   assert.deepEqual(filterTasks(tasks, { query: '  html ', status: 'blocked', owner: 'dev', milestone: 'M1' }).map(t => t.id), ['T-30']);
+  assert.deepEqual(filterTasks(tasks, { status: ['todo', 'blocked'], owner: ['codex', 'dev'], milestone: ['M1'] }).map(t => t.id), ['T-3', 'T-30']);
+  assert.deepEqual(filterTasks(tasks, { status: ['doing', 'blocked'] }).map(t => t.id), ['T-3', 'T-30']);
   assert.deepEqual(filterTasks(tasks, { query: '离线', milestone: 'M2' }), []);
   assert.deepEqual(filterTasks(tasks, { query: 'ｔ－３' }).map(t => t.id), ['T-3', 'T-30', 'T-31']);
   assert.deepEqual(filterTasks(tasks), tasks);
@@ -74,4 +76,15 @@ test('task links store both IDs and discard unrelated URL state', () => {
   assert.deepEqual(readTaskLink(new URL(href).search), { project: 'project-2', task: 'T-9' });
   assert.deepEqual(readTaskLink('?task=T-9'), { project: '', task: 'T-9' });
   assert.equal(readTaskLink('?project=project-2'), null);
+});
+
+test('filterTasks supports riskOnly preset with cutoff today', () => {
+  const today = '2026-11-20';
+  const tasks = [
+    task('T-1', '2026-11-18', { status: 'todo' }),     // overdue
+    task('T-2', '2026-11-25', { status: 'blocked' }),  // blocked (future)
+    task('T-3', '2026-11-25', { status: 'doing' }),    // not overdue, not blocked
+    task('T-4', '2026-11-18', { status: 'done', progress: 100 }), // done even if past end
+  ];
+  assert.deepEqual(filterTasks(tasks, { riskOnly: true, today }).map((t) => t.id), ['T-1', 'T-2']);
 });

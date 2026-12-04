@@ -8,7 +8,8 @@ import { parseFrontMatter, serializePlanMarkdown, validate } from '../scripts/va
 import { getTaskCommitsMap, parseCommitMessage, readGitCommits, syncPlanFromCommits, updatePlanMarkdown, verifyTaskUpdates } from '../scripts/sync-git-progress.mjs';
 import { createWorkspaces } from './workspaces.mjs';
 import { extractAcceptanceByTask } from './plan-acceptance.mjs';
-import { summarizeProject, validPortfolioDate } from './portfolio.mjs';
+import { aggregatePortfolioActions, summarizePortfolioDetails, summarizeProject, validPortfolioDate } from './portfolio.mjs';
+import { buildTeamOverview, readTeamConfig, TeamConfigError, writeTeamConfig } from './team.mjs';
 import { createWebhookService } from './webhooks.mjs';
 import { getPlanAtCommit, HistoryError, listPlanHistory, readPlanHistory, summarizePlanFrame } from './history.mjs';
 import { buildStandaloneHtml, ExportInputError, normalizeExportOptions } from './exporter.mjs';
@@ -16,30 +17,43 @@ import { CapacityConfigError, normalizeCapacityConfig, readCapacityConfig, write
 import { createIntegrationService, IntegrationError } from './integrations.mjs';
 import { createFolderPicker, FolderPickerError } from './folder-picker.mjs';
 import { getClaimsSnapshot, mutateClaims, withClaimsSnapshot } from './claim-service.mjs';
-import { ClaimError, checkTaskWrite, claimsPath, completeClaim, recordClaimEvent, writeClaims } from './claims.mjs';
-import { atomicReplaceFile, PlanLockError, revisionOf } from './plan-lock.mjs';
+import { ClaimError, checkTaskWrite, claimsPath, completeClaim, readClaims, recordClaimEvent, writeClaims } from './claims.mjs';
+import { decisionsPath, listDecisionsSnapshot, requestDecision, resolveDecision } from './decisions.mjs';
+import { atomicReplaceFile, PlanLockError, revisionOf, withPlanLock } from './plan-lock.mjs';
+import {
+  applyOwnerRenameToRoster, mergeOwnersWithPlan, normalizeOwnerName, normalizeOwnersConfig,
+  OwnersConfigError, ownersPath, readOwnersConfig, writeOwnersConfig,
+} from './owners.mjs';
 import { claimState } from '../web/claims.js';
 import { compute, findNewDependencyConflicts } from '../web/metrics.js';
 import { buildReport, computeCapacityMetrics, computeTimelineDiff } from '../web/analysis.js';
 
 const root = join(fileURLToPath(new URL('..', import.meta.url)));
+const configRoot = process.env.TASK_COCKPIT_HOME || root;
+const demoMode = process.env.TASK_COCKPIT_DEMO === '1';
 const webDir = join(root, 'web');
 const port = Number(process.env.PORT || 5173);
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8' };
 const clients = new Map();
 const workspaces = createWorkspaces(root);
 const pickFolder = createFolderPicker();
-const webhooks = createWebhookService(root);
-const integrations = createIntegrationService(root, {
+const webhooks = createWebhookService(configRoot);
+const integrations = createIntegrationService(configRoot, {
   today: dashboardToday,
   readPlan(project) {
     let current;
     try { current = workspaces.get(project.id); } catch { return null; }
-    if (current.planPath !== project.planPath || current.repoRoot !== project.repoRoot) return null;
+    if (current.registrationId !== project.registrationId || current.planPath !== project.planPath || current.repoRoot !== project.repoRoot) return null;
     return readPlanSnapshot(current, { includeRaw: true });
   },
 });
 const watchers = new Map();
+
+function broadcastProjectChange(projectId) {
+  for (const [client, id] of clients) {
+    if (id === projectId) client.write('event: plan-change\ndata: changed\n\n');
+  }
+}
 
 // 监听目录以兼容编辑器通过重命名替换 plan.md 的保存方式。
 function watchProject(project) {
@@ -48,25 +62,35 @@ function watchProject(project) {
   let planChanged = false;
   const planName = basename(project.planPath);
   const claimsName = basename(claimsPath(project.planPath));
+  const ownersName = basename(ownersPath(project));
+  const decisionsName = basename(decisionsPath(project.planPath));
   try {
     const watcher = watch(dirname(project.planPath), (_event, filename) => {
       const name = filename && String(filename);
-      if (name && name !== planName && name !== claimsName) return;
+      if (name && name !== planName && name !== claimsName && name !== ownersName && name !== decisionsName) return;
       planChanged ||= !name || name === planName;
       clearTimeout(timer);
       timer = setTimeout(() => {
-        for (const [client, id] of clients) if (id === project.id) client.write('event: plan-change\ndata: changed\n\n');
+        broadcastProjectChange(project.id);
         if (!planChanged) return;
         planChanged = false;
         try {
+          const hasAutoAlert = webhooks.list().some((ch) => ch.enabled && ch.autoAlert && ch.projects.includes(project.id));
+          if (!hasAutoAlert) return;
           const event = notificationEvent(project, 'risks');
-          void webhooks.notify(project.id, event, 'all', true).catch(() => console.error('自动预警失败'));
-        } catch { console.error('无法生成自动预警'); }
+          void webhooks.notify(project.id, event, 'all', true).catch((err) => console.error(`自动预警失败 [${project.id}]:`, err?.message || err));
+        } catch (err) { console.error(`无法生成自动预警 [${project.id}]:`, err?.message || err); }
       }, 150);
     });
     watcher.on('error', (err) => console.error('计划文件监听失败:', err.message));
     watchers.set(project.id, watcher);
   } catch (err) { console.error('计划文件监听失败:', err.message); }
+}
+function unwatchProject(projectId) {
+  const watcher = watchers.get(projectId);
+  if (!watcher) return;
+  try { watcher.close(); } catch { /* 忽略关闭失败 */ }
+  watchers.delete(projectId);
 }
 for (const project of workspaces.read().projects) watchProject(project);
 
@@ -168,7 +192,7 @@ function serveCapacity(res, project, input) {
 async function serveIntegrations(res, project, action, input) {
   try {
     const result = action === 'sync' ? await integrations.synchronize(project, input)
-      : action === 'save' ? integrations.save(project.id, input) : integrations.get(project.id);
+      : action === 'save' ? integrations.save(project, input) : integrations.get(project);
     return json(res, 200, action === 'save' ? { ok: true, ...result } : result);
   } catch (err) {
     if (err instanceof IntegrationError) return json(res, err.status, { message: err.message, code: err.code });
@@ -296,6 +320,68 @@ function savePlan(body, { planPath, raw, data: before, revision, config, now }) 
   return result;
 }
 
+function serveOwners(res, project, input) {
+  try {
+    const saving = input !== undefined;
+    const config = saving
+      ? withPlanLock(project.planPath, () => {
+        const next = normalizeOwnersConfig(input);
+        writeOwnersConfig(project, next);
+        return next;
+      })
+      : readOwnersConfig(project);
+    const snapshot = readPlanSnapshot(project);
+    return json(res, 200, {
+      ...(saving ? { ok: true } : {}),
+      projectId: project.id,
+      revision: snapshot.revision || null,
+      roster: config.owners,
+      owners: mergeOwnersWithPlan(config.owners, snapshot.data),
+    });
+  } catch (err) {
+    return planErrorResponse(res, err, err instanceof OwnersConfigError ? 400 : 500);
+  }
+}
+
+function serveOwnerRename(res, project, input) {
+  try {
+    const from = normalizeOwnerName(input?.from);
+    const to = normalizeOwnerName(input?.to);
+    if (from === to || from.toLowerCase() === 'unassigned') throw new OwnersConfigError('新旧名称须不同，且不能更名系统保留的 unassigned');
+    return withClaimsSnapshot(project, (snapshot) => {
+      const { data, revision } = snapshot;
+      const affected = data.tasks.filter((task) => task.owner === from);
+      const { owners } = readOwnersConfig(project);
+      const merging = owners.some((entry) => entry.name.toLowerCase() === to.toLowerCase()) || data.tasks.some((task) => task.owner === to);
+      const result = { ok: true, projectId: project.id, from, to, merging, affectedCount: affected.length, revision };
+      if (input.dryRun === true) return json(res, 200, {
+        ...result, dryRun: true,
+        openAffectedCount: affected.filter((task) => task.status !== 'done').length,
+        affectedTaskIds: affected.map((task) => task.id),
+      });
+
+      const roster = applyOwnerRenameToRoster(owners, from, to);
+      const tasks = data.tasks.map((task) => task.owner === from ? { ...task, owner: to } : task);
+      if (affected.length) {
+        const reason = (typeof input.reason === 'string' && input.reason.trim())
+          || `负责人更名：${from} -> ${to}（更新 ${affected.length} 项任务）`;
+        const saved = savePlan({ ...data, tasks, reason, expectedRevision: input.expectedRevision }, snapshot);
+        if (saved.conflict) return json(res, 409, { ...saved, revision });
+        if (!saved.ok) return json(res, 400, saved);
+        result.revision = saved.revision;
+      }
+      try { writeOwnersConfig(project, { owners: roster }); }
+      catch (err) {
+        if (!affected.length) throw err;
+        return json(res, 500, { ...result, ok: false, message: '计划已更新，负责人名单未保存。请重新预览并确认更名以完成。' });
+      }
+      return json(res, 200, { ...result, roster, owners: mergeOwnersWithPlan(roster, { tasks }) });
+    });
+  } catch (err) {
+    return planErrorResponse(res, err);
+  }
+}
+
 createServer((req, res) => {
   const host = req.headers.host || '';
   if (!new RegExp(`^(?:localhost|127\\.0\\.0\\.1):${port}$`, 'i').test(host) || (req.headers.origin && req.headers.origin !== `http://${host}`)) return json(res, 403, { message: '仅允许本机同源访问' });
@@ -306,9 +392,47 @@ createServer((req, res) => {
     try {
       const registry = workspaces.read();
       const readRegisteredPlan = ({ id }) => readPlanSnapshot(workspaces.get(id, registry));
-      const projects = registry.projects.map(project => summarizeProject(project, today, readRegisteredPlan));
-      return json(res, 200, { today, default: registry.default, projects });
+      const readRegisteredClaims = ({ id }) => readClaims(workspaces.get(id, registry).planPath);
+      const actionBuckets = [];
+      const projects = registry.projects.map((project) => {
+        const summary = summarizeProject(project, today, readRegisteredPlan);
+        if (summary.health === 'unavailable') return summary;
+        const details = summarizePortfolioDetails(project, today, readRegisteredPlan, readRegisteredClaims);
+        if (!details) return summary;
+        actionBuckets.push(details.actions);
+        return { ...summary, doingCount: details.doingCount, activeAgentCount: details.activeAgentCount };
+      });
+      return json(res, 200, { today, default: registry.default, demoMode, projects, todayActions: aggregatePortfolioActions(actionBuckets) });
     } catch { return json(res, 500, { message: '无法读取工作区项目列表' }); }
+  }
+  if (url.pathname === '/api/team' && req.method === 'GET') {
+    try { return json(res, 200, readTeamConfig(configRoot)); }
+    catch (err) { return json(res, 500, { message: err.message || '无法读取团队配置' }); }
+  }
+  if (url.pathname === '/api/team' && req.method === 'POST') {
+    return withJsonBody(req, res, 128 * 1024, (input) => {
+      try { return json(res, 200, { ok: true, ...writeTeamConfig(configRoot, input) }); }
+      catch (err) { return json(res, err instanceof TeamConfigError ? err.status : 400, { message: err.message }); }
+    });
+  }
+  if (url.pathname === '/api/team/overview' && req.method === 'GET') {
+    const today = url.searchParams.get('today') ?? dashboardToday();
+    if (!validPortfolioDate(today)) return json(res, 400, { message: '统计日必须是有效的 YYYY-MM-DD 日期' });
+    try {
+      const registry = workspaces.read();
+      const teamConfig = readTeamConfig(configRoot);
+      const overview = buildTeamOverview({
+        today,
+        projects: registry.projects,
+        readSnapshot: ({ id }) => readPlanSnapshot(workspaces.get(id, registry)),
+        readClaimsFn: ({ id }) => readClaims(workspaces.get(id, registry).planPath),
+        readOwnersFn: ({ id }) => readOwnersConfig(workspaces.get(id, registry)),
+        teamConfig,
+      });
+      return json(res, 200, { ...overview, demoMode });
+    } catch (err) {
+      return json(res, 500, { message: err.message || '无法生成团队负载与站会视图' });
+    }
   }
   if (url.pathname === '/api/projects' && req.method === 'GET') {
     try {
@@ -320,7 +444,7 @@ createServer((req, res) => {
         const metrics = compute(loaded.data, today);
         return { ...project, health: metrics.summary.health, overall: metrics.summary.overall, taskCount: loaded.data.tasks.length };
       });
-      return json(res, 200, { default: registry.default, projects });
+      return json(res, 200, { default: registry.default, demoMode, projects });
     } catch (err) { return json(res, 500, { message: err.message }); }
   }
   if (url.pathname === '/api/projects/preflight' && req.method === 'POST') {
@@ -332,6 +456,26 @@ createServer((req, res) => {
   if (url.pathname === '/api/projects' && req.method === 'POST') {
     return withJsonBody(req, res, 16 * 1024, (input) => {
       try { const added = workspaces.add(input); watchProject(added); json(res, 200, { ok: true, project: added }); }
+      catch (err) { json(res, 400, { message: err.message }); }
+    });
+  }
+  if ((url.pathname === '/api/projects/remove' && req.method === 'POST') || (url.pathname === '/api/projects' && req.method === 'DELETE')) {
+    const queryId = url.searchParams.get('project') || url.searchParams.get('id') || '';
+    const removeById = (id) => {
+      try {
+        const result = workspaces.remove(id);
+        unwatchProject(result.removed.id);
+        json(res, 200, { ok: true, ...result });
+      } catch (err) { json(res, 400, { message: err.message }); }
+    };
+    if (req.method === 'DELETE' && (!req.headers['content-type'] || req.headers['content-length'] === '0')) {
+      return removeById(queryId);
+    }
+    return withJsonBody(req, res, 4 * 1024, (input) => removeById(input?.id || queryId));
+  }
+  if (url.pathname === '/api/projects/default' && req.method === 'POST') {
+    return withJsonBody(req, res, 4 * 1024, (input) => {
+      try { json(res, 200, { ok: true, ...workspaces.setDefault(input?.id) }); }
       catch (err) { json(res, 400, { message: err.message }); }
     });
   }
@@ -373,9 +517,42 @@ createServer((req, res) => {
       catch (err) { planErrorResponse(res, err, 500); }
     });
   }
+  if (url.pathname === '/api/decisions' && req.method === 'GET') {
+    try {
+      return json(res, 200, listDecisionsSnapshot(project, {
+        status: url.searchParams.get('status') || 'all',
+        taskId: url.searchParams.get('taskId') || '',
+      }));
+    } catch (err) { return planErrorResponse(res, err, 500); }
+  }
+  if (url.pathname === '/api/decisions' && req.method === 'POST') {
+    return withJsonBody(req, res, 64 * 1024, (input) => {
+      try {
+        const result = requestDecision(project, input);
+        broadcastProjectChange(project.id);
+        json(res, 200, result);
+      } catch (err) { planErrorResponse(res, err, 500); }
+    });
+  }
+  if (url.pathname === '/api/decisions/resolve' && req.method === 'POST') {
+    return withJsonBody(req, res, 64 * 1024, (input) => {
+      try {
+        const result = resolveDecision(project, input);
+        broadcastProjectChange(project.id);
+        json(res, 200, result);
+      } catch (err) { planErrorResponse(res, err, 500); }
+    });
+  }
   if (url.pathname === '/api/capacity') {
     if (req.method === 'GET') return serveCapacity(res, project);
     if (req.method === 'POST') return withJsonBody(req, res, 256 * 1024, (input) => serveCapacity(res, project, input));
+  }
+  if (url.pathname === '/api/owners') {
+    if (req.method === 'GET') return serveOwners(res, project);
+    if (req.method === 'POST') return withJsonBody(req, res, 64 * 1024, (input) => serveOwners(res, project, input));
+  }
+  if (url.pathname === '/api/owners/rename' && req.method === 'POST') {
+    return withJsonBody(req, res, 16 * 1024, (input) => serveOwnerRename(res, project, input));
   }
   if (url.pathname === '/api/integrations') {
     if (req.method === 'GET') return void serveIntegrations(res, project, 'get');
@@ -425,7 +602,7 @@ createServer((req, res) => {
     if (existsSync(project.planPath)) watchProject(project);
     const r = loadPlan(project);
     res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
-    return res.end(JSON.stringify({ ...r, projectId: project.id, errors: r.data ? validate(r.data) : r.error }));
+    return res.end(JSON.stringify({ ...r, projectId: project.id, demoMode, errors: r.data ? validate(r.data) : r.error }));
   }
   if (url.pathname === '/api/task' && req.method === 'POST') {
     return withJsonBody(req, res, 16 * 1024, (input) => {

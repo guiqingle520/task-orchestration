@@ -28,6 +28,48 @@ milestones:
   - id: M9
     name: 多负责人与多智能体协同、任务认领锁与动态面板
     due: 2026-12-02
+  - id: M10
+    name: 发布 task-cockpit 1.2.0
+    due: 2026-12-04
+  - id: M11
+    name: 体验提效与统一收口
+    due: 2026-12-11
+  - id: M12
+    name: 看板视图与人机协同工作台升级
+    due: 2026-12-16
+  - id: M13
+    name: 跨项目团队负载防撞车与站会按人视图
+    due: 2026-12-21
+  - id: M14
+    name: 数据衡量可视化图形报表
+    due: 2026-12-26
+  - id: M15
+    name: 发布 task-cockpit 1.5.0
+    due: 2026-11-29
+  - id: M16
+    name: 历史回放路径兼容与缺陷修复
+    due: 2026-11-29
+  - id: M17
+    name: 发布 task-cockpit 1.5.1 补丁版本
+    due: 2026-11-29
+  - id: M18
+    name: 极客精密暗黑驾驶舱主题与图表 Tab 修复
+    due: 2026-12-01
+  - id: M19
+    name: 浅色精密驾驶舱主题与统一主题表重构
+    due: 2026-12-02
+  - id: M20
+    name: 时间线工具栏瘦身与右侧 Inspector 抽屉升级
+    due: 2026-12-04
+  - id: M21
+    name: 操作手册同步 P0–P2 视觉升级与截图刷新
+    due: 2026-12-05
+  - id: M22
+    name: Human-in-the-Loop 决策队列、--demo 沙盒与双语 README 收尾
+    due: 2026-12-10
+  - id: M23
+    name: 修复五项代码审查发现并验证回归
+    due: 2026-12-02
 tasks:
   - id: T-16
     title: 编写 Antigravity 代理启动脚本并验证端口检测与启动参数
@@ -666,7 +708,7 @@ tasks:
     status: done
     progress: 100
     actualStart: 2026-11-19
-    actualEnd: 2026-11-19
+    actualEnd: 2026-11-20
   - id: T-59
     title: 实现新项目接入向导支持目录计划预检、缺失计划模板预览创建与格式错误原文件保护
     owner: codex
@@ -821,9 +863,463 @@ tasks:
     progress: 100
     actualStart: 2026-11-22
     actualEnd: 2026-11-22
+  - id: T-73
+    title: 将 task-cockpit 的 npm 发布与 CLI 入口接入 M9 并保留升级兼容
+    owner: codex
+    milestone: M10
+    start: 2026-12-02
+    end: 2026-12-03
+    deps: [T-72]
+    status: done
+    progress: 100
+    actualStart: 2026-11-22
+    actualEnd: 2026-11-22
+  - id: T-74
+    title: 验证 1.2.0 打包清单、独立安装和 M9 认领流程
+    owner: codex
+    milestone: M10
+    start: 2026-12-03
+    end: 2026-12-04
+    deps: [T-73]
+    status: done
+    progress: 100
+    actualStart: 2026-11-22
+    actualEnd: 2026-11-22
+  - id: T-75
+    title: 发布 task-cockpit 1.2.0 并核验 npm 下载版本
+    owner: codex
+    milestone: M10
+    start: 2026-12-04
+    end: 2026-12-04
+    deps: [T-74]
+    status: done
+    progress: 100
+    actualStart: 2026-11-22
+    actualEnd: 2026-11-28
+  - id: T-76
+    title: 增强任务状态可视化区分：总览与今日行动显性展示进行中任务，甘特图与状态徽章区分四态并为进行中增加动态效果
+    owner: antigravity
+    milestone: M10
+    start: 2026-12-04
+    end: 2026-12-04
+    deps: []
+    status: done
+    progress: 100
+    actualStart: 2026-11-28
+    actualEnd: 2026-11-28
+  - id: T-77
+    title: 筛选下拉框支持多选（状态/负责人/里程碑与今日行动负责人）：勾选多项组合筛选、一键清空并兼容旧单选调用
+    owner: antigravity
+    milestone: M10
+    start: 2026-12-04
+    end: 2026-12-04
+    deps: []
+    status: done
+    progress: 100
+    actualStart: 2026-11-28
+    actualEnd: 2026-11-28
+  - id: T-78
+    title: 瘦身 npm 打包清单移除手册大图，将包体积从 1.6MB 降至约 150KB 并验证打包与全量测试
+    owner: antigravity
+    milestone: M11
+    start: 2026-12-07
+    end: 2026-12-07
+    deps: []
+    status: done
+    progress: 100
+    actualStart: 2026-11-28
+    actualEnd: 2026-11-28
+  - id: T-79
+    title: 实现时间线快捷筛选胶囊（全部/未完成/进行中/阻塞与逾期）与按项目持久化筛选偏好
+    owner: antigravity
+    milestone: M11
+    start: 2026-12-07
+    end: 2026-12-08
+    deps: [T-78]
+    status: done
+    progress: 100
+    actualStart: 2026-11-28
+    actualEnd: 2026-11-28
+  - id: T-80
+    title: 实现甘特图双击编辑、快捷进度档位按钮与今日行动收录已认领待更新进度任务
+    owner: antigravity
+    milestone: M11
+    start: 2026-12-08
+    end: 2026-12-09
+    deps: [T-79]
+    status: done
+    progress: 100
+    actualStart: 2026-11-28
+    actualEnd: 2026-11-28
+  - id: T-81
+    title: 合并维护负责人与管理负责人名录为统一团队与智能体名录入口并保持双文件兼容
+    owner: antigravity
+    milestone: M11
+    start: 2026-12-09
+    end: 2026-12-10
+    deps: [T-80]
+    status: done
+    progress: 100
+    actualStart: 2026-11-28
+    actualEnd: 2026-11-28
+  - id: T-82
+    title: 新增工作区项目移除与设为默认接口及界面入口，规划模式自动预填变更原因
+    owner: antigravity
+    milestone: M11
+    start: 2026-12-10
+    end: 2026-12-11
+    deps: [T-81]
+    status: done
+    progress: 100
+    actualStart: 2026-11-28
+    actualEnd: 2026-11-28
+  - id: T-83
+    title: 实现时间线甘特图/看板（Kanban）切换视图，支持拖拽更新状态与认领锁/只读隔离
+    owner: antigravity
+    milestone: M12
+    start: 2026-12-14
+    end: 2026-12-15
+    deps: [T-82]
+    status: done
+    progress: 100
+    actualStart: 2026-11-28
+    actualEnd: 2026-11-28
+  - id: T-84
+    title: 实现跨项目进行中/在岗 AI 计数与今日行动聚合，并增加外部 AI 变更轻量 Toast 提醒
+    owner: antigravity
+    milestone: M12
+    start: 2026-12-15
+    end: 2026-12-16
+    deps: [T-83]
+    status: done
+    progress: 100
+    actualStart: 2026-11-28
+    actualEnd: 2026-11-28
+  - id: T-85
+    title: 实现工作区团队配置（team.json）、跨项目人员负载与多项目撞车检测接口
+    owner: antigravity
+    milestone: M13
+    start: 2026-12-17
+    end: 2026-12-18
+    deps: [T-84]
+    status: done
+    progress: 100
+    actualStart: 2026-11-28
+    actualEnd: 2026-11-28
+  - id: T-86
+    title: 实现「团队与负载」跨项目个人负载热力表与每日站会按人视图
+    owner: antigravity
+    milestone: M13
+    start: 2026-12-18
+    end: 2026-12-19
+    deps: [T-85]
+    status: done
+    progress: 100
+    actualStart: 2026-11-28
+    actualEnd: 2026-11-28
+  - id: T-87
+    title: 实现全局团队配置与别名归并弹窗、单项目一键导入与 M13 测试文档
+    owner: antigravity
+    milestone: M13
+    start: 2026-12-20
+    end: 2026-12-21
+    deps: [T-86]
+    status: done
+    progress: 100
+    actualStart: 2026-11-28
+    actualEnd: 2026-11-28
+  - id: T-88
+    title: 实现 5 类零依赖原生 SVG 数据图形报表与统计聚合模块（web/charts.js）
+    owner: antigravity
+    milestone: M14
+    start: 2026-12-22
+    end: 2026-12-23
+    deps: [T-87]
+    status: done
+    progress: 100
+    actualStart: 2026-11-29
+    actualEnd: 2026-11-29
+  - id: T-89
+    title: 将状态环形图、交付速率、里程碑对比图、成员堆叠柱图与工时偏差图接入驾驶舱 Tab 与卡片
+    owner: antigravity
+    milestone: M14
+    start: 2026-12-23
+    end: 2026-12-24
+    deps: [T-88]
+    status: done
+    progress: 100
+    actualStart: 2026-11-29
+    actualEnd: 2026-11-29
+  - id: T-90
+    title: 补充 M14 图形报表自动化测试（tests/m14.test.mjs）并更新操作手册
+    owner: antigravity
+    milestone: M14
+    start: 2026-12-25
+    end: 2026-12-26
+    deps: [T-89]
+    status: done
+    progress: 100
+    actualStart: 2026-11-29
+    actualEnd: 2026-11-29
+  - id: T-91
+    title: 更新 v1.5.0 操作手册、推送代码并发布 npm 1.5.0
+    owner: codex
+    milestone: M15
+    start: 2026-11-29
+    end: 2026-11-29
+    deps: [T-90]
+    status: done
+    progress: 100
+    actualStart: 2026-11-29
+    actualEnd: 2026-11-29
+  - id: T-92
+    title: 修复 macOS 符号链接路径下 Git 历史回放边界误判并补齐回归
+    owner: codex
+    milestone: M16
+    start: 2026-11-29
+    end: 2026-11-29
+    deps: [T-91]
+    status: done
+    progress: 100
+    actualStart: 2026-11-29
+    actualEnd: 2026-11-29
+  - id: T-93
+    title: 升级版本至 1.5.1、推送代码与标签并发布 npm 补丁版本
+    owner: codex
+    milestone: M17
+    start: 2026-11-29
+    end: 2026-11-29
+    deps: [T-92]
+    status: done
+    progress: 100
+    actualStart: 2026-11-29
+    actualEnd: 2026-11-29
+  - id: T-94
+    title: 新增极客精密暗黑主题 web/theme-cockpit-dark.css 并实现暗黑/浅色一键切换
+    owner: antigravity
+    milestone: M18
+    start: 2026-11-30
+    end: 2026-12-01
+    deps: [T-93]
+    status: done
+    progress: 100
+    actualStart: 2026-11-30
+    actualEnd: 2026-11-30
+  - id: T-95
+    title: 优化 web/charts.js SVG 暗黑兼容性并修复 overviewChartTabs 属性不匹配 Bug
+    owner: antigravity
+    milestone: M18
+    start: 2026-11-30
+    end: 2026-12-01
+    deps: [T-94]
+    status: done
+    progress: 100
+    actualStart: 2026-11-30
+    actualEnd: 2026-11-30
+  - id: T-96
+    title: 完成暗黑/浅色/离线导出全视图验收并确保 npm test 全部通过
+    owner: antigravity
+    milestone: M18
+    start: 2026-12-01
+    end: 2026-12-01
+    deps: [T-95]
+    status: done
+    progress: 100
+    actualStart: 2026-11-30
+    actualEnd: 2026-11-30
+  - id: T-97
+    title: 合并暗黑与 Linear/Stripe 浅色精密主题至 web/theme-cockpit.css 并更新 index.html
+    owner: antigravity
+    milestone: M19
+    start: 2026-11-30
+    end: 2026-12-02
+    deps: [T-96]
+    status: done
+    progress: 100
+    actualStart: 2026-11-30
+    actualEnd: 2026-11-30
+  - id: T-98
+    title: 核验暗黑与浅色双模式全视图无缝切换及 npm test 全量通过
+    owner: antigravity
+    milestone: M19
+    start: 2026-12-01
+    end: 2026-12-02
+    deps: [T-97]
+    status: done
+    progress: 100
+    actualStart: 2026-11-30
+    actualEnd: 2026-11-30
+  - id: T-99
+    title: P1 时间线顶部工具栏瘦身为 2 层极简栏 + 轻量折叠区，释放首屏甘特高度
+    owner: antigravity
+    milestone: M20
+    start: 2026-11-30
+    end: 2026-12-03
+    deps: [T-98]
+    status: done
+    progress: 100
+    actualStart: 2026-11-30
+    actualEnd: 2026-11-30
+  - id: T-100
+    title: P2 将任务详情面板升级为右侧结构化 Inspector 检视抽屉与并排联动舞台
+    owner: antigravity
+    milestone: M20
+    start: 2026-12-01
+    end: 2026-12-04
+    deps: [T-99]
+    status: done
+    progress: 100
+    actualStart: 2026-11-30
+    actualEnd: 2026-11-30
+  - id: T-101
+    title: 补充 P1/P2 前端验证并确保 npm test 与暗黑/浅色全视图验收通过
+    owner: antigravity
+    milestone: M20
+    start: 2026-12-03
+    end: 2026-12-04
+    deps: [T-100]
+    status: done
+    progress: 100
+    actualStart: 2026-11-30
+    actualEnd: 2026-11-30
+  - id: T-102
+    title: 搭建示例项目与无头浏览器截图脚本,启动驾驶舱做一轮视觉验证
+    owner: antigravity
+    milestone: M21
+    start: 2026-12-01
+    end: 2026-12-01
+    deps: [T-101]
+    status: done
+    progress: 100
+    actualStart: 2026-12-01
+    actualEnd: 2026-12-01
+  - id: T-103
+    title: 刷新 docs/images/user-manual 截图并新增 Inspector 抽屉与主题切换截图
+    owner: antigravity
+    milestone: M21
+    start: 2026-12-02
+    end: 2026-12-03
+    deps: [T-102]
+    status: done
+    progress: 100
+    actualStart: 2026-12-01
+    actualEnd: 2026-12-01
+  - id: T-104
+    title: 更新 USER_MANUAL.md 版本说明与操作描述并通过 plan:check 与 npm test
+    owner: antigravity
+    milestone: M21
+    start: 2026-12-04
+    end: 2026-12-05
+    deps: [T-103]
+    status: done
+    progress: 100
+    actualStart: 2026-12-01
+    actualEnd: 2026-12-01
+  - id: T-105
+    title: 为其余手册场景(多项目、Git 历史、认领、团队、弹窗)构造示例数据并统一重拍截图
+    owner: antigravity
+    milestone: M21
+    start: 2026-12-01
+    end: 2026-12-05
+    deps: [T-104]
+    status: done
+    progress: 100
+    actualStart: 2026-12-01
+    actualEnd: 2026-12-01
+  - id: T-106
+    title: 升级版本至 1.6.1,推送仓库与 v1.6.1 标签并发布版本更新说明
+    owner: antigravity
+    milestone: M21
+    start: 2026-12-01
+    end: 2026-12-01
+    deps: [T-105]
+    status: done
+    progress: 100
+    actualStart: 2026-12-01
+    actualEnd: 2026-12-01
+  - id: T-107
+    title: 实现 HITL 决策队列服务端存储、HTTP API、SSE 广播与 3 个 MCP Tools
+    owner: antigravity
+    milestone: M22
+    start: 2026-12-01
+    end: 2026-12-05
+    deps: [T-106]
+    status: done
+    progress: 100
+    actualStart: 2026-12-01
+    actualEnd: 2026-12-01
+  - id: T-108
+    title: 实现驾驶舱 HITL 顶栏 HUD 胶囊、今日行动置顶、双主题决策弹窗与 Toast 联动
+    owner: antigravity
+    milestone: M22
+    start: 2026-12-01
+    end: 2026-12-05
+    deps: [T-107]
+    status: done
+    progress: 100
+    actualStart: 2026-12-01
+    actualEnd: 2026-12-01
+  - id: T-109
+    title: 实现 npx task-cockpit --demo 零门槛演示沙盒、动态数据集与前端提示横幅
+    owner: antigravity
+    milestone: M22
+    start: 2026-12-01
+    end: 2026-12-05
+    deps: [T-108]
+    status: done
+    progress: 100
+    actualStart: 2026-12-01
+    actualEnd: 2026-12-01
+  - id: T-110
+    title: 拆分 README.zh-CN.md 并重写面向全球开发者的英文 README.md
+    owner: antigravity
+    milestone: M22
+    start: 2026-12-01
+    end: 2026-12-05
+    deps: [T-109]
+    status: done
+    progress: 100
+    actualStart: 2026-12-01
+    actualEnd: 2026-12-01
+  - id: T-111
+    title: 启动 --demo 自动拍摄 3 张新版高清实景截图并嵌入双语 README
+    owner: antigravity
+    milestone: M22
+    start: 2026-12-01
+    end: 2026-12-05
+    deps: [T-110]
+    status: done
+    progress: 100
+    actualStart: 2026-12-01
+    actualEnd: 2026-12-01
+  - id: T-112
+    title: 完成全量测试、npm pack --dry-run 打包审查与发版前检查
+    owner: antigravity
+    milestone: M22
+    start: 2026-12-01
+    end: 2026-12-05
+    deps: [T-111]
+    status: done
+    progress: 100
+    actualStart: 2026-12-01
+    actualEnd: 2026-12-01
+  - id: T-113
+    title: 隔离复用项目的集成配置、保护 Git 暂存区、修正两项决策行为和引号内井号解析并验证回归
+    owner: codex
+    milestone: M23
+    start: 2026-12-02
+    end: 2026-12-02
+    deps: []
+    status: done
+    progress: 100
+    actualStart: 2026-12-02
+    actualEnd: 2026-12-02
 ---
 
 # 计划说明
+
+变更记录:2026-12-02 规划者根据本次审查新增 M23，假设由 codex 当日完成 T-113 的五项修复及回归验证。
+变更记录:2026-12-02 codex 完成 T-113，五项审查场景通过回归验证，全量 109 项测试通过。
 
 变更记录:2026-11-17 规划者新增 T-16，按用户要求交付 Windows Antigravity Clash 代理启动脚本；由 codex 当日完成，不依赖驾驶舱功能。
 
@@ -960,3 +1456,108 @@ tasks:
 变更记录:2026-11-22 规划者根据用户确认与本地 Multica 方案头脑风暴智囊团（GUIQ-26）五视角评审结论，新增里程碑 M9（2026-12-02 交付）与任务 T-67 ~ T-72，并产出详细技术设计规范 `docs/M9_DESIGN.md`。
 变更记录:2026-11-22 codex 完成 T-67、T-68、T-69 核心锁服务、MCP/REST 认领接口与 5 大边界测试。
 变更记录:2026-11-22 antigravity 完成 T-70、T-71；实现开放式多负责人选择与录入、开工说明「仅复制（不改状态）」与「认领并复制」分步反馈、甘特图固定任务列紧凑锁徽章、任务详情认领/心跳/超时接管/强制解锁交互以及「负载与工时」页在岗执行动态与负责人名录面板（含双轨协同事件流与历史回放只读隔离），全量 76 项自动化测试通过。
+
+变更记录:2026-11-22 规划者按用户确认新增 M10 和 T-73 ~ T-75。沿用 npm 包 task-cockpit，将 M9 合入 1.2.0。计划日期按 M9 既定排期和工作日估算，codex 当日提前开始。正式发布取决于 npm 维护者账号完成授权。
+
+变更记录:2026-11-22 codex 完成 T-73，恢复原 npm CLI、兼容简写计划与负责人维护，并接入 M9 认领保护。全量自动化测试通过，开始 T-74 的打包安装验证。
+
+变更记录:2026-11-22 codex 完成 T-74。发布包共 72 个文件，80 项测试通过、1 项 Windows 专用测试跳过。Node.js 18 和 24 均验证从 1.1.1 安装升级、工作区与负责人数据保留、CLI 和 Web/MCP 共用认领。
+
+变更记录:2026-11-22 T-75 发布受阻。npm 登录校验返回 401，发布请求返回 404 权限类错误。待维护者登录后对同一已验证产物重试。
+变更记录:2026-11-28 规划者按用户反馈新增 M10 的 T-76（总览 KPI 与今日行动显性展示进行中任务，甘特图及状态徽章清晰区分未开始/进行中/阻塞/已完成四态，并为进行中增加呼吸光点与流动进度条动态效果），由 antigravity 当日开始实现。
+变更记录:2026-11-28 antigravity 完成 T-76；在项目总览 KPI 和今日行动新增「进行中」动态分组与呼吸胶囊，在甘特图区分未开始/进行中/阻塞/已完成四态视觉样式并增加进行中斜纹流动进度条（兼容 prefers-reduced-motion），全量自动化测试通过。
+变更记录:2026-11-28 规划者按用户反馈新增 M10 的 T-77（时间线状态/负责人/里程碑及今日行动负责人下拉框支持多选组合筛选，支持勾选多项与一键清空），由 antigravity 当日开始实现。
+变更记录:2026-11-28 antigravity 完成 T-77；filterTasks 与时间线状态/负责人/里程碑、今日行动负责人下拉框全面支持多选（带搜索、摘要标签与弹层内一键清空已选），保持向后兼容，全量前端与单元测试通过。
+变更记录:2026-11-28 antigravity 核验 task-cockpit@1.2.0 已在线上 npm 发布（标记 T-75 完成），并升级版本至 1.2.1 以包含 T-76（进行中动态与四态可视化）和 T-77（筛选多选下拉框）。
+
+### M11 · 体验提效与统一收口
+
+| 任务 | 验收标准 |
+|---|---|
+| T-78 | `package.json` 的 `files` 移除 `docs/images/user-manual/` 截图目录，`npm pack --dry-run` 打包体积降至约 150KB 且不缺失 CLI、Web、MCP 及文档运行所需文件；全量自动化测试通过。 |
+| T-79 | 时间线筛选条上方提供「全部 / 未完成 / 进行中 / 阻塞与逾期」快捷胶囊，点击可同步勾选对应状态并刷新甘特图与跟进列表；筛选状态按项目持久化到 `localStorage`，刷新页面后保持且切换项目互不串扰。 |
+| T-80 | 甘特图支持双击任务行直接打开编辑弹窗（时间机器只读模式除外）；编辑弹窗新增 `0% / 25% / 50% / 75% / 100%` 快捷进度按钮并自动联动状态；「今日行动 → 进行中」同步展示已被活跃认领（`claim.state === 'active'`）但仍为 `todo` 的任务并标注「已认领·待更新进度」。 |
+| T-81 | 合并「负载与工时」页的「维护负责人」与「管理负责人名录」为单一入口「管理团队与智能体」，在同一弹窗中统一维护姓名、类型（人类/AI）、默认租约时长、备注、启用/停用、无任务项删除与「更名并更新当前计划」，底层兼容读写 `owners.json` 与 `claims.json`。 |
+| T-82 | 服务端提供项目移除（`DELETE /api/projects` 或 `POST /api/projects/remove`，仅移除注册不删本地文件，保护最后一个项目或自动回退默认项）与设为默认项目接口；在「跨项目总览」不可用/可用项目卡片及项目区提供对应入口；规划模式新建、改期、拆分、建/解依赖时自动预填单行默认变更原因（仍允许用户改写）。 |
+
+### M12 · 看板视图与人机协同工作台升级
+
+| 任务 | 验收标准 |
+|---|---|
+| T-83 | 计划时间线支持「甘特图 / 看板」视图切换，复用现有筛选器；看板按未开始 / 进行中 / 阻塞 / 已完成四列展示（已完成列默认折叠较早任务，支持展开），支持拖拽卡片跨列更新状态并严格复用现有并发锁、M9 认领锁校验及时间机器只读隔离。 |
+| T-84 | 「跨项目总览」每张可用项目卡片补充展示「进行中 X 项 · 在岗 AI Y 个」，并新增跨项目今日行动聚合列表（汇总各可用项目的阻塞、进行中与可开工任务）；当 SSE 收到外部智能体更新任务为 `done` / `blocked` 或认领变化时，在页面右上角弹出非侵入式 Toast 提示并支持点击定位任务。 |
+
+### M13 · 跨项目团队负载防撞车与站会按人视图
+
+| 任务 | 验收标准 |
+|---|---|
+| T-85 | 支持可选工作区全局团队配置 `plan/team.json`（小组、成员类别、每日并行上限：人类默认 2 / AI 默认 1、跨项目别名归并）与 `GET/POST /api/team`、`GET /api/team/overview` 接口；无需预配置即可按同名自动聚合所有可用项目的未完成任务与活跃认领，准确计算每人近 4 周并行峰值、多项目并行（≥2 项目）与超上限撞车日期及冲突任务明细。 |
+| T-86 | 侧栏「工作区」新增「团队与负载」（`#team`）视图：展示跨项目个人负载热力表（支持点击查看跨项目撞车冲突明细），以及每日站会按人卡片视图（进行中/持锁、阻塞卡点、近 2 天已完成、待认领可开工），支持按小组/人类/AI/撞车状态与关键词筛选，点击任务直达对应项目时间线。 |
+| T-87 | 「团队与负载」支持可视化编辑全局团队配置、并行上限与跨项目别名；单项目「管理团队与智能体」支持从全局团队一键导入成员；补充 `tests/m13.test.mjs` 自动化测试并更新 `docs/USER_MANUAL.md` 与 `README.md`。 |
+
+### M14 · 数据衡量可视化图形报表
+
+| 任务 | 验收标准 |
+|---|---|
+| T-88 | 新增纯原生 SVG 报表模块 `web/charts.js`，实现任务四态环形图（支持里程碑过滤）、近 14 天交付吞吐量柱线图（含 7 日均值）、里程碑完成率与延期对比条形图、成员工作量四态堆叠柱图、预估 vs 实际工时对比柱图。 |
+| T-89 | 「项目总览 → 燃尽趋势」卡片支持 `燃尽趋势 \| 状态分布 \| 交付速率` Tab 切换，环形图扇区支持点击跳转时间线并筛选对应状态；「里程碑与风险」支持 `里程碑列表 \| 阶段对比图` 切换；「负载与工时」支持 `并行热力 \| 成员分布图` 切换并在工时核算区展示预估 vs 实际对比柱图。 |
+| T-90 | 补充 `tests/m14.test.mjs` 覆盖 5 类图形报表的数据聚合与 SVG 渲染，更新 `docs/USER_MANUAL.md` 并通过 `validate-plan.mjs` 与全量测试。 |
+
+变更记录:2026-11-28 规划者按用户确认新增里程碑 M11（T-78 ~ T-82，2026-12-11 交付）与 M12（T-83 ~ T-84，2026-12-16 交付），均由 antigravity 承接，并将 7 项任务验收标准写入计划说明。
+变更记录:2026-11-28 antigravity 完成 M11（T-78 ~ T-82）：瘦身 npm 包、实现快捷筛选胶囊与按项目持久化、甘特双击编辑与进度档位、统一团队与智能体名录、工作区设为默认/移除及规划原因自动预填，并更新自动化测试。
+变更记录:2026-11-28 antigravity 完成 M12（T-83 ~ T-84）：实现时间线甘特图/看板视图切换与拖拽改状态、跨项目总览进行中/在岗 AI 计数与今日行动聚合、以及外部 AI 变更轻量 Toast 提醒与定位，并补充自动化测试。
+变更记录:2026-11-28 规划者按用户确认新增里程碑 M13（T-85 ~ T-87，2026-12-21 交付），聚焦本机中控模式下的跨项目个人负载防撞车与每日站会按人视图，由 antigravity 承接。
+变更记录:2026-11-28 antigravity 完成 M13（T-85 ~ T-87）：实现工作区 `plan/team.json` 与 `/api/team*` 接口、「团队与负载」跨项目个人负载热力表与防撞车明细、每日站会按人视图、单项目一键导入与自动化测试文档。
+变更记录:2026-11-29 规划者按用户确认新增里程碑 M14（T-88 ~ T-90，2026-12-26 交付），为驾驶舱数据衡量区补充 5 类原生 SVG 图形报表，由 antigravity 承接。
+变更记录:2026-11-29 antigravity 完成 M14（T-88 ~ T-90）：新增 `web/charts.js` 纯原生 SVG 报表模块，接入状态分布环形图（支持点击跳转筛选）、近 14 天交付吞吐量柱线图、里程碑完成率与延期对比条形图、成员工作量四态堆叠柱图及预估 vs 实际工时对比柱图，补充 `tests/m14.test.mjs` 并更新 `docs/USER_MANUAL.md`。
+变更记录:2026-11-29 规划者按用户确认新增里程碑 M15 与任务 T-91，收口 v1.5.0 操作手册、代码推送与 npm 发布。
+变更记录:2026-11-29 codex 完成 T-91；操作手册已更新至 M14 / v1.5.0，提交已推送至 origin/dev，task-cockpit@1.5.0 已发布到 npm。
+变更记录:2026-11-29 规划者按用户确认新增里程碑 M16 与任务 T-92，修复 macOS 临时目录符号链接导致 Git 历史回放误判计划越界的问题。
+变更记录:2026-11-29 codex 完成 T-92；gitContext 对计划路径也做 realpath（文件不存在时回退到父目录解析），全量测试 98 项通过、1 项 Windows 专用用例跳过，计划校验通过。
+变更记录:2026-11-29 规划者按用户确认新增里程碑 M17 与任务 T-93，将 T-92 的路径修复作为 task-cockpit 1.5.1 补丁版本发布。
+变更记录:2026-11-29 codex 完成 T-93；版本升级至 1.5.1，提交与 v1.5.1 标签已推送，task-cockpit@1.5.1 已发布到 npm，全量测试 98 项通过、1 项 Windows 专用用例跳过。
+
+### M18 · 极客精密暗黑驾驶舱主题与图表 Tab 修复
+
+| 任务 | 验收标准 |
+|---|---|
+| T-94 | 新增 `web/theme-cockpit-dark.css`（严格限定 `.dashboard[data-theme="dark"]` 作用域，不污染 `.offline` 导出），覆盖三层明度、发丝边框、等宽数字、语义玻璃胶囊、左侧栏、顶部 HUD、KPI、甘特图、看板与 3D 扑克堆叠、M9 协同与团队矩阵、弹窗/搜索下拉/Toast；顶栏增加 `#themeToggle` 并支持 `localStorage` 持久化。 |
+| T-95 | `web/charts.js` 所有轨道与语义色改用 CSS 变量（带浅色 fallback）；修复 `web/index.html` 中 `#overviewChartTabs` 的 `data-overview-chart` 与 `web/app.js` `data-chart-tab` 不匹配问题，三项图表可正常切换。 |
+| T-96 | `npm test` 与 `npm run plan:check` 全部通过；暗黑/浅色/离线导出双模式视觉核验无白底漏色与对比度问题。 |
+
+变更记录:2026-11-30 规划者按用户要求新增里程碑 M18（T-94 ~ T-96，2026-12-01 交付），实施极客精密暗黑驾驶舱视觉升级、主题切换与图表 Tab 修复，由 antigravity 承接。
+变更记录:2026-11-30 antigravity 完成 M18（T-94 ~ T-96）：新增 `web/theme-cockpit-dark.css`（严格限定 `.dashboard[data-theme="dark"]`，隔离 `.offline` 导出），接入顶栏 `#themeToggle` 与 `localStorage` 持久化，优化 `web/charts.js` SVG 暗黑变量兼容并修复 `#overviewChartTabs` `data-chart-tab` 属性不匹配 Bug。
+
+### M19 · 浅色精密驾驶舱主题与统一主题表重构
+
+| 任务 | 验收标准 |
+|---|---|
+| T-97 | 将暗黑与浅色主题统一合并至 `web/theme-cockpit.css`（分别严格限定在 `.dashboard[data-theme="dark"]` 与 `.dashboard[data-theme="light"]`，隔离 `.offline` 导出）；浅色模式实现三层冷白景深 `#f4f6fa`、磨砂侧栏/顶栏、立体浮起卡片、靛蓝渐变主按钮、马卡龙高对比语义胶囊、四态甘特条、看板堆叠、团队矩阵、弹窗浮层与图表变量兼容。 |
+| T-98 | 暗黑/浅色一键切换无缝过渡，`npm test` 与 `npm run plan:check` 100% 通过。 |
+
+变更记录:2026-11-30 规划者按用户要求新增里程碑 M19（T-97 ~ T-98，2026-12-02 交付），升级浅色模式为 Linear/Stripe 精密驾驶舱风格并与暗黑模式统一到 `web/theme-cockpit.css`，由 antigravity 承接。
+变更记录:2026-11-30 antigravity 完成 M19（T-97 ~ T-98）：将暗黑与浅色主题统一合并至 `web/theme-cockpit.css`（严格限定 `.dashboard[data-theme="dark"]` 与 `.dashboard[data-theme="light"]`，隔离 `.offline`），完成浅色三层冷白景深、磨砂侧栏/顶栏、浮起卡片、靛蓝主按钮、马卡龙胶囊、四态甘特与图表变量升级，并修复 `.kanban-deck-badge` 暗黑对比度及工时柱图左右边距。
+
+### M20 · 时间线工具栏瘦身与右侧 Inspector 抽屉升级
+
+| 任务 | 验收标准 |
+|---|---|
+| T-99 | `#timeline` 顶部收拢为「主控制条（含 `#gctrl`）+ 单行紧凑筛选栏 `#taskFilters` + 默认折叠 `<details class="timeline-extra-tools">`（图例/基线/模拟演练）」，规划模式或模拟演练激活时保持对应控件直达，非专注模式下 `#gantt` 高度提升至 `clamp(500px, 68vh, 840px)`，所有原有 ID 与 `timeline-view.test.mjs` 断言保持不变。 |
+| T-100 | 将 `#gantt`/`#kanban` 与 `#detail` 放入 `.timeline-stage`：未选中时甘特/看板占满 100%，选中任务或里程碑时桌面宽屏（`>=1120px`）右侧展开 `360px~390px` 独立滚动 Inspector 抽屉，窄屏回落底部流；支持 `data-close-detail` 与 `Esc` 收起；`renderDetail` 改用结构化卡片排版并保留全部原有信息与测试断言。 |
+| T-101 | `npm test` 与 `npm run plan:check` 全部通过，暗黑/浅色/离线导出全视图验证通过。 |
+
+变更记录:2026-11-30 规划者按用户要求新增里程碑 M20（T-99 ~ T-101，2026-12-04 交付），实施时间线工具栏瘦身（P1）与右侧结构化 Inspector 抽屉（P2），由 antigravity 承接。
+变更记录:2026-11-30 antigravity 完成 M20（T-99 ~ T-101）：实现时间线顶部工具栏瘦身（`#gctrl` 上移主控条、单行紧凑 `#taskFilters`、`#timelineExtraTools` 默认折叠、`#gantt` 高度提升）与右侧结构化 Inspector 抽屉（`.timeline-stage.has-detail` 并排联动、`data-close-detail` / `Esc` 收起、结构化进度/排期/M9 认领/Git 提交/操作栏卡片），全量测试通过。
+-12-01 规划者按用户要求新增里程碑 M21(T-102 ~ T-104,2026-12-05 交付),验证 P0–P2 视觉升级并同步更新操作手册截图与操作描述,由 antigravity 承接。
+
+变更记录:2026-12-01 antigravity 完成 M21(T-102 ~ T-104):用示例项目「支付服务升级」和无头 Edge 做视觉验证,刷新 01/04/07/20/23 截图并新增 27(Inspector 抽屉)与 29(暗黑主题)截图;验证中顺手修复暗黑模式进行中行与「待认领」徽章底色、浅色里程碑表「查看阶段任务」按钮被裁切、抽屉内徽章拉伸;手册新增主题切换与 Inspector 章节并更新工具栏描述;npm test 99 项通过。
+
+变更记录:2026-12-01 规划者按用户要求在 M21 新增 T-105(依赖 T-104),为剩余手册截图构造多项目、Git 历史、认领、团队与弹窗场景数据并统一重拍。
+
+变更记录:2026-12-01 antigravity 完成 T-105:补造多项目、Git 历史、双认领、团队配置与规划改期场景数据,统一重拍并核验其余 21 张手册截图(含 17-mobile-focus 与 18-plan-change),全手册 28 张截图已统一为 v1.6.0 视觉风格。
+
+变更记录:2026-12-01 antigravity 完成 T-106:修复暗黑模式弹框与卡片样式漏洞、统一全手册 28 张截图为暗黑主题(含 1 张浅色对比图)、升级 package.json 至 1.6.1 并推送 dev 与 v1.6.1 标签发布 GitHub Release。
+
+变更记录:2026-12-01 规划者按用户要求新增里程碑 M22(T-107 ~ T-112,2026-12-10 交付),涵盖 Human-in-the-Loop 决策队列、npx task-cockpit --demo 沙盒、双语 README 拆分、自动化截图与发版前全量检查,由 antigravity 承接。
+
+变更记录:2026-12-01 antigravity 完成 M22(T-107 ~ T-112):落地 HITL 决策队列(`server/decisions.mjs`、HTTP/SSE API、3 个 MCP Tools 与双主题 HUD/弹窗/Toast)、`npx task-cockpit --demo` 零门槛演示沙盒(`server/demo.mjs` + CLI)、`README.md`/`README.zh-CN.md` 拆分与 3 张 1440×900 `--demo` 实景截图替换，并完成 `npm test`、`npm run plan:check`、`npm pack --dry-run` 与 `git status` 收尾验收。

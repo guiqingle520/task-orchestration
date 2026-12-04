@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { realpath } from 'node:fs/promises';
-import { isAbsolute, relative, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
 import { parseFrontMatter, validate } from '../scripts/validate-plan.mjs';
 import { compute } from '../web/metrics.js';
@@ -21,9 +21,20 @@ export class HistoryError extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
 
+async function resolvedPlanPath(planPath) {
+  const file = resolve(planPath);
+  try {
+    return await realpath(file);
+  } catch (err) {
+    if (err?.code !== 'ENOENT') throw err;
+    // 计划文件可能尚未创建；仍按已解析的父目录判断边界。
+    return join(await realpath(dirname(file)), basename(file));
+  }
+}
+
 async function gitContext(project) {
   const root = await realpath(project.repoRoot);
-  const path = relative(root, project.planPath);
+  const path = relative(root, await resolvedPlanPath(project.planPath));
   if (!path || isAbsolute(path) || path === '..' || path.startsWith('..' + sep)) {
     throw new HistoryError(400, '计划文件必须位于项目目录内');
   }

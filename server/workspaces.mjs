@@ -1,5 +1,5 @@
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
-import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { parseFrontMatter, serializePlanMarkdown, validate } from '../scripts/validate-plan.mjs';
 
@@ -17,14 +17,18 @@ function validPlan(file) {
   return data;
 }
 
-export function createWorkspaces(root) {
-  const configPath = join(root, 'plan', 'workspaces.json');
-  const defaultPlan = join(root, 'plan', 'plan.md');
+export function createWorkspaces(root, {
+  configRoot = process.env.TASK_COCKPIT_HOME || root,
+  defaultRepoRoot = process.env.TASK_COCKPIT_PROJECT_ROOT || root,
+} = {}) {
+  const defaultRoot = existsSync(defaultRepoRoot) ? realpathSync(defaultRepoRoot) : resolve(defaultRepoRoot);
+  const configPath = join(configRoot, 'plan', 'workspaces.json');
+  const defaultPlan = join(defaultRoot, 'plan', 'plan.md');
   const defaultName = () => {
     // 默认计划缺失或无法解析时不能让服务启动失败,该项目之后会被标记为不可用
     try { return parseFrontMatter(readFileSync(defaultPlan, 'utf8'))?.project || '默认项目'; } catch { return '默认项目'; }
   };
-  const fallback = () => ({ default: 'default', projects: [{ id: 'default', name: defaultName(), repoRoot: root, planPath: defaultPlan }] });
+  const fallback = () => ({ default: 'default', projects: [{ id: 'default', name: defaultName(), repoRoot: defaultRoot, planPath: defaultPlan }] });
   function read() {
     if (!existsSync(configPath)) return fallback();
     const data = JSON.parse(readFileSync(configPath, 'utf8'));
@@ -74,6 +78,13 @@ export function createWorkspaces(root) {
     return { state: 'missing', id, name: folder.slice(0, 100), repoRoot, preview, previewId: hash.update('\0' + preview).digest('hex') };
   }
 
+  function saveRegistry(registry) {
+    mkdirSync(dirname(configPath), { recursive: true });
+    const temporary = `${configPath}.${randomUUID()}.tmp`;
+    try { writeFileSync(temporary, JSON.stringify(registry, null, 2) + '\n', { encoding: 'utf8', flag: 'wx', mode: 0o600 }); renameSync(temporary, configPath); }
+    finally { if (existsSync(temporary)) unlinkSync(temporary); }
+  }
+
   function add(input) {
     const id = typeof input.id === 'string' ? input.id.trim() : '';
     const name = typeof input.name === 'string' ? input.name.trim() : '';
@@ -98,13 +109,48 @@ export function createWorkspaces(root) {
     assertInside(repoRoot, file);
     validPlan(file);
     if (registry.projects.some(item => item.planPath === file)) throw new Error('计划路径已注册');
-    const project = { id, name, repoRoot, planPath: file };
+    const project = { id, name, repoRoot, planPath: file, registrationId: randomUUID() };
     registry.projects.push(project);
-    mkdirSync(dirname(configPath), { recursive: true });
-    const temporary = `${configPath}.${randomUUID()}.tmp`;
-    try { writeFileSync(temporary, JSON.stringify(registry, null, 2) + '\n', { encoding: 'utf8', flag: 'wx', mode: 0o600 }); renameSync(temporary, configPath); }
-    finally { if (existsSync(temporary)) unlinkSync(temporary); }
+    saveRegistry(registry);
     return project;
   }
-  return { read, get, add, preflight };
+
+  function remove(id) {
+    const targetId = typeof id === 'string' ? id.trim() : '';
+    if (!targetId) throw new Error('请提供要移除的项目 ID');
+    const registry = read();
+    const index = registry.projects.findIndex((item) => item.id === targetId);
+    if (index < 0) throw new Error('项目不存在');
+    if (registry.projects.length <= 1) throw new Error('至少保留一个工作区项目，无法移除最后一个项目');
+    const [removed] = registry.projects.splice(index, 1);
+    if (registry.default === targetId) registry.default = registry.projects[0].id;
+    saveRegistry(registry);
+    return { removed, default: registry.default, projects: registry.projects };
+  }
+
+  function setDefault(id) {
+    const targetId = typeof id === 'string' ? id.trim() : '';
+    if (!targetId) throw new Error('请提供要设为默认的项目 ID');
+    const registry = read();
+    if (!registry.projects.some((item) => item.id === targetId)) throw new Error('项目不存在');
+    registry.default = targetId;
+    saveRegistry(registry);
+    return { default: registry.default, projects: registry.projects };
+  }
+
+  return { read, get, add, remove, setDefault, preflight };
+}
+
+export function registerWorkspace(workspaces, repoRoot) {
+  const check = workspaces.preflight({ repoRoot });
+  if (check.state !== 'valid') return { projectId: null, registered: false };
+  const planPath = realpathSync(join(check.repoRoot, 'plan', 'plan.md'));
+  const { projects } = workspaces.read();
+  const existing = projects.find((project) => project.planPath === planPath);
+  if (existing) return { projectId: existing.id, registered: false };
+  const id = projects.some((project) => project.id === check.id)
+    ? `${check.id.slice(0, 67)}-${randomUUID().slice(0, 12)}`
+    : check.id;
+  const added = workspaces.add({ repoRoot: check.repoRoot, id, name: check.name });
+  return { projectId: added.id, registered: true };
 }

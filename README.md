@@ -1,62 +1,124 @@
-# 任务时间线驾驶舱
+<p align="center">
+  <img src="assets/logo.svg" width="72" alt="Task Cockpit Logo">
+</p>
 
-一个从 `plan/plan.md` 读取任务和里程碑的本地项目驾驶舱。团队可以在同一个界面查看交付进度、排期、风险和人员负载，也可以让 Codex 或 Antigravity 通过 MCP 认领任务、续租和更新进度。
+<h1 align="center">Task Cockpit</h1>
 
-## 快速开始
+<p align="center">
+  <strong>Zero-dependency local mission control &amp; MCP server for AI coding agents and developers</strong><br>
+  Reads plain-text <code>plan/plan.md</code> as the single source of truth — complete with Gantt, Kanban, Agent Claim Leases, Human-in-the-Loop (HITL) Decision Queue, and a one-command <code>--demo</code> sandbox.
+</p>
 
-本机需要 Node.js 和 npm。项目使用 Node.js 内置模块和原生浏览器 ES 模块，无需先运行 `npm install`。Git 同步和历史回放需要 Git。
+<p align="center">
+  <img src="https://img.shields.io/npm/v/task-cockpit?color=6366f1&label=npm" alt="npm version">
+  <img src="https://img.shields.io/badge/dependencies-0-10b981" alt="0 dependencies">
+  <img src="https://img.shields.io/badge/MCP-Ready-38bdf8" alt="MCP Ready">
+  <img src="https://img.shields.io/badge/node-%3E%3D18-339933" alt="Node >= 18">
+  <a href="README.zh-CN.md"><img src="https://img.shields.io/badge/lang-%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-f59e0b" alt="简体中文"></a>
+</p>
+
+<p align="center">
+  <strong>English</strong> | <a href="README.zh-CN.md">简体中文</a> ·
+  <a href="docs/USER_MANUAL.md">User Manual (ZH)</a> ·
+  <a href="docs/PLAN_SPEC.md">Plan Spec</a>
+</p>
+
+---
+
+## Visual Showcase
+
+![Task Cockpit Dark Mode Timeline & Inspector Drawer](docs/images/cockpit-dark-timeline.png)
+
+<details>
+<summary>More screenshots: HITL Human Decision Modal &amp; Precision Light Theme</summary>
+
+![HITL Human Decision Queue Modal with MCP Live Payload Preview](docs/images/cockpit-dark-hitl.png)
+
+![Precision Light Theme Overview with KPIs, Trends, and Pinned HITL Queue](docs/images/cockpit-light-overview.png)
+
+</details>
+
+---
+
+## 30-Second Quick Start
+
+Requires **Node.js >= 18** only. **Zero runtime dependencies** — no `npm install` needed.
+
+### 1. Try the Instant Demo Sandbox (Zero Side Effects)
 
 ```sh
-git clone --branch dev https://github.com/guiqingle520/task-orchestration.git
-cd task-orchestration
-npm start
+npx task-cockpit --demo
 ```
 
-已检出仓库时，直接在仓库根目录运行 `npm start`。打开 [http://localhost:5173](http://localhost:5173) 查看本仓库的项目计划。默认端口被占用时，可通过环境变量 `PORT` 修改端口。macOS 和 Linux 示例为 `PORT=5196 npm start`，Windows PowerShell 的写法见[操作手册](docs/USER_MANUAL.md#启动驾驶舱)。
+Spins up an isolated temporary sandbox in `os.tmpdir()` preloaded with two linked projects, dynamic relative dates, active/stale AI agent leases, cross-project team collisions, Git history frames, and two pending Human-in-the-Loop decisions. Nothing is written to your working directory and everything is cleaned up on exit.
 
-要查看其他本地项目，点左栏「+ 添加项目」，选择目标仓库的根目录。驾驶舱会检查该目录下的 `plan/plan.md`。如果缺少计划，可预览模板并确认创建。
-
-![项目总览展示总体进度、里程碑、风险和今日行动](docs/images/user-manual/01-dashboard.png)
-
-## 可以做什么
-
-| 你要做什么 | 从哪里开始 |
-| --- | --- |
-| 看今天该处理什么 | 在「项目总览 → 今日行动」查看阻塞、逾期、即将到期和可开工任务。 |
-| 看排期、依赖和关键路径 | 在「计划时间线」筛选任务、查看甘特图。规划者可在「规划模式」调整日期和依赖，也可用「模拟演练」先查看延期影响。 |
-| 跟进多个项目与交付风险 | 在「跨项目总览」查看各项目进度，在「里程碑与风险」定位交付风险，在「负载与工时」查看人员负载和工时。 |
-| 交接任务给同事或智能体 | 从任务详情认领或复制开工说明，在「负载与工时」查看在岗执行、超时租约、负责人名录和协同记录。 |
-| 回看和分享项目进展 | 用「时间机器」回放 Git 历史，在「报告与集成」导出 Markdown、SVG 或可离线打开的 HTML。 |
-| 同步外部协作信息 | 用 Git 提交同步任务进度，在「报告与集成」配置 GitHub / GitLab Issue 同步，或在风险页配置 Webhook 预警与周报渠道。 |
-
-逐步操作和界面截图见[操作手册](docs/USER_MANUAL.md)。
-
-## 计划与协作
-
-每个项目用 `plan/plan.md` 文件开头的 YAML 记录项目、里程碑和任务。任务包含负责人、起止日期、依赖、状态和进度。初始化计划可参考[计划模板](plan/plan.template.md)，字段与修改权限见[计划规范](docs/PLAN_SPEC.md)。
-
-- 规划者维护任务结构、日期和依赖。执行者更新自己任务的状态、进度和实际日期。
-- 计划负责人（`owner`）表示任务归属，认领执行人（`actor`）表示当前由谁执行。认领后可续租、主动释放或在完工时自动释放。同一份计划的网页和 MCP 共用认领记录。
-- 提交消息带上任务编号，例如 `T-3 60%` 或 `done T-3`。需要把提交进度同步到计划时，在驾驶舱点「同步 Git」或运行 `npm run plan:sync`。同步可能写入计划，并会跳过有活跃认领的任务。
-
-### 接入 MCP
-
-Codex CLI 可注册仓库中的 stdio MCP 服务。将示例路径换成实际的仓库绝对路径。
+### 2. Use in Your Own Repository
 
 ```sh
-codex mcp add task-orchestration -- node "/绝对路径/task-orchestration/server/mcp.mjs"
-codex mcp list
+npx task-cockpit init
+npx task-cockpit
 ```
 
-Antigravity 用户可在仓库根目录运行 `npm run plugin:install`，然后重新打开客户端。工具清单与认领到交付的示例见[操作手册的 MCP 一节](docs/USER_MANUAL.md#接入智能体-mcp-工具)。
+If your repo already has `plan/plan.md`, run `npx task-cockpit` directly.
 
-## 开发与验证
+### 3. Connect AI Agents via MCP
 
-| 命令 | 用途 |
+Use [mcp_config.json](mcp_config.json) or register via CLI (Codex CLI / Claude Code / Antigravity):
+
+```sh
+codex mcp add task-orchestration -- npx -y task-cockpit mcp --root "/abs/path/to/your-repo"
+```
+
+---
+
+## Why Task Cockpit & Key Features
+
+- **Markdown Single Source of Truth (`plan/plan.md`)**: Human-readable YAML front matter + acceptance tables live right inside Git alongside your code, validated via schema & cycle-free dependency checks.
+- **Human-in-the-Loop (HITL) Decision Queue**: When an AI coding agent hits an architectural choice, high-risk migration, or spec ambiguity, it calls `plan_request_decision` and pauses (`WAIT_FOR_HUMAN`). A pulsing top-bar HUD pill, pinned Today Actions card, and SSE toast alert the developer to resolve it in a structured modal — returning `RESUME_TASK` or `STOP_AND_REVISE` straight to the agent via `plan_get_decision`.
+- **Multi-Agent Claim Leases**: Agents claim tasks with TTL leases (`plan_claim_task` / `plan_heartbeat_task` / `plan_release_task`) backed by cross-process directory locks and atomic file replacement, preventing two agents from overwriting each other's work.
+- **Precision Dark & Light Cockpit**: Toggle seamlessly between Geek Dark (default) and Linear-inspired Light mode; includes a compact timeline toolbar, right-side structured Inspector drawer, drag-and-drop 3D-stacked Kanban board, and what-if delay simulation.
+- **Git Time Machine**: Scrub through `plan/plan.md` commit history in read-only playback with baseline ghost bars and timeline diffs.
+- **Cross-Project Team Collision Matrix**: Detect daily parallel overload across multiple registered repos and review daily standups grouped by human or AI actor.
+- **Sanitized Offline HTML Export**: Generate a self-contained, CSP-locked static HTML report with optional owner anonymization and internal note/commit stripping.
+
+---
+
+## MCP Tools Reference (13 Tools)
+
+| Tool | Description |
 | --- | --- |
-| `npm start` | 启动本地驾驶舱。 |
-| `npm run plan:check` | 校验计划字段、日期和任务依赖。 |
-| `npm run plan:sync` | 扫描 Git 提交并同步进度，可能写入计划。 |
-| `npm test` | 运行自动化测试。 |
+| `plan_list_projects` | List all registered workspace projects with health, progress, blocked, and overdue counts |
+| `plan_get_overview` | Query project summary, follow-ups, ready-to-start tasks, and filtered tasks |
+| `plan_get_task` | Read full task details, optimistic concurrency `expected` snapshot, acceptance criteria, and handoff brief |
+| `plan_validate` | Validate `plan/plan.md` schema, dates, and acyclic dependency graph |
+| `plan_update_task` | Atomically update execution fields (`status`, `progress`, `actualStart`, `actualEnd`) with conflict detection |
+| `plan_claim_task` | Claim a task lease (`leaseId`) with TTL and optional `startImmediately` |
+| `plan_heartbeat_task` | Renew an active lease and attach progress notes |
+| `plan_release_task` | Release or force-unlock a task lease |
+| `plan_request_decision` | Submit a decision. Blocking requests return `WAIT_FOR_HUMAN`. Set `blocking: false` to continue working while a reply is pending. |
+| `plan_get_decision` | Poll human resolution (`status`, `selectedOption`, `humanNote`, `nextAction`) by `decisionId` or `taskId` |
+| `plan_list_decisions` | List `pending`, `resolved`, or all HITL decisions in the current project |
+| `plan_spec` | Read `PLAN_SPEC.md`, template, and minimal 4-field task example |
+| `plan_init` | Initialize a valid `plan/plan.md` in an empty repository and register it |
 
-`web/` 存放页面、样式与前端逻辑，`server/` 存放本地 HTTP 和 MCP 服务，`scripts/` 存放计划校验、Git 同步和插件安装脚本。开始编码前先按[仓库工作规则](AGENTS.md)更新排期。认领机制与多智能体协作的实现见 [M9 技术设计](docs/M9_DESIGN.md)。
+---
+
+## CLI & Development Commands
+
+| Command | Purpose |
+| --- | --- |
+| `npx task-cockpit --demo` | Launch ephemeral demo sandbox (`--port`, `--no-open`) |
+| `npx task-cockpit` | Start local cockpit and auto-register current directory |
+| `npx task-cockpit init [--all]` | Initialize `plan/plan.md` (optionally install `.githooks` & `AGENTS.md`) |
+| `npx task-cockpit check [--fix]` | Validate or normalize `plan/plan.md` |
+| `npx task-cockpit sync` | Sync task status/progress from Git commit messages (`T-3 60%`, `done T-3`) |
+| `npx task-cockpit mcp --root <dir>` | Start stdio MCP server |
+| `npm start` | Start cockpit from source repository |
+| `npm run plan:check` | Validate repository `plan/plan.md` |
+| `npm test` | Run full Node built-in test suite |
+
+See [AGENTS.md](AGENTS.md) for contributor rules, [docs/PLAN_SPEC.md](docs/PLAN_SPEC.md) for plan schema, [docs/M9_DESIGN.md](docs/M9_DESIGN.md) for multi-agent leasing design, and [docs/USER_MANUAL.md](docs/USER_MANUAL.md) for the full Chinese user manual.
+
+## License
+
+MIT License

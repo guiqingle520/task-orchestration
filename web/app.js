@@ -5,11 +5,24 @@ import { installM5Panels } from './m5-panels.js';
 import { filterTasks, followUpTasks, milestoneDelay, normalizeQuery, readTaskLink, taskLinkUrl } from './m6.js';
 import { closeSearchPicker, enhanceSearchPicker, syncSearchPicker } from './search-picker.js';
 import { installPortfolio } from './portfolio-panel.js';
+import { installTeamPanel } from './team-panel.js';
 import { PROJECT_HEALTH_LABELS } from './portfolio.js';
 import { installTimelineView } from './timeline-view.js';
 import { computeFitTickDays, layoutMilestoneLabels } from './gantt-layout.js';
 import { buildTaskHandoff, readyTasks } from './task-handoff.js';
+import { installOwnerPanel, ownerLabel, UNASSIGNED } from './owner-panel.js';
 import { defaultClaimTtl, inferActorKind } from './claims.js';
+import { groupKanbanTasks, kanbanStatusTransition } from './kanban.js';
+import { diffExternalClaimUpdates, diffExternalDecisionUpdates, diffExternalTaskUpdates, installToastHost } from './toast.js';
+import {
+  computeMemberWorkload,
+  computeStatusBreakdown,
+  computeThroughput,
+  renderMemberLoadSvg,
+  renderMilestoneCompareSvg,
+  renderStatusDonutSvg,
+  renderThroughputSvg,
+} from './charts.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -40,13 +53,122 @@ let pendingTaskLink = readTaskLink(pageSearch);
 let currentProjectId = pageSearch.get('project') || '';
 let scrollToDeliveries = !pendingTaskLink && globalThis.location?.hash === '#deliveries';
 let portfolioActive = false;
+let teamActive = false;
 let defaultProjectId = 'default';
 let eventSource = null;
 let webhookChannelsDraft = [];
 let webhookProjects = [];
+let timelineMode = 'gantt';
+let kanbanStackStatus = null;
+let kanbanDragTaskId = null;
+const expandedLoadMembers = new Set();
+let loadMemberInitialized = false;
+let milestonePage = 1;
+const MS_PAGE_SIZE = 5;
+let overviewChartMode = 'burndown';
+let milestoneViewMode = 'list';
+let loadViewMode = 'table';
+let kanbanBusy = false;
+let lastNotifiedProjectId = null;
+let prevTaskSnapshot = null;
+let prevClaimsSnapshot = null;
+let decisionsSnapshot = { decisions: [], summary: { pending: 0, resolved: 0, total: 0 } };
+let prevDecisionsSnapshot = null;
+let decisionsSequence = 0;
+let activeDecisionId = null;
+let decisionDraftOption = null;
+let decisionDraftNote = '';
+let decisionBusy = false;
+let demoModeActive = false;
+let recentExternalDoneIds = new Set();
+let suppressToastUntil = 0;
+const markLocalWrite = (ms = 2500) => { suppressToastUntil = Date.now() + ms; };
+const toastHost = installToastHost($('toastStack'), {
+  esc,
+  onLocate: (taskId) => revealTimelineItem(taskId),
+  onOpenDecision: (decisionId) => openDecisionDialog(decisionId),
+});
 const taskFilterFields = { query: 'taskQuery', status: 'filterStatus', owner: 'filterOwner', milestone: 'filterMilestone' };
+const FILTER_STORAGE_PREFIX = 'task-orchestration.filters.';
+const OPEN_STATUSES = ['todo', 'doing', 'blocked'];
+let loadedFiltersProjectId = null;
 let taskFilters = {};
-let todayActionOwner = '';
+let todayActionOwners = [];
+
+function normalizeSelection(value) {
+  if (Array.isArray(value)) return [...new Set(value.filter(Boolean))];
+  if (typeof value === 'string' && value) return [value];
+  return [];
+}
+
+function readSavedFilters(projectId) {
+  if (!projectId) return {};
+  try {
+    const raw = JSON.parse(localStorage.getItem(`${FILTER_STORAGE_PREFIX}${projectId}`) || 'null');
+    if (!raw || typeof raw !== 'object') return {};
+    return {
+      ...(typeof raw.query === 'string' && raw.query ? { query: raw.query } : {}),
+      ...(Array.isArray(raw.status) && raw.status.length ? { status: normalizeSelection(raw.status) } : {}),
+      ...(Array.isArray(raw.owner) && raw.owner.length ? { owner: normalizeSelection(raw.owner) } : {}),
+      ...(Array.isArray(raw.milestone) && raw.milestone.length ? { milestone: normalizeSelection(raw.milestone) } : {}),
+      ...(raw.riskOnly ? { riskOnly: true } : {}),
+    };
+  } catch {
+    return {};
+  }
+}
+
+function saveProjectFilters(projectId = last?.projectId || currentProjectId) {
+  if (!projectId) return;
+  const clean = {
+    ...(normalizeQuery(taskFilters.query) ? { query: String(taskFilters.query) } : {}),
+    ...(normalizeSelection(taskFilters.status).length ? { status: normalizeSelection(taskFilters.status) } : {}),
+    ...(normalizeSelection(taskFilters.owner).length ? { owner: normalizeSelection(taskFilters.owner) } : {}),
+    ...(normalizeSelection(taskFilters.milestone).length ? { milestone: normalizeSelection(taskFilters.milestone) } : {}),
+    ...(taskFilters.riskOnly ? { riskOnly: true } : {}),
+  };
+  try {
+    if (Object.keys(clean).length) localStorage.setItem(`${FILTER_STORAGE_PREFIX}${projectId}`, JSON.stringify(clean));
+    else localStorage.removeItem(`${FILTER_STORAGE_PREFIX}${projectId}`);
+  } catch { /* 忽略 */ }
+}
+
+function activeFilterPreset() {
+  if (taskFilters.riskOnly) return 'risk';
+  const statuses = normalizeSelection(taskFilters.status);
+  if (statuses.length === 1 && statuses[0] === 'doing') return 'doing';
+  if (statuses.length === OPEN_STATUSES.length && OPEN_STATUSES.every((s) => statuses.includes(s))) return 'open';
+  if (!statuses.length) return 'all';
+  return '';
+}
+
+function syncFilterPresetButtons() {
+  const active = activeFilterPreset();
+  document.querySelectorAll('#taskFilterPresets [data-filter-preset]')?.forEach?.((btn) => {
+    const isOn = Boolean(active) && btn.dataset?.filterPreset === active;
+    btn.classList?.toggle?.('on', isOn);
+    btn.setAttribute?.('aria-pressed', String(isOn));
+  });
+}
+
+function readSelectValues(el) {
+  if (!el) return [];
+  if (el.multiple && el.options) {
+    return [...el.options].filter((opt) => opt.selected && opt.value).map((opt) => opt.value);
+  }
+  return normalizeSelection(el.value);
+}
+
+function writeSelectValues(el, values) {
+  if (!el) return;
+  const list = normalizeSelection(values);
+  if (el.multiple && el.options) {
+    const set = new Set(list);
+    for (const opt of el.options) opt.selected = set.has(opt.value);
+  } else {
+    el.value = list[0] ?? '';
+  }
+}
 
 // M9: 多负责人名录与认领租约状态 (T-70 & T-71)
 let claimsSnapshot = null;
@@ -54,8 +176,6 @@ let claimsSequence = 0;
 let claimsFetchFailed = false;
 let handoffTaskId = null;
 let handoffPending = false;
-let rosterDraft = [];
-let rosterBusy = false;
 let claimActionState = null;
 let liveEventTab = 'activity';
 const PREFERRED_ACTOR_KEY = 'task-orchestration.preferredActor';
@@ -143,11 +263,16 @@ $('compareSnapshot').addEventListener('click', () => {
 });
 
 let simulation = false, delays = {}, simulationResult = null;
-$('simEnabled').addEventListener('change', () => { simulation = $('simEnabled').checked; renderAll(false); });
+$('simEnabled').addEventListener('change', () => {
+  simulation = $('simEnabled').checked;
+  if (simulation && $('timelineExtraTools')) $('timelineExtraTools').open = true;
+  renderAll(false);
+});
 $('simApply').addEventListener('click', () => {
   const days = Number($('simDays').value), id = $('simTask').value;
   if (!id || !Number.isInteger(days) || days < 0 || days > 3650) { $('simResult').textContent = '请输入 0 至 3650 的整数天数'; return; }
   simulation = $('simEnabled').checked = true;
+  if ($('timelineExtraTools')) $('timelineExtraTools').open = true;
   if (days) delays[id] = days; else delete delays[id];
   renderAll(false);
 });
@@ -156,6 +281,7 @@ $('simTask').addEventListener('change', () => { $('simDays').value = delays[$('s
 
 $('plannerMode').addEventListener('change', () => {
   plannerMode = Boolean($('plannerMode').checked);
+  if (plannerMode && $('timelineExtraTools')) $('timelineExtraTools').open = true;
   $('timelineFocusPlanner').setAttribute?.('aria-pressed', String(plannerMode));
   if (!plannerMode) resetPlanGesture();
   renderAll(false);
@@ -164,6 +290,79 @@ $('timelineFocusPlanner').addEventListener('click', () => $('plannerMode').click
 
 $('burndownScope').addEventListener('change', () => {
   if (last) renderBurndown(last.data, last.m);
+});
+
+const THEME_STORAGE_KEY = 'task-orchestration.theme';
+function applyDashboardTheme(theme, persist = false) {
+  const next = theme === 'light' ? 'light' : 'dark';
+  if (document?.body?.dataset) document.body.dataset.theme = next;
+  const btn = $('themeToggle');
+  if (btn) {
+    const isDark = next === 'dark';
+    btn.textContent = isDark ? '☀ 浅色' : '☾ 暗黑';
+    btn.setAttribute?.('aria-pressed', String(isDark));
+    btn.title = isDark ? '切换到浅色模式' : '切换到暗黑驾驶舱模式';
+  }
+  if (persist && typeof localStorage !== 'undefined') {
+    try { localStorage.setItem(THEME_STORAGE_KEY, next); } catch {}
+  }
+}
+
+(() => {
+  let saved = '';
+  if (typeof localStorage !== 'undefined') {
+    try { saved = localStorage.getItem(THEME_STORAGE_KEY) || ''; } catch {}
+  }
+  const initial = saved === 'light' || saved === 'dark'
+    ? saved
+    : (document?.body?.dataset?.theme === 'light' ? 'light' : 'dark');
+  applyDashboardTheme(initial, false);
+})();
+
+$('themeToggle')?.addEventListener('click', () => {
+  const current = document?.body?.dataset?.theme === 'light' ? 'light' : 'dark';
+  applyDashboardTheme(current === 'dark' ? 'light' : 'dark', true);
+});
+
+function syncChartTabGroup(container, attr, activeVal) {
+  container?.querySelectorAll?.(`[${attr}]`)?.forEach?.((btn) => {
+    const on = btn.getAttribute(attr) === activeVal;
+    btn.classList.toggle('on', on);
+    btn.setAttribute('aria-pressed', String(on));
+  });
+}
+
+$('overviewChartTabs')?.addEventListener('click', (e) => {
+  const btn = e.target?.closest?.('[data-chart-tab]');
+  if (!btn) return;
+  overviewChartMode = btn.dataset.chartTab || 'burndown';
+  syncChartTabGroup($('overviewChartTabs'), 'data-chart-tab', overviewChartMode);
+  if (last) renderBurndown(last.data, last.m);
+});
+
+$('burndownChart')?.addEventListener('click', (e) => {
+  const btn = e.target?.closest?.('[data-chart-status]');
+  if (!btn || !$('filterStatus')) return;
+  $('filterStatus').value = btn.dataset.chartStatus || 'all';
+  syncSearchPicker($('filterStatus'));
+  ensureTimelineView();
+  if (last) renderAll(false);
+});
+
+$('milestoneViewTabs')?.addEventListener('click', (e) => {
+  const btn = e.target?.closest?.('[data-ms-view]');
+  if (!btn) return;
+  milestoneViewMode = btn.dataset.msView || 'list';
+  syncChartTabGroup($('milestoneViewTabs'), 'data-ms-view', milestoneViewMode);
+  if (last) renderMilestones(last.m);
+});
+
+$('loadViewTabs')?.addEventListener('click', (e) => {
+  const btn = e.target?.closest?.('[data-load-view]');
+  if (!btn) return;
+  loadViewMode = btn.dataset.loadView || 'table';
+  syncChartTabGroup($('loadViewTabs'), 'data-load-view', loadViewMode);
+  if (last) renderLoad(last.m);
 });
 
 function nextTaskId(tasks) {
@@ -182,7 +381,7 @@ function openTaskModal(task, isNew = false, prefillReason = '', base = last) {
     ? {
         id: nextTaskId(base.data.tasks),
         title: '',
-        owner: 'dev',
+        owner: UNASSIGNED,
         milestone: base.data.milestones.at(-1)?.id || 'M1',
         start: base.m.today,
         end: base.m.today,
@@ -198,7 +397,7 @@ function openTaskModal(task, isNew = false, prefillReason = '', base = last) {
   if ($('taskIssue')) $('taskIssue').innerHTML = isNew ? '' : m5Panels.issueMarkup(editingTask.id);
   $('taskMeta').textContent = isNew
     ? '规划模式：填写新任务排期与变更原因后保存'
-    : `负责人 ${editingTask.owner} · 计划 ${editingTask.start} ~ ${editingTask.end} · 依赖 ${editingTask.deps.join('、') || '无'}`;
+    : `负责人 ${ownerLabel(editingTask.owner)} · 计划 ${editingTask.start} ~ ${editingTask.end} · 依赖 ${editingTask.deps.join('、') || '无'}`;
   $('plannerFields').hidden = !plannerMode && !isNew;
   $('splitTaskBtn').hidden = !(plannerMode && !isNew);
   $('planTaskMilestone').innerHTML = base.data.milestones.map((ms) => `<option value="${esc(ms.id)}">${esc(ms.id)} · ${esc(ms.name)}</option>`).join('');
@@ -209,7 +408,8 @@ function openTaskModal(task, isNew = false, prefillReason = '', base = last) {
   $('planTaskStart').value = editingTask.start;
   $('planTaskEnd').value = editingTask.end;
   $('planTaskDeps').value = (editingTask.deps || []).join(', ');
-  $('planChangeReason').value = prefillReason;
+  const defaultReason = isNew ? `新增任务 ${editingTask.id}` : (plannerMode ? `调整任务 ${editingTask.id} 排期与属性` : '');
+  $('planChangeReason').value = prefillReason || defaultReason;
   const activeClaim = !isNew ? getTaskClaim(editingTask.id) : null;
   if ($('planForceOverrideClaimsRow')) {
     $('planForceOverrideClaimsRow').hidden = !(plannerMode && !isNew && activeClaim?.state === 'active');
@@ -217,6 +417,7 @@ function openTaskModal(task, isNew = false, prefillReason = '', base = last) {
   if ($('planForceOverrideClaims')) $('planForceOverrideClaims').checked = false;
   $('taskStatus').value = editingTask.status;
   $('taskProgress').value = editingTask.progress;
+  syncProgressPresets();
   if ($('taskExecActor')) {
     $('taskExecActor').value = activeClaim?.state === 'active'
       ? activeClaim.actor
@@ -356,11 +557,36 @@ document.addEventListener('keydown', (event) => {
   }
 });
 
+function syncProgressPresets() {
+  const val = String(Number($('taskProgress')?.value ?? 0));
+  document.querySelectorAll('#taskProgressPresets [data-progress-preset]')?.forEach?.((btn) => {
+    const on = btn.dataset?.progressPreset === val;
+    btn.classList?.toggle?.('on', on);
+    btn.setAttribute?.('aria-pressed', String(on));
+  });
+}
+
 $('closeTask').addEventListener('click', () => $('taskDialog').close?.());
 $('taskDialog').addEventListener('close', () => { if (!$('taskDialog').open) taskEditBase = null; });
 $('taskStatus').addEventListener('change', () => {
   if ($('taskStatus').value === 'done') $('taskProgress').value = 100;
   if ($('taskStatus').value === 'todo') $('taskProgress').value = 0;
+  syncProgressPresets();
+});
+$('taskProgress')?.addEventListener('input', syncProgressPresets);
+$('taskProgressPresets')?.addEventListener('click', (e) => {
+  const btn = e.target?.closest?.('[data-progress-preset]');
+  if (!btn) return;
+  const val = Number(btn.dataset?.progressPreset);
+  if (!Number.isFinite(val)) return;
+  $('taskProgress').value = val;
+  if (val === 100) $('taskStatus').value = 'done';
+  else if (val === 0) {
+    if ($('taskStatus').value !== 'blocked') $('taskStatus').value = 'todo';
+  } else if ($('taskStatus').value !== 'blocked') {
+    $('taskStatus').value = 'doing';
+  }
+  syncProgressPresets();
 });
 $('validatePlan').addEventListener('click', async () => {
   const base = taskEditBase;
@@ -373,6 +599,7 @@ $('validatePlan').addEventListener('click', async () => {
 });
 
 async function saveFullPlan(base, nextData, reason, statusEl, isCurrent, forceOverrideClaims = false) {
+  markLocalWrite();
   const response = await fetch(apiUrl('/api/plan/save', base.projectId), {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -488,6 +715,10 @@ $('taskForm').addEventListener('submit', async (event) => {
   if (plannerMode || isCreatingTask) {
     const title = $('planTaskTitle').value.trim();
     const owner = $('planTaskOwner').value.trim();
+    if ((isCreatingTask || owner !== editingTask.owner) && isInactivePlanOwner(owner)) {
+      $('taskMessage').textContent = '该负责人已停用，请选择可分配的负责人。';
+      return;
+    }
     const milestone = $('planTaskMilestone').value;
     const start = $('planTaskStart').value;
     const end = $('planTaskEnd').value;
@@ -533,6 +764,7 @@ $('taskForm').addEventListener('submit', async (event) => {
     ...(activeClaim?.state === 'active' && activeClaim.actor === execActor ? { leaseId: activeClaim.leaseId } : {}),
   };
   try {
+    markLocalWrite();
     const response = await fetch(apiUrl('/api/task', base.projectId), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) });
     const result = await response.json();
     if (!isCurrent()) return;
@@ -569,6 +801,10 @@ $('splitTaskBtn').addEventListener('click', async () => {
     end: fromDay(mid),
     deps: $('planTaskDeps').value.split(/[,\s，、]+/).map((x) => x.trim()).filter(Boolean),
   };
+  if (isInactivePlanOwner(firstTask.owner)) {
+    $('taskMessage').textContent = '拆分会创建新任务，请选择可分配的负责人。';
+    return;
+  }
   const secondTask = {
     id: newId,
     title: `${baseTitle}(下)`,
@@ -633,14 +869,18 @@ function syncProjectOptions(registry) {
   if (select.innerHTML !== options) select.innerHTML = options;
   select.value = selectedProjectId();
   syncSearchPicker(select);
+  const current = selectedProjectId();
+  if ($('setDefaultProjectBtn')) $('setDefaultProjectBtn').disabled = !registry.projects.length || current === defaultProjectId;
+  if ($('removeProjectBtn')) $('removeProjectBtn').disabled = registry.projects.length <= 1;
 }
 
 async function refreshProjects() {
-  if (portfolioActive) return;
+  if (portfolioActive || teamActive) return;
   const sequence = ++projectsSequence;
   try {
     const res = await (await fetch('/api/projects')).json();
-    if (portfolioActive || sequence !== projectsSequence || !Array.isArray(res.projects)) return;
+    if (portfolioActive || teamActive || sequence !== projectsSequence || !Array.isArray(res.projects)) return;
+    syncDemoBanner(res.demoMode);
     syncProjectOptions(res);
   } catch { /* 单项目回退 */ }
 }
@@ -649,14 +889,17 @@ function bindEventsStream() {
   if (typeof EventSource === 'undefined') return;
   try { eventSource?.close?.(); } catch { /* 忽略 */ }
   eventSource = new EventSource(apiUrl('/api/events'));
-  eventSource.addEventListener('plan-change', refresh);
+  eventSource.addEventListener('plan-change', (ev) => {
+    if (ev?.data === 'connected') return;
+    void refresh({ fromSse: true });
+  });
 }
 
 function setPlanAvailable(available) {
   const isWritable = available && !isTimeMachine;
   for (const id of ['plannerMode', 'timelineFocusPlanner', 'syncGit', 'simEnabled', 'simTask', 'simDays', 'simApply', 'simReset',
     'exportMarkdown', 'exportSvg', 'copySummary', 'pushReportBtn', 'saveSnapshot', 'snapshots', 'compareSnapshot', 'pushRisksBtn',
-    'manageRosterBtn', 'refreshClaimsBtn']) {
+    'manageOwnersBtn', 'refreshClaimsBtn']) {
     if ($(id)) $(id).disabled = !isWritable;
   }
   if ($('burndownScope')) $('burndownScope').disabled = !available;
@@ -664,6 +907,7 @@ function setPlanAvailable(available) {
 }
 
 function clearPlan() {
+  ownerPanel.close();
   if (isTimeMachine) exitTimeMachine(false);
   historyRequest++;
   historyCommits = [];
@@ -672,20 +916,38 @@ function clearPlan() {
   claimsSnapshot = null;
   claimsFetchFailed = false;
   claimsSequence++;
+  decisionsSnapshot = { decisions: [], summary: { pending: 0, resolved: 0, total: 0 } };
+  prevDecisionsSnapshot = null;
+  decisionsSequence++;
+  activeDecisionId = null;
+  if ($('decisionDialog')?.open) $('decisionDialog').close?.();
+  renderDecisionHud();
+  lastNotifiedProjectId = null;
+  prevTaskSnapshot = null;
+  prevClaimsSnapshot = null;
+  recentExternalDoneIds = new Set();
+  toastHost.clear();
+  kanbanStackStatus = null;
+  loadMemberInitialized = false;
+  expandedLoadMembers.clear();
+  milestonePage = 1;
+  if ($('milestoneSearch')) $('milestoneSearch').value = '';
+  if ($('kanbanStackDialog')?.open) $('kanbanStackDialog').close();
+  showKanbanNotice('');
   last = null;
   resetPlanGesture();
   planConfirmation = null;
   selected = null;
   editingTask = taskEditBase = milestoneEditBase = null;
-  todayActionOwner = '';
+  todayActionOwners = [];
   if ($('claimsLiveEvents')) {
     $('claimsLiveEvents').hidden = true;
     $('claimsLiveEvents').open = false;
   }
-  for (const id of ['taskDialog', 'milestoneDialog', 'planEditDialog', 'handoffDialog', 'rosterDialog', 'claimActionDialog']) if ($(id)?.open) $(id).close();
+  for (const id of ['taskDialog', 'milestoneDialog', 'planEditDialog', 'handoffDialog', 'claimActionDialog']) if ($(id)?.open) $(id).close();
   for (const id of ['kpis', 'gctrl', 'timelineActions', 'timelineOptions', 'timelineRange', 'gantt', 'detail', 'milestones', 'risks', 'load', 'burndownSummary',
     'burndownChart', 'snapshots', 'simTask', 'simResult', 'snapshotResult', 'reportMessage', 'webhookStatus', 'planGestureMessage', 'followUpTasks', 'todayFollowList', 'todayReadyList',
-    'claimsLiveBody', 'claimsLiveEventList', 'ownerRosterList']) {
+    'claimsLiveBody', 'claimsLiveEventList', 'ownerRosterList', 'planOwnerList']) {
     if ($(id)) {
       $(id).innerHTML = '';
       renderedMarkup.delete($(id));
@@ -734,6 +996,9 @@ async function enterTimeMachine() {
       return;
     }
     isTimeMachine = true;
+    ownerPanel.close();
+    if ($('decisionDialog')?.open) $('decisionDialog').close?.();
+    renderDecisionHud();
     resetPlanGesture();
     for (const id of ['taskDialog', 'milestoneDialog', 'planEditDialog', 'webhookDialog']) if ($(id)?.open) $(id).close();
     editingTask = taskEditBase = milestoneEditBase = planConfirmation = null;
@@ -775,7 +1040,9 @@ function exitTimeMachine(restore = true) {
   }
   if (restore) {
     setPlanAvailable(true);
+    renderDecisionHud();
     renderAll(false);
+    void refreshDecisions();
   }
 }
 
@@ -883,7 +1150,8 @@ async function switchProject(projectId) {
   }
   currentProjectId = projectId;
   workspaceEpoch++;
-  setTaskFilters();
+  loadedFiltersProjectId = null;
+  setTaskFilters(readSavedFilters(projectId), { persist: false });
   clearPlan();
   delays = {};
   $('simDays').value = 0;
@@ -895,6 +1163,50 @@ async function switchProject(projectId) {
 }
 
 $('projectSelect').addEventListener('change', () => switchProject($('projectSelect').value));
+
+async function handleSetDefaultProject(projectId = selectedProjectId()) {
+  if (!projectId) return;
+  const res = await fetch('/api/projects/default', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id: projectId }),
+  });
+  const body = await res.json();
+  if (!res.ok) throw new Error(body.message || body.error || '设置默认项目失败');
+  syncProjectOptions(body);
+  void portfolio.refresh?.();
+}
+
+async function handleRemoveProject(projectId = selectedProjectId(), name = '') {
+  if (!projectId) return;
+  const label = name || projectId;
+  const ok = typeof globalThis.confirm === 'function'
+    ? globalThis.confirm(`确认从工作区移除项目「${label}」吗？\n\n仅取消驾驶舱注册，不会删除磁盘上的任何项目文件。`)
+    : true;
+  if (!ok) return;
+  const res = await fetch('/api/projects/remove', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id: projectId }),
+  });
+  const body = await res.json();
+  if (!res.ok) throw new Error(body.message || body.error || '移除项目失败');
+  syncProjectOptions(body);
+  void portfolio.refresh?.();
+  if (currentProjectId === projectId || selectedProjectId() !== currentProjectId) {
+    await switchProject(body.default || body.projects[0]?.id || 'default');
+  }
+}
+
+$('setDefaultProjectBtn')?.addEventListener('click', () => {
+  handleSetDefaultProject(selectedProjectId()).catch((err) => showErrors([err.message || '设置默认项目失败']));
+});
+$('removeProjectBtn')?.addEventListener('click', () => {
+  const select = $('projectSelect');
+  const opt = [...(select?.options || [])].find((o) => o.value === selectedProjectId());
+  const label = opt?.dataset?.searchLabel || opt?.textContent || selectedProjectId();
+  handleRemoveProject(selectedProjectId(), label).catch((err) => showErrors([err.message || '移除项目失败']));
+});
 
 bindProjectWizard($, async (project) => {
   const select = $('projectSelect');
@@ -1036,6 +1348,7 @@ $('syncGit')?.addEventListener('click', async () => {
   if (!last || isTimeMachine) return;
   const { epoch, projectId } = last;
   try {
+    markLocalWrite();
     const r = await (await fetch(apiUrl('/api/sync-git', projectId), { method: 'POST' })).json();
     if (!last || epoch !== workspaceEpoch) return;
     $('updated').textContent = r.ok
@@ -1056,6 +1369,11 @@ document.addEventListener('click', (e) => {
   const followUp = e.target.closest('[data-follow-task]');
   if (followUp && last) {
     revealTimelineItem(followUp.dataset.followTask);
+    return;
+  }
+  const openDec = e.target.closest('[data-open-decision]');
+  if (openDec && last && !isTimeMachine) {
+    openDecisionDialog(openDec.dataset.openDecision);
     return;
   }
   const quickEdit = e.target.closest('[data-quick-edit]');
@@ -1124,7 +1442,7 @@ document.addEventListener('click', (e) => {
       $('msIdInput').value = `M${nextIdx}`;
       $('msNameInput').value = '';
       $('msDueInput').value = last.m.today;
-      $('msReasonInput').value = '';
+      $('msReasonInput').value = `新增里程碑 M${nextIdx}`;
       $('milestoneMessage').textContent = '';
       $('milestoneDialog').showModal?.();
       return;
@@ -1148,13 +1466,19 @@ document.addEventListener('click', (e) => {
     saveCollapsed();
     return renderAll(false);
   }
+  // 第一次点击会重绘并替换行元素，浏览器可能不再派发 dblclick，因此在第二次点击时直接打开编辑弹窗。
+  if (e.detail >= 2 && last && !isTimeMachine) {
+    const row = e.target.closest('.lrow[data-id], .band[data-id], .kanban-card[data-id]');
+    const task = row && last.data.tasks.find((item) => item.id === row.dataset?.id);
+    if (task) { openTaskModal(task); return; }
+  }
   const el = e.target.closest('[data-id]');
   if (!el) return;
   const fromSideList = Boolean(e.target.closest('#risks, #milestones, #capacityMetrics'));
   selected = selected === el.dataset.id ? null : el.dataset.id;
   // 选中的任务所在里程碑被折叠时自动展开
   const t = last?.data.tasks.find((x) => x.id === selected);
-  if (t && !filterTasks([t], taskFilters).length) setTaskFilters();
+  if (t && !filterTasks([t], { ...taskFilters, today: last?.m?.today }).length) setTaskFilters();
   if (t && collapsed.has(t.milestone)) { collapsed.delete(t.milestone); saveCollapsed(); }
   if (fromSideList && selected) ensureTimelineView();
   const focusList = e.target.closest('#milestones, #risks');
@@ -1164,8 +1488,17 @@ document.addEventListener('click', (e) => {
   }
 });
 
+document.addEventListener('dblclick', (e) => {
+  if (!last || isTimeMachine) return;
+  const row = e.target?.closest?.('.lrow[data-id], .band[data-id]') || e.target?.closest?.('.kanban-card[data-id]');
+  if (!row) return;
+  const task = last.data.tasks.find((item) => item.id === row.dataset?.id);
+  if (task) openTaskModal(task);
+});
+
 const VIEW_META = {
   portfolio: { view: 'portfolio', title: '跨项目总览', desc: '' },
+  team: { view: 'team', title: '团队与负载', desc: '' },
   overview: { view: 'overview', title: '项目总览', desc: '' },
   timeline: { view: 'timeline', title: '计划时间线', desc: '' },
   delivery: { view: 'delivery', title: '里程碑与风险', desc: '追踪阶段交付进度、延期风险与 Webhook 预警推送。' },
@@ -1176,6 +1509,7 @@ const VIEW_META = {
 function resolveWorkspaceView(hash) {
   switch (hash) {
     case '#portfolio': return VIEW_META.portfolio;
+    case '#team': return VIEW_META.team;
     case '#timeline':
     case '#follow-up': return VIEW_META.timeline;
     case '#deliveries':
@@ -1204,29 +1538,35 @@ function updateWorkspaceNav() {
   const active = location.hash || (pendingTaskLink ? '#timeline' : '#overview');
   const meta = resolveWorkspaceView(active);
   const wasPortfolio = portfolioActive;
+  const wasTeam = teamActive;
   portfolioActive = meta.view === 'portfolio';
+  teamActive = meta.view === 'team';
+  const workspaceViewActive = portfolioActive || teamActive;
   if (meta.view !== 'timeline') void timelineView.close({ restore: false });
   if (wasPortfolio && !portfolioActive) portfolio.cancel();
+  if (wasTeam && !teamActive) teamPanel.cancel();
   if (document.body?.dataset) document.body.dataset.view = meta.view;
   $('portfolio').hidden = $('portfolioCrumb').hidden = !portfolioActive;
-  $('singleProjectView').hidden = $('project').hidden = $('plannerToggle').hidden = $('syncGit').hidden = portfolioActive;
-  if ($('viewCrumbSep')) $('viewCrumbSep').hidden = portfolioActive;
+  if ($('team')) $('team').hidden = !teamActive;
+  if ($('teamCrumb')) $('teamCrumb').hidden = !teamActive;
+  $('singleProjectView').hidden = $('project').hidden = $('plannerToggle').hidden = $('syncGit').hidden = workspaceViewActive;
+  if ($('viewCrumbSep')) $('viewCrumbSep').hidden = workspaceViewActive;
   if ($('viewCrumb')) {
-    $('viewCrumb').hidden = portfolioActive;
+    $('viewCrumb').hidden = workspaceViewActive;
     $('viewCrumb').textContent = meta.title;
   }
   const sectionHead = $('sectionViewHead');
   if (sectionHead) {
-    const showSectionHead = !portfolioActive && meta.view !== 'overview' && meta.view !== 'timeline';
+    const showSectionHead = !workspaceViewActive && meta.view !== 'overview' && meta.view !== 'timeline';
     sectionHead.hidden = !showSectionHead;
     if (showSectionHead) {
       $('sectionViewTitle').textContent = meta.title;
       $('sectionViewDesc').textContent = meta.desc;
     }
   }
-  $('updated').hidden = portfolioActive;
-  $('workspaceSkip').href = portfolioActive ? '#portfolio' : meta.view === 'timeline' ? '#timeline' : '#overview';
-  $('workspaceSkip').textContent = portfolioActive ? '跳到跨项目总览' : `跳到${meta.title}`;
+  $('updated').hidden = workspaceViewActive;
+  $('workspaceSkip').href = portfolioActive ? '#portfolio' : teamActive ? '#team' : meta.view === 'timeline' ? '#timeline' : '#overview';
+  $('workspaceSkip').textContent = portfolioActive ? '跳到跨项目总览' : teamActive ? '跳到团队与负载' : `跳到${meta.title}`;
   document.querySelectorAll('.workspace-nav a').forEach((link) => {
     if (link.dataset?.view === meta.view || link.hash === active) link.setAttribute('aria-current', 'location');
     else link.removeAttribute('aria-current');
@@ -1236,12 +1576,15 @@ function updateWorkspaceNav() {
       if (last && !planGesture) renderGantt(last.data, last.m);
     });
   }
-  return wasPortfolio !== portfolioActive;
+  renderDecisionHud();
+  return wasPortfolio !== portfolioActive || wasTeam !== teamActive;
 }
 
-async function refresh() {
+async function refresh(opts) {
+  const fromSse = Boolean(opts?.fromSse);
   const sequence = ++refreshSequence;
   if (portfolioActive) return portfolio.refresh($('today').value || todayLocal());
+  if (teamActive) return teamPanel.refresh($('today').value || todayLocal());
   const projectId = selectedProjectId();
   let res;
   try { res = await (await fetch(apiUrl('/api/plan'))).json(); }
@@ -1254,6 +1597,7 @@ async function refresh() {
     return;
   }
   if (sequence !== refreshSequence) return;
+  syncDemoBanner(res.demoMode);
   showErrors(res.errors?.length ? res.errors : res.message ? [res.message] : []);
   if (!res.data || !Array.isArray(res.data.tasks) || res.errors?.length) {
     if (!isTimeMachine) {
@@ -1270,10 +1614,25 @@ async function refresh() {
     liveBackup = refreshed;
     return;
   }
+  const prevTasksForToast = (fromSse && lastNotifiedProjectId === refreshed.projectId) ? prevTaskSnapshot : null;
   last = refreshed;
+  if (loadedFiltersProjectId !== last.projectId) {
+    loadedFiltersProjectId = last.projectId;
+    setTaskFilters(readSavedFilters(last.projectId), { persist: false });
+  }
   setPlanAvailable(true);
   m5Panels.syncLive(last);
-  void refreshClaims();
+  if (fromSse && !(portfolioActive || teamActive) && prevTasksForToast && Date.now() > suppressToastUntil) {
+    const taskUpdates = diffExternalTaskUpdates(prevTasksForToast, last.data.tasks);
+    if (taskUpdates.length) {
+      recentExternalDoneIds = new Set(taskUpdates.filter((u) => u.status === 'done').map((u) => u.taskId));
+      for (const notice of taskUpdates) toastHost.push(notice);
+    }
+  }
+  lastNotifiedProjectId = last.projectId;
+  prevTaskSnapshot = last.data.tasks;
+  void refreshClaims({ fromSse });
+  void refreshDecisions({ fromSse });
   $('updated').textContent = '更新于 ' + new Date().toLocaleTimeString();
   const linked = pendingTaskLink;
   pendingTaskLink = null;
@@ -1319,16 +1678,21 @@ function renderAll(scroll) {
   renderMilestones(m);
   renderLoad(m);
   renderClaimsLiveCard(data, m);
-  for (const id of ['snapshots', 'simTask', 'burndownScope', 'filterOwner', 'filterMilestone', 'todayActionOwner']) syncSearchPicker($(id));
+  for (const id of ['snapshots', 'simTask', 'burndownScope', 'filterStatus', 'filterOwner', 'filterMilestone', 'todayActionOwner']) syncSearchPicker($(id));
   if (scroll && selected) document.querySelector('.lrow.sel, .lgroup.sel')?.scrollIntoView({ block: 'nearest' });
 }
 
-function setTaskFilters(filters = {}) {
-  taskFilters = filters;
+function setTaskFilters(filters = {}, { persist = true } = {}) {
+  taskFilters = filters && typeof filters === 'object' ? { ...filters } : {};
   for (const [key, id] of Object.entries(taskFilterFields)) {
-    $(id).value = filters[key] ?? '';
-    syncSearchPicker($(id));
+    const el = $(id);
+    if (!el) continue;
+    if (key === 'query') el.value = taskFilters[key] ?? '';
+    else writeSelectValues(el, taskFilters[key]);
+    syncSearchPicker(el);
   }
+  syncFilterPresetButtons();
+  if (persist) saveProjectFilters();
 }
 
 function getMergedOwners(data) {
@@ -1343,6 +1707,10 @@ function getMergedOwners(data) {
     if (entry?.id) map.set(entry.id, entry);
   }
   return [...map.values()].sort((a, b) => a.id.localeCompare(b.id, 'zh-CN'));
+}
+
+function isInactivePlanOwner(name) {
+  return claimsSnapshot?.planOwners?.some((owner) => owner.active === false && owner.name.toLowerCase() === name.toLowerCase());
 }
 
 function getTaskClaim(taskId) {
@@ -1393,30 +1761,40 @@ function updateOwnerDatalist(data) {
     return `<option value="${esc(o.id)}" label="${esc(text)}"></option>`;
   }).join('');
   if (listEl.innerHTML !== markup) listEl.innerHTML = markup;
+  const planList = $('planOwnerList');
+  if (planList) {
+    const names = new Set([UNASSIGNED, ...owners.map(({ id }) => id), ...(claimsSnapshot?.planOwners ?? []).map(({ name }) => name)]);
+    const planMarkup = [...names].filter((name) => !isInactivePlanOwner(name))
+      .map((name) => `<option value="${esc(name)}" label="${esc(ownerLabel(name))}"></option>`).join('');
+    if (planList.innerHTML !== planMarkup) planList.innerHTML = planMarkup;
+  }
 }
 
 function updateTaskFilters(data) {
   $('taskFilters').hidden = $('follow-up').hidden = false;
   updateOwnerDatalist(data);
-  const optionList = (key, entries, all) => {
+  const optionList = (key, entries) => {
     const el = $(taskFilterFields[key]);
-    const chosen = taskFilters[key] ?? '';
-    const options = [['', all], ...entries];
-    if (chosen && !entries.some(([id]) => id === chosen)) options.push([chosen, `${chosen}（当前版本无此选项）`]);
+    const chosen = normalizeSelection(taskFilters[key]);
+    const options = [...entries];
+    for (const val of chosen) {
+      if (!entries.some(([id]) => id === val)) options.push([val, `${val}（当前版本无此选项）`]);
+    }
     const markup = options.map(([value, label]) => `<option value="${esc(value)}">${esc(label)}</option>`).join('');
     if (el.innerHTML !== markup) el.innerHTML = markup;
-    el.value = chosen;
+    writeSelectValues(el, chosen);
   };
   const owners = getMergedOwners(data);
-  optionList('owner', owners.map(({ id, label }) => [id, label && label !== id ? `${id} · ${label}` : id]), '全部负责人');
-  optionList('milestone', data.milestones.map(({ id, name }) => [id, `${id} · ${name}`]), '全部里程碑');
+  optionList('owner', owners.map(({ id, label }) => [id, label && label !== id ? `${id} · ${label}` : id]));
+  optionList('milestone', data.milestones.map(({ id, name }) => [id, `${id} · ${name}`]));
+  writeSelectValues($('filterStatus'), taskFilters.status);
 }
 
 function applyTaskFilters() {
   if (!last || planGesture) return;
   const { data, m } = last;
   const task = data.tasks.find(item => item.id === selected);
-  if (task && !filterTasks([task], taskFilters).length) {
+  if (task && !filterTasks([task], { ...taskFilters, today: m.today }).length) {
     selected = null;
     renderDetail(data, m);
   }
@@ -1427,12 +1805,32 @@ function applyTaskFilters() {
 for (const [key, id] of Object.entries(taskFilterFields)) {
   $(id).addEventListener(key === 'query' ? 'input' : 'change', (event) => {
     if (event.isComposing) return;
-    taskFilters[key] = $(id).value;
+    taskFilters[key] = key === 'query' ? $(id).value : readSelectValues($(id));
+    if (key === 'status') delete taskFilters.riskOnly;
+    syncFilterPresetButtons();
+    saveProjectFilters();
     applyTaskFilters();
   });
 }
+$('taskFilterPresets')?.addEventListener('click', (event) => {
+  const btn = event.target?.closest?.('[data-filter-preset]');
+  if (!btn) return;
+  const preset = btn.dataset?.filterPreset;
+  const next = { ...taskFilters };
+  delete next.riskOnly;
+  if (preset === 'all') next.status = [];
+  else if (preset === 'open') next.status = [...OPEN_STATUSES];
+  else if (preset === 'doing') next.status = ['doing'];
+  else if (preset === 'risk') {
+    next.status = [];
+    next.riskOnly = true;
+  }
+  setTaskFilters(next);
+  applyTaskFilters();
+});
 $('taskQuery').addEventListener('compositionend', () => {
   taskFilters.query = $('taskQuery').value;
+  saveProjectFilters();
   applyTaskFilters();
 });
 $('clearTaskFilters').addEventListener('click', () => {
@@ -1445,12 +1843,13 @@ function revealTimelineItem(id) {
   if (!last) return;
   ensureTimelineView();
   const task = last.data.tasks.find(task => task.id === id);
+  if (task && !filterTasks([task], { ...taskFilters, today: last.m?.today }).length) setTaskFilters();
   const milestone = task?.milestone ?? id;
   collapsed.delete(milestone);
   saveCollapsed();
   selected = id;
   renderAll(false);
-  const row = document.querySelector('.lrow.sel, .lgroup.sel');
+  const row = document.querySelector('.lrow.sel, .lgroup.sel, .kanban-card.sel');
   row?.focus?.({ preventScroll: true });
   row?.scrollIntoView?.({ block: 'center', inline: 'nearest' });
 }
@@ -1478,8 +1877,9 @@ async function copyTaskLink() {
   }
 }
 
-async function refreshClaims() {
-  if (!last || isTimeMachine || portfolioActive) return;
+async function refreshClaims(opts) {
+  if (!last || isTimeMachine || portfolioActive || teamActive) return;
+  const fromSse = Boolean(opts?.fromSse);
   const { projectId, epoch } = last;
   const seq = ++claimsSequence;
   try {
@@ -1487,13 +1887,25 @@ async function refreshClaims() {
     const data = await response.json();
     if (!last || seq !== claimsSequence || epoch !== workspaceEpoch || last.projectId !== projectId) return;
     if (!response.ok || !data || typeof data.claims !== 'object') throw new Error(data?.message || '无法读取认领状态');
+    const prevClaimsForToast = (fromSse && lastNotifiedProjectId === projectId) ? prevClaimsSnapshot : null;
     claimsSnapshot = data;
+    prevClaimsSnapshot = data.claims;
     claimsFetchFailed = false;
+    if (fromSse && !(portfolioActive || teamActive) && prevClaimsForToast && Date.now() > suppressToastUntil) {
+      const titleById = Object.fromEntries(last.data.tasks.map((task) => [task.id, task.title]));
+      const updates = diffExternalClaimUpdates(prevClaimsForToast, data.claims, titleById)
+        .filter((u) => !(u.title.includes('释放了') && recentExternalDoneIds.has(u.taskId)));
+      recentExternalDoneIds.clear();
+      for (const notice of updates) toastHost.push(notice);
+    } else if (fromSse) {
+      recentExternalDoneIds.clear();
+    }
     updateOwnerDatalist(last.data);
     updateTaskFilters(last.data);
     renderTodayActions(last.data, last.m);
     if (!planGesture) renderGantt(last.data, last.m);
     renderDetail(last.data, last.m);
+    renderLoad(last.m);
     renderClaimsLiveCard(last.data, last.m);
     for (const id of ['filterOwner', 'todayActionOwner']) syncSearchPicker($(id));
     if ($('handoffDialog')?.open && handoffTaskId) syncHandoffDialogState(handoffTaskId, false);
@@ -1502,12 +1914,14 @@ async function refreshClaims() {
     claimsFetchFailed = true;
     renderTodayActions(last.data, last.m);
     renderDetail(last.data, last.m);
+    renderLoad(last.m);
     renderClaimsLiveCard(last.data, last.m);
   }
 }
 
 async function callClaimsApi(payload) {
   if (!last || isTimeMachine) throw new Error('历史回放模式下不支持修改认领状态');
+  markLocalWrite();
   const { projectId, epoch } = last;
   const response = await fetch(apiUrl('/api/claims', projectId), {
     method: 'POST',
@@ -1616,16 +2030,46 @@ function openHandoffModal(taskId) {
 }
 
 function renderTodayActions(data, m) {
+  const hitlItems = isTimeMachine ? [] : (decisionsSnapshot?.decisions || []).filter((item) => item.status === 'pending');
+  if ($('todayHitlGroup')) $('todayHitlGroup').hidden = hitlItems.length === 0;
+  if ($('todayHitlCount')) $('todayHitlCount').textContent = `${hitlItems.length} 项`;
+  if ($('todayHitlList')) {
+    renderMarkup($('todayHitlList'), hitlItems.map((d) => {
+      const wait = formatDecisionWait(d.createdAt);
+      const riskChip = d.risk === 'high'
+        ? '<span class="status-chip red">高危审批</span>'
+        : '<span class="status-chip yellow">待决策</span>';
+      const taskChip = d.taskId ? `<code class="inspector-dep">${esc(d.taskId)}</code> ` : '';
+      return `<li class="action-item action-item-hitl">
+        <div class="action-item-main">
+          ${riskChip}
+          <div class="action-item-info">
+            <button type="button" class="action-task-title" data-open-decision="${esc(d.id)}">${taskChip}${esc(d.question)}</button>
+            <span class="action-item-reason">🤖 ${esc(d.actor)} · ${esc(d.id)} · 已等待 ${esc(wait)}</span>
+          </div>
+        </div>
+        <div class="action-item-buttons"><button type="button" class="decision-resolve-cta" data-open-decision="${esc(d.id)}">立即裁决</button></div>
+      </li>`;
+    }).join(''));
+  }
   const ownerSelect = $('todayActionOwner');
   if (ownerSelect) {
     const owners = getMergedOwners(data);
-    if (todayActionOwner && !owners.some((o) => o.id === todayActionOwner)) todayActionOwner = '';
-    const markup = [['', '全部负责人'], ...owners.map(({ id, label }) => [id, label && label !== id ? `${id} · ${label}` : id])]
+    const validIds = new Set(owners.map((o) => o.id));
+    todayActionOwners = todayActionOwners.filter((id) => validIds.has(id));
+    const markup = owners.map(({ id, label }) => [id, label && label !== id ? `${id} · ${label}` : id])
       .map(([value, label]) => `<option value="${esc(value)}">${esc(label)}</option>`).join('');
     if (ownerSelect.innerHTML !== markup) ownerSelect.innerHTML = markup;
-    ownerSelect.value = todayActionOwner;
+    writeSelectValues(ownerSelect, todayActionOwners);
   }
-  const byOwner = ({ task }) => !todayActionOwner || task.owner === todayActionOwner;
+  const byOwner = ({ task }) => !todayActionOwners.length || todayActionOwners.includes(task.owner);
+  const doingItems = data.tasks
+    .filter((task) => {
+      if (todayActionOwners.length && !todayActionOwners.includes(task.owner)) return false;
+      if (task.status === 'doing') return true;
+      return task.status === 'todo' && getTaskClaim(task.id)?.state === 'active';
+    })
+    .sort((a, b) => (a.status === 'doing' ? 0 : 1) - (b.status === 'doing' ? 0 : 1) || a.end.localeCompare(b.end) || a.id.localeCompare(b.id, 'en', { numeric: true }));
   const followItems = followUpTasks(data.tasks, m.today).filter(byOwner);
   const readyItems = readyTasks(data.tasks, m.today).filter(byOwner);
   const actionButtons = (task) => {
@@ -1639,6 +2083,29 @@ function renderTodayActions(data, m) {
           : `<button type="button" data-claim-op="heartbeat" data-claim-task="${esc(task.id)}">续租/备注</button>`;
     return `<div class="action-item-buttons">${edit}${claimBtn}<button type="button" data-handoff-task="${esc(task.id)}">复制开工说明</button></div>`;
   };
+  if ($('todayDoingCount')) $('todayDoingCount').textContent = `${doingItems.length} 项`;
+  if ($('todayDoingList')) {
+    renderMarkup($('todayDoingList'), doingItems.map((task) => {
+      const days = toDay(task.end) - toDay(m.today);
+      const deadline = days < 0 ? `已逾期 ${-days} 天` : days === 0 ? '今天到期' : `距截止 ${days} 天`;
+      const claim = getTaskClaim(task.id);
+      const ownerLine = formatOwnerAndActor(task, claim);
+      const chip = task.status === 'doing'
+        ? '<span class="status-chip doing"><i class="status-dot" aria-hidden="true"></i>进行中</span>'
+        : '<span class="status-chip claimed-pending"><i class="status-dot" aria-hidden="true"></i>已认领·待更新进度</span>';
+      return `<li class="action-item action-item-doing">
+        <div class="action-item-main">
+          ${chip}
+          <div class="action-item-info">
+            <button type="button" class="action-task-title" data-follow-task="${esc(task.id)}">${esc(task.id)} · ${esc(task.title)}</button>
+            <span class="action-item-reason">${esc(ownerLine)} · ${esc(deadline)} · 进度 ${task.progress}% ${renderClaimChip(task)}</span>
+            <span class="action-progress-bar" aria-hidden="true"><i style="width:${task.progress}%"></i></span>
+          </div>
+        </div>
+        ${actionButtons(task)}
+      </li>`;
+    }).join('') || '<li class="empty">当前没有正在开发的任务。</li>');
+  }
   if ($('todayFollowCount')) $('todayFollowCount').textContent = `${followItems.length} 项`;
   if ($('todayFollowList')) {
     renderMarkup($('todayFollowList'), followItems.map(({ task, priority, days }) => {
@@ -1679,7 +2146,7 @@ function renderTodayActions(data, m) {
 }
 
 function renderFollowUp(data, m) {
-  const items = followUpTasks(filterTasks(data.tasks, taskFilters), m.today);
+  const items = followUpTasks(filterTasks(data.tasks, { ...taskFilters, today: m.today }), m.today);
   renderMarkup($('followUpTasks'), items.map(({ task, priority, days }) => {
     const date = days < 0 ? `逾期 ${-days} 天` : days === 0 ? '今天到期' : `${days} 天后到期`;
     const deadline = priority === 0 && days > 7 ? `计划截止 ${task.end}` : date;
@@ -1703,11 +2170,16 @@ function renderKpis(data, m) {
   const diff = Math.round(s.overall - s.expectedAll);
   const dcls = diff < -20 ? 'red' : diff < -5 ? 'yellow' : '';
   const done = data.tasks.filter((t) => t.status === 'done').length;
+  const doing = data.tasks.filter((t) => t.status === 'doing').length;
+  const todo = data.tasks.filter((t) => t.status === 'todo').length;
+  const doingBadge = doing
+    ? `<span class="kpi-doing-pill"><i class="status-dot" aria-hidden="true"></i>进行中 ${doing}</span>`
+    : '进行中 0';
   $('kpis').innerHTML = `
     <div class="kpi main"><div class="l">总体进度</div>
       <div class="kpi-progress"><div class="v">${Math.round(s.overall)}%</div><span class="dev ${dcls}">较计划 ${diff > 0 ? '+' : ''}${diff} 个百分点</span></div>
       <div class="track" role="img" aria-label="总体进度 ${Math.round(s.overall)}%，计划应达 ${Math.round(s.expectedAll)}%"><i style="width:${s.overall}%"></i><b style="--expected:${s.expectedAll}%" title="计划应达 ${Math.round(s.expectedAll)}%"></b></div></div>
-    <div class="kpi"><div class="l">已完成任务</div><div class="v">${done} / ${data.tasks.length}</div><div class="l">共 ${data.tasks.length} 项任务</div></div>
+    <div class="kpi"><div class="l">已完成任务</div><div class="v">${done} / ${data.tasks.length}</div><div class="l kpi-status-mix">${doingBadge} · 未开始 ${todo}</div></div>
     <div class="kpi"><div class="l">逾期 / 阻塞</div><div class="v"><span class="${s.overdueCount ? 'yellow' : ''}">${s.overdueCount}</span> / <span class="${s.blockedCount ? 'red' : ''}">${s.blockedCount}</span></div><div class="l">${s.overdueCount || s.blockedCount ? '有任务需要跟进' : '暂无逾期或阻塞'}</div></div>
     <div class="kpi"><div class="l">距下个里程碑</div><div class="v">${!nm ? '—' : nm.daysLeft < 0 ? `<span class="red">逾期 ${-nm.daysLeft} 天</span>` : `${nm.daysLeft} 天`}</div><div class="l">${nm ? esc(nm.id + ' · ' + nm.name) : '无待交付里程碑'}</div></div>`;
 }
@@ -1719,6 +2191,23 @@ function renderBurndown(data, m) {
   scopeEl.innerHTML = `<option value="all">全部里程碑</option>` +
     data.milestones.map((ms) => `<option value="${esc(ms.id)}">${esc(ms.id)} · ${esc(ms.name)}</option>`).join('');
   scopeEl.value = data.milestones.some((ms) => ms.id === prevScope) ? prevScope : 'all';
+  if ($('burndownLegend')) $('burndownLegend').hidden = overviewChartMode !== 'burndown';
+
+  if (overviewChartMode === 'status') {
+    const bdStatus = computeStatusBreakdown(data.tasks, scopeEl.value);
+    $('burndownSummary').innerHTML =
+      `<div class="burndown-value"><strong>${bdStatus.donePct}%</strong> 完成率</div><div>共 ${bdStatus.total} 项 · 完成 ${bdStatus.counts.done} · 进行 ${bdStatus.counts.doing} · 阻塞 ${bdStatus.counts.blocked} · 待办 ${bdStatus.counts.todo}</div>`;
+    $('burndownChart').innerHTML = renderStatusDonutSvg(bdStatus, esc);
+    return;
+  }
+
+  if (overviewChartMode === 'throughput') {
+    const tp = computeThroughput(data.tasks, m.today, 14, scopeEl.value);
+    $('burndownSummary').innerHTML =
+      `<div class="burndown-value"><strong>${tp.totalDone}</strong> 项交付</div><div>近 14 天完成 · 日均 ${tp.avgPerDay} 项/天 · 含 7 日均值线</div>`;
+    $('burndownChart').innerHTML = renderThroughputSvg(tp, esc);
+    return;
+  }
 
   let bd;
   try { bd = computeBurndown(data, m.today, scopeEl.value); }
@@ -1793,15 +2282,31 @@ const store = {
 };
 let scale = store.get('gantt.scale', 'fit');
 if (!SCALES[scale]) scale = 'fit';
+timelineMode = store.get('timeline.mode', 'gantt');
+if (timelineMode !== 'gantt' && timelineMode !== 'kanban') timelineMode = 'gantt';
 let collapsed = new Set(store.get('gantt.collapsed', []));
 let scrollToTodayNext = false;
 const saveCollapsed = () => store.set('gantt.collapsed', [...collapsed]);
+
+function showKanbanNotice(message = '', isError = false) {
+  const el = $('kanbanNotice');
+  if (!el) return;
+  el.textContent = message;
+  el.hidden = !message;
+  el.classList?.toggle?.('error', Boolean(message && isError));
+}
 
 function renderCtrl() {
   const plannerBtns = (plannerMode && !isTimeMachine)
     ? `<button type="button" data-act="new-task">+ 新建任务</button><button type="button" data-act="new-milestone">+ 新建里程碑</button>
       <span class="planner-legend">拖两端改期，拖右侧锚点到下游任务，点击连线解除依赖。规划允许同日交接；模拟按次日开工。</span>`
     : '';
+  $('timeline')?.classList?.toggle?.('kanban-active', timelineMode === 'kanban');
+  document.querySelectorAll('#timelineModeSwitch [data-timeline-mode]')?.forEach?.((btn) => {
+    const on = btn.dataset?.timelineMode === timelineMode;
+    btn.classList?.toggle?.('on', on);
+    btn.setAttribute?.('aria-pressed', String(on));
+  });
   $('gctrl').innerHTML =
     `<div class="seg" role="group" aria-label="时间线缩放">${Object.entries(SCALES).map(([k, v]) => `<button data-scale="${k}" class="${scale === k ? 'on' : ''}" aria-pressed="${scale === k}">${v}</button>`).join('')}</div>`;
   $('timelineActions').innerHTML =
@@ -1812,11 +2317,255 @@ function renderCtrl() {
     plannerBtns;
 }
 
+function renderKanbanCard(t, m, { draggable = !isTimeMachine, seq = null } = {}) {
+  const claim = getTaskClaim(t.id);
+  const ownerLine = formatOwnerAndActor(t, claim);
+  const days = toDay(t.end) - toDay(m.today);
+  const dueText = t.status === 'done'
+    ? `完成于 ${t.actualEnd || t.end}`
+    : days < 0 ? `已逾期 ${-days} 天` : days === 0 ? '今天到期' : `截止 ${t.end}`;
+  const editBtn = isTimeMachine ? '' : `<button type="button" class="btn-sm" data-quick-edit="${esc(t.id)}">改状态</button>`;
+  const seqTag = seq ? `<span class="kanban-card-seq">${seq}</span>` : '';
+  return `<article class="kanban-card st-${esc(t.status)} ${selected === t.id ? 'sel' : ''}" tabindex="-1" data-id="${esc(t.id)}" data-kanban-card="${esc(t.id)}" draggable="${draggable ? 'true' : 'false'}">
+    <div class="kanban-card-head">
+      <span class="kanban-card-id">${seqTag}${esc(t.id)} · ${esc(t.milestone)}</span>
+      <span>${t.progress}%</span>
+    </div>
+    <div class="kanban-card-title">${esc(t.title)}</div>
+    <div class="kanban-card-meta"><span>${esc(ownerLine)}</span><span>${esc(dueText)}</span>${renderClaimChip(t)}</div>
+    <div class="kanban-card-foot">
+      <span class="kanban-card-progress" aria-hidden="true"><i style="width:${t.progress}%"></i></span>
+      ${editBtn}
+    </div>
+  </article>`;
+}
+
+function renderKanbanStackModal() {
+  if (!last || !kanbanStackStatus || !$('kanbanStackGrid')) return;
+  const { data, m } = last;
+  const visibleTasks = filterTasks(data.tasks, { ...taskFilters, today: m.today });
+  const col = groupKanbanTasks(visibleTasks, { doneLimit: 0, openLimit: 0 }).find((c) => c.status === kanbanStackStatus);
+  if (!col) return;
+  if ($('kanbanStackTitle')) $('kanbanStackTitle').textContent = `${col.label}（共 ${col.total} 项）`;
+  const q = normalizeQuery($('kanbanStackSearch')?.value || '');
+  const seqMap = new Map(col.allTasks.map((t, idx) => [t.id, idx + 1]));
+  const matched = q
+    ? col.allTasks.filter((t) => `${t.id} ${t.title} ${t.owner} ${t.milestone}`.toLowerCase().includes(q))
+    : col.allTasks;
+  renderMarkup(
+    $('kanbanStackGrid'),
+    matched.map((t) => renderKanbanCard(t, m, { draggable: false, seq: seqMap.get(t.id) })).join('') || '<p class="kanban-empty">没有匹配的任务。</p>',
+  );
+  const detailEl = $('kanbanStackDetail');
+  if (detailEl) {
+    const selTask = matched.find((t) => t.id === selected) || data.tasks.find((t) => t.id === selected && t.status === kanbanStackStatus);
+    if (selTask) {
+      const claim = getTaskClaim(selTask.id);
+      const editBtn = isTimeMachine ? '' : ` <button type="button" class="btn-sm" data-kanban-stack-edit="${esc(selTask.id)}">编辑任务</button>`;
+      detailEl.innerHTML = `<b>${esc(selTask.id)} · ${esc(selTask.title)}</b> · ${STATUS[selTask.status]} (${selTask.progress}%) · ${esc(formatOwnerAndActor(selTask, claim))} · 计划 ${esc(selTask.start)} ~ ${esc(selTask.end)}${selTask.actualEnd ? ` · 实际完成 ${esc(selTask.actualEnd)}` : ''} · 依赖 ${esc((selTask.deps || []).join('、') || '无')}${editBtn}`;
+    } else {
+      detailEl.innerHTML = '';
+    }
+  }
+}
+
+function openKanbanStackModal(status) {
+  if (!last || !status) return;
+  kanbanStackStatus = status;
+  if ($('kanbanStackSearch')) $('kanbanStackSearch').value = '';
+  renderKanbanStackModal();
+  $('kanbanStackDialog')?.showModal?.();
+}
+
+function renderKanban(data, m, visibleTasks) {
+  const kanbanEl = $('kanban');
+  $('gantt').hidden = true;
+  if (!kanbanEl) return;
+  kanbanEl.hidden = false;
+  $('timelineRange').textContent = isTimeMachine ? '看板视图 · 历史回放（只读）' : '看板视图 · 拖拽卡片跨列更新状态';
+  const columns = groupKanbanTasks(visibleTasks, { doneLimit: 2, openLimit: 4 });
+  renderMarkup(kanbanEl, columns.map((col) => {
+    let bodyHtml;
+    if (col.stacked && col.allTasks.length) {
+      const top = col.allTasks[0];
+      const previewIds = col.allTasks.slice(0, 4).map((t) => t.id).join('、');
+      bodyHtml = `<div class="kanban-deck-wrap">
+        <button type="button" class="kanban-deck st-${esc(col.status)}" data-kanban-deck="${esc(col.status)}">
+          <span class="kanban-deck-front">
+            <span class="kanban-deck-top">
+              <span class="kanban-deck-badge">共 ${col.total} 项${esc(col.label)}</span>
+              <span class="kanban-deck-action">点击展开全部 ›</span>
+            </span>
+            <span class="kanban-deck-title">${esc(top.id)} · ${esc(top.title)}</span>
+            <span class="kanban-deck-sub">包含 ${esc(previewIds)}${col.total > 4 ? ' 等' : ''}</span>
+          </span>
+        </button>
+      </div>`;
+    } else {
+      bodyHtml = `<div class="kanban-cards">${col.allTasks.map((t, idx) => renderKanbanCard(t, m, { seq: idx + 1 })).join('') || '<p class="kanban-empty">暂无任务</p>'}</div>`;
+    }
+    return `<section class="kanban-col" data-kanban-col="${esc(col.status)}" aria-label="${esc(col.label)}列">
+      <header class="kanban-col-head"><span>${esc(col.label)}</span><span class="kanban-col-count">${col.total}</span></header>
+      ${bodyHtml}
+    </section>`;
+  }).join(''));
+  if (kanbanStackStatus && $('kanbanStackDialog')?.open) renderKanbanStackModal();
+}
+
+async function moveKanbanTask(taskId, targetStatus) {
+  if (isTimeMachine || !last || kanbanBusy || !taskId || !targetStatus) return;
+  const base = last;
+  const task = base.data.tasks.find((item) => item.id === taskId);
+  const next = kanbanStatusTransition(task, targetStatus);
+  if (!task || !next) return;
+  const expected = Object.fromEntries(['status', 'progress', 'actualStart', 'actualEnd'].map((k) => [k, task[k]]));
+  const execActor = getPreferredActor();
+  const activeClaim = getTaskClaim(task.id);
+  const matchingLease = activeClaim?.state === 'active' && execActor && activeClaim.actor === execActor ? activeClaim.leaseId : '';
+  const payload = {
+    id: task.id,
+    expected,
+    status: next.status,
+    progress: next.progress,
+    ...(execActor ? { actor: execActor } : {}),
+    ...(matchingLease ? { leaseId: matchingLease } : {}),
+  };
+  kanbanBusy = true;
+  showKanbanNotice(`正在将 ${task.id} 移至「${STATUS[next.status]}」…`);
+  markLocalWrite();
+  try {
+    const response = await fetch(apiUrl('/api/task', base.projectId), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const result = await response.json();
+    if (!last || last.epoch !== base.epoch || last.projectId !== base.projectId) return;
+    if (!response.ok) {
+      const holder = result.claim?.actor ? `（当前持锁人：${result.claim.actor}）` : '';
+      showKanbanNotice((result.message || '状态更新失败') + holder, true);
+      if (response.status === 409) void refresh();
+      return;
+    }
+    showKanbanNotice(`${task.id} 已移至「${STATUS[next.status]}」`);
+    await refresh();
+  } catch {
+    showKanbanNotice('保存失败，无法连接服务', true);
+  } finally {
+    kanbanBusy = false;
+  }
+}
+
+$('timelineModeSwitch')?.addEventListener('click', (e) => {
+  const btn = e.target?.closest?.('[data-timeline-mode]');
+  if (!btn) return;
+  const mode = btn.dataset?.timelineMode;
+  if (mode !== 'gantt' && mode !== 'kanban') return;
+  timelineMode = mode;
+  store.set('timeline.mode', mode);
+  showKanbanNotice('');
+  if (last) renderGantt(last.data, last.m);
+  else renderCtrl();
+});
+
+$('kanban')?.addEventListener('click', (e) => {
+  const deck = e.target?.closest?.('[data-kanban-deck]');
+  if (deck && last) openKanbanStackModal(deck.dataset.kanbanDeck);
+});
+$('closeKanbanStack')?.addEventListener('click', () => {
+  kanbanStackStatus = null;
+  $('kanbanStackDialog')?.close?.();
+});
+$('kanbanStackDialog')?.addEventListener('close', () => {
+  if (!$('kanbanStackDialog').open) kanbanStackStatus = null;
+});
+$('kanbanStackSearch')?.addEventListener('input', () => renderKanbanStackModal());
+$('kanbanStackGrid')?.addEventListener('click', (e) => {
+  const card = e.target?.closest?.('[data-kanban-card]');
+  if (!card || !last) return;
+  e.stopPropagation?.();
+  selected = card.dataset.kanbanCard;
+  renderDetail(last.data, last.m);
+  renderKanbanStackModal();
+});
+$('kanbanStackDetail')?.addEventListener('click', (e) => {
+  const editBtn = e.target?.closest?.('[data-kanban-stack-edit]');
+  if (!editBtn || !last || isTimeMachine) return;
+  const task = last.data.tasks.find((item) => item.id === editBtn.dataset.kanbanStackEdit);
+  if (task) openTaskModal(task);
+});
+
+$('kanban')?.addEventListener('dragstart', (e) => {
+  if (isTimeMachine || !last) {
+    e.preventDefault?.();
+    return;
+  }
+  const card = e.target?.closest?.('[data-kanban-card]');
+  if (!card) return;
+  kanbanDragTaskId = card.dataset?.kanbanCard || null;
+  if (kanbanDragTaskId) {
+    e.dataTransfer?.setData?.('text/plain', kanbanDragTaskId);
+    card.classList?.add?.('dragging');
+  }
+});
+
+$('kanban')?.addEventListener('dragend', () => {
+  kanbanDragTaskId = null;
+  document.querySelectorAll('.kanban-card.dragging, .kanban-col.drag-over')?.forEach?.((el) => {
+    el.classList?.remove?.('dragging', 'drag-over');
+  });
+});
+
+$('kanban')?.addEventListener('dragover', (e) => {
+  if (isTimeMachine || !kanbanDragTaskId) return;
+  const col = e.target?.closest?.('[data-kanban-col]');
+  if (!col) return;
+  e.preventDefault?.();
+  col.classList?.add?.('drag-over');
+});
+
+$('kanban')?.addEventListener('dragleave', (e) => {
+  const col = e.target?.closest?.('[data-kanban-col]');
+  if (!col) return;
+  if (!e.relatedTarget || !col.contains?.(e.relatedTarget)) col.classList?.remove?.('drag-over');
+});
+
+$('kanban')?.addEventListener('drop', (e) => {
+  const col = e.target?.closest?.('[data-kanban-col]');
+  if (!col) return;
+  e.preventDefault?.();
+  col.classList?.remove?.('drag-over');
+  if (isTimeMachine) return;
+  const taskId = kanbanDragTaskId || e.dataTransfer?.getData?.('text/plain');
+  kanbanDragTaskId = null;
+  const targetStatus = col.dataset?.kanbanCol;
+  if (taskId && targetStatus) void moveKanbanTask(taskId, targetStatus);
+});
+
 function renderGantt(data, m) {
   renderCtrl();
-  const filtering = Boolean(normalizeQuery(taskFilters.query) || taskFilters.status || taskFilters.owner || taskFilters.milestone);
-  const visibleTasks = filterTasks(data.tasks, taskFilters);
+  const filtering = Boolean(
+    normalizeQuery(taskFilters.query)
+    || normalizeSelection(taskFilters.status).length
+    || normalizeSelection(taskFilters.owner).length
+    || normalizeSelection(taskFilters.milestone).length
+    || taskFilters.riskOnly
+  );
+  const visibleTasks = filterTasks(data.tasks, { ...taskFilters, today: m.today });
   $('filterCount').textContent = `${visibleTasks.length} / ${data.tasks.length} 项任务`;
+  if (timelineMode === 'kanban') {
+    if (filtering && !visibleTasks.length) {
+      $('gantt').hidden = true;
+      $('kanban').hidden = false;
+      $('timelineRange').textContent = '看板视图 · 无匹配任务';
+      renderMarkup($('kanban'), '<p class="gantt-empty">没有匹配的任务。请调整条件或点击「清空筛选」。</p>');
+      return;
+    }
+    renderKanban(data, m, visibleTasks);
+    return;
+  }
+  $('gantt').hidden = false;
+  if ($('kanban')) $('kanban').hidden = true;
   if (filtering && !visibleTasks.length) {
     $('timelineRange').textContent = '';
     renderMarkup($('gantt'), '<p class="gantt-empty">没有匹配的任务。请调整条件或点击「清空筛选」。</p>');
@@ -1902,9 +2651,16 @@ function renderGantt(data, m) {
       : !isTimeMachine && claim?.state === 'stale'
         ? `<span class="gantt-claim-badge stale" aria-label="${esc(claim.actor)} 租约已超时 ${claim.overdueMinutes ?? 0} 分钟，可接管" title="${esc(claim.actor)} 租约已超时 ${claim.overdueMinutes ?? 0}m · 可接管">⚠️ 超时</span>`
         : '';
-    return `<div class="lrow ${selected === t.id ? 'sel' : ''}" tabindex="-1" data-id="${esc(t.id)}" title="${esc(t.title)}">
+    const statusCls = t.status === 'blocked' ? 'st-blocked red'
+      : t.status === 'done' ? 'st-done'
+        : t.status === 'doing' ? (i.overdue ? 'st-doing yellow' : 'st-doing')
+          : (i.overdue ? 'st-todo yellow' : 'st-todo');
+    const statusLabel = t.status !== 'blocked' && i.overdue
+      ? (t.status === 'doing' ? '进行中·逾期' : '逾期')
+      : STATUS[t.status];
+    return `<div class="lrow st-row-${esc(t.status)} ${selected === t.id ? 'sel' : ''}" tabindex="-1" data-id="${esc(t.id)}" title="${esc(t.title)}">
       <div class="t"><span class="title">${esc(t.title)}</span></div>
-      <div class="s"><span class="id ${i.critical ? 'crit' : ''}" title="${i.critical ? '关键路径' : ''}">${i.critical ? '★ ' : ''}${esc(t.id)}</span><span class="task-owner" title="计划负责人 ${esc(t.owner)}">${esc(t.owner)}</span>${claimBadge}<span class="task-status ${t.status === 'blocked' ? 'red' : i.overdue ? 'yellow' : ''}">${t.status !== 'blocked' && i.overdue ? '逾期' : STATUS[t.status]} · ${t.progress}%</span></div></div>`;
+      <div class="s"><span class="id ${i.critical ? 'crit' : ''}" title="${i.critical ? '关键路径' : ''}">${i.critical ? '★ ' : ''}${esc(t.id)}</span><span class="task-owner" title="计划负责人 ${esc(t.owner)}">${esc(t.owner)}</span>${claimBadge}<span class="task-status ${statusCls}">${t.status === 'doing' ? '<i class="status-dot" aria-hidden="true"></i>' : ''}${statusLabel} · ${t.progress}%</span></div></div>`;
   }).join('');
 
   // 时间线:条带与柱
@@ -1944,10 +2700,10 @@ function renderGantt(data, m) {
         bars += `<div class="bar ghost" style="left:${pct(bs)}%;width:${((be - bs + 1) / n) * 100}%;top:${r.y + 10}px" title="基线排期: ${btask.baselineStart} ~ ${btask.baselineEnd}${shift ? ` (排期偏移 ${shift > 0 ? '+' : ''}${shift} 天)` : ''}">${shiftBadge}</div>`;
       }
     }
-    bars += `<div class="bar plan ${dragCls} ${sel}" ${dragAttr} data-gantt-task="${esc(t.id)}" style="left:${pct(i.s)}%;width:${(i.dur / n) * 100}%;top:${r.y + 10}px" title="${plannerMode ? '拖拽平移计划排期：' : '计划 '}${t.start} ~ ${t.end}">${handles}</div>`;
+    bars += `<div class="bar plan st-bar-${esc(t.status)} ${dragCls} ${sel}" ${dragAttr} data-gantt-task="${esc(t.id)}" style="left:${pct(i.s)}%;width:${(i.dur / n) * 100}%;top:${r.y + 10}px" title="${plannerMode ? '拖拽平移计划排期：' : '计划 '}${t.start} ~ ${t.end}">${handles}</div>`;
     if (t.actualStart) {
       const as = toDay(t.actualStart), ae = t.actualEnd ? toDay(t.actualEnd) : Math.max(as, toDay(m.today));
-      bars += `<div class="bar act ${i.health}" style="left:${pct(as)}%;width:${((ae - as + 1) / n) * 100}%;top:${r.y + 26}px" title="实际 ${t.actualStart} ~ ${t.actualEnd || '进行中'},进度 ${t.progress}%"><i style="width:${t.progress}%"></i></div>`;
+      bars += `<div class="bar act st-act-${esc(t.status)} ${i.health}" style="left:${pct(as)}%;width:${((ae - as + 1) / n) * 100}%;top:${r.y + 26}px" title="实际 ${t.actualStart} ~ ${t.actualEnd || '进行中'},进度 ${t.progress}%"><i style="width:${t.progress}%"></i></div>`;
     }
     if (i.slip > 0 && t.status !== 'done')
       bars += `<div class="bar slip" style="left:${pct(i.e + 1)}%;width:${(i.slip / n) * 100}%;top:${r.y + 10}px" title="预计延期 ${i.slip} 天"></div>`;
@@ -2008,11 +2764,16 @@ function renderClaimTimes({ claimedAt, heartbeatAt, expiresAt }) {
 
 function renderDetail(data, m) {
   const el = $('detail');
+  const stage = $('timelineStage');
   const t = data.tasks.find((x) => x.id === selected);
   if (t) {
+    stage?.classList?.add?.('has-detail');
     const i = m.info[t.id];
     const claim = getTaskClaim(t.id);
-    const cmts = (last.commits?.[t.id] || []).slice(-3).map((c) => `<code>${esc(c.hash)}</code> ${esc(c.subject)}(${esc(c.date)})`).join(' · ');
+    const commits = (last.commits?.[t.id] || []).slice(-3);
+    const cmtsHtml = commits.length
+      ? `<div class="inspector-section"><div class="inspector-label">关联提交</div><ul class="inspector-commits">${commits.map((c) => `<li><code>${esc(c.hash)}</code> <span>${esc(c.subject)}</span> <small>${esc(c.date)}</small></li>`).join('')}</ul></div>`
+      : '';
     const handoffBtn = `<button type="button" data-handoff-task="${esc(t.id)}">复制开工说明</button>`;
     const claimDetailLine = isTimeMachine
       ? `<div class="detail-claim-box"><span class="claim-chip history">历史回放，不显示实时认领</span></div>`
@@ -2042,20 +2803,98 @@ function renderDetail(data, m) {
                   <button type="button" class="btn-sm" data-claim-op="heartbeat" data-claim-task="${esc(t.id)}">原持有人续租</button>
                   <button type="button" class="btn-sm" data-claim-op="force_release" data-claim-task="${esc(t.id)}">强制解锁</button>
                 </div></div>`;
-    const editBtn = isTimeMachine ? `<br>${handoffBtn}` : `<br><button type="button" data-edit-task>${plannerMode ? '规划/拆分任务' : '编辑任务'}</button> ${handoffBtn} ${m5Panels.issueMarkup(t.id)}
-      <button type="button" data-copy-task-link>复制任务链接</button> <span id="taskCopyMessage" role="status"></span>
-      <input type="url" id="taskLinkFallback" class="task-link-fallback" aria-label="任务链接" readonly hidden>`;
+    const editBtn = isTimeMachine
+      ? `<div class="inspector-actions">${handoffBtn}</div>`
+      : `<div class="inspector-actions">
+          <button type="button" data-edit-task>${plannerMode ? '规划/拆分任务' : '编辑任务'}</button>
+          ${handoffBtn}
+          ${m5Panels.issueMarkup(t.id)}
+          <button type="button" data-copy-task-link>复制任务链接</button>
+          <span id="taskCopyMessage" role="status"></span>
+          <input type="url" id="taskLinkFallback" class="task-link-fallback" aria-label="任务链接" readonly hidden>
+        </div>`;
     const ownerInfo = formatOwnerAndActor(t, claim);
-    renderMarkup(el, `<span class="detail-label">当前任务</span><b>${esc(t.id)} ${esc(t.title)}</b> · ${STATUS[t.status]} · ${esc(ownerInfo)}<br>
-      计划 ${t.start} ~ ${t.end}(应达 ${Math.round(i.expected)}%),实际 ${t.actualStart || '—'} ~ ${t.actualEnd || '—'}(完成 ${t.progress}%)<br>
-      依赖:${t.deps.length ? t.deps.join(', ') : '无'}${i.slip > 0 && t.status !== 'done' ? ` · <span class="red">预计延期 ${i.slip} 天(预计 ${fromDay(i.forecastEnd)} 完成)</span>` : ''}${i.critical ? ' · <span class="red">关键路径</span>' : ''}${cmts ? `<br>关联提交:${cmts}` : ''}${claimDetailLine}${editBtn}`);
+    const depsHtml = t.deps.length
+      ? t.deps.map((d) => `<code class="inspector-dep">${esc(d)}</code>`).join(' ')
+      : '<span class="empty">无</span>';
+    const slipHtml = i.slip > 0 && t.status !== 'done'
+      ? `<span class="status-chip yellow">预计延期 ${i.slip} 天 (${fromDay(i.forecastEnd)})</span>`
+      : '';
+    renderMarkup(el, `<div class="inspector-card">
+      <div class="inspector-head">
+        <div class="inspector-id-row">
+          <span class="detail-label inspector-id">${esc(t.id)}</span>
+          <span class="task-status st-${esc(t.status)}">${STATUS[t.status]}</span>
+          ${i.critical ? '<span class="status-chip red">关键路径</span>' : ''}
+          ${slipHtml}
+        </div>
+        <button type="button" class="btn-sm inspector-close" data-close-detail aria-label="关闭任务详情" title="关闭 (Esc)">✕</button>
+      </div>
+      <h3 class="inspector-title">${esc(t.title)}</h3>
+      <div class="inspector-progress-box">
+        <div class="inspector-progress-head">
+          <span>完成进度 <strong>${t.progress}%</strong></span>
+          <span class="empty">应达 ${Math.round(i.expected)}%</span>
+        </div>
+        <div class="inspector-progress-bar st-${esc(t.status)}"><i style="width:${Math.max(0, Math.min(100, t.progress))}%"></i></div>
+      </div>
+      <div class="inspector-grid">
+        <div class="inspector-kv"><span>计划周期</span><strong>${t.start} ~ ${t.end}</strong></div>
+        <div class="inspector-kv"><span>实际周期</span><strong>${t.actualStart || '—'} ~ ${t.actualEnd || '—'}</strong></div>
+        <div class="inspector-kv"><span>负责人 / 执行</span><strong>${esc(ownerInfo)}</strong></div>
+        <div class="inspector-kv"><span>前置依赖</span><div class="inspector-deps">${depsHtml}</div></div>
+      </div>
+      ${cmtsHtml}
+      ${claimDetailLine}
+      ${editBtn}
+    </div>`);
     return;
   }
   const ms = m.milestones.find((x) => x.id === selected);
-  renderMarkup(el, ms
-    ? `<b>${esc(ms.name)}</b> · 计划交付 ${ms.due} · 完成 ${ms.doneCount}/${ms.taskCount} 项 ${delayBadge(ms)}`
-    : '<span>选择任务、里程碑或风险，即可在此查看详情。</span>');
+  stage?.classList?.toggle?.('has-detail', Boolean(ms));
+  if (ms) {
+    const pct = Math.round(ms.progress || 0);
+    renderMarkup(el, `<div class="inspector-card">
+      <div class="inspector-head">
+        <div class="inspector-id-row">
+          <span class="detail-label inspector-id">${esc(ms.id)}</span>
+          <span class="status-chip">里程碑</span>
+          ${delayBadge(ms)}
+        </div>
+        <button type="button" class="btn-sm inspector-close" data-close-detail aria-label="关闭里程碑详情" title="关闭 (Esc)">✕</button>
+      </div>
+      <h3 class="inspector-title">${esc(ms.name)}</h3>
+      <div class="inspector-progress-box">
+        <div class="inspector-progress-head">
+          <span>完成 ${ms.doneCount}/${ms.taskCount} 项</span>
+          <strong>${pct}%</strong>
+        </div>
+        <div class="inspector-progress-bar"><i style="width:${Math.max(0, Math.min(100, pct))}%"></i></div>
+      </div>
+      <div class="inspector-grid">
+        <div class="inspector-kv"><span>计划交付</span><strong>${ms.due}</strong></div>
+        <div class="inspector-kv"><span>预计完工</span><strong>${ms.forecast || ms.due}</strong></div>
+      </div>
+      ${ms.taskCount ? `<div class="inspector-actions"><button type="button" class="btn-sm stage-jump" data-show-stage="${esc(ms.id)}">筛选该阶段任务</button></div>` : ''}
+    </div>`);
+    return;
+  }
+  renderMarkup(el, '<span>选择任务、里程碑或风险，即可在此查看详情。</span>');
 }
+
+$('detail')?.addEventListener('click', (e) => {
+  if (!e.target?.closest?.('[data-close-detail]')) return;
+  selected = null;
+  if (last) renderAll(false);
+});
+
+document.addEventListener?.('keydown', (e) => {
+  if (e.key !== 'Escape' || !selected) return;
+  if (document.querySelector?.('dialog[open]')) return;
+  if (typeof planGesture !== 'undefined' && planGesture) return;
+  selected = null;
+  if (last) renderAll(false);
+});
 
 function renderRisks(data, m) {
   const tasks = new Map(data.tasks.map((task) => [task.id, task]));
@@ -2079,33 +2918,205 @@ function delayBadge(ms) {
 }
 
 function renderMilestones(m) {
-  renderMarkup($('milestones'), m.milestones.map((ms) => {
+  if (!m.milestones.length) {
+    renderMarkup($('milestones'), '<p class="empty">暂无里程碑</p>');
+    return;
+  }
+  const q = normalizeQuery($('milestoneSearch')?.value || '');
+  const filtered = q
+    ? m.milestones.filter((ms) => `${ms.id} ${ms.name}`.toLowerCase().includes(q))
+    : m.milestones;
+  if (!filtered.length) {
+    renderMarkup($('milestones'), '<div class="team-table-wrap ms-table-wrap"><p class="gantt-empty">没有匹配的里程碑。</p></div>');
+    return;
+  }
+  if (milestoneViewMode === 'chart') {
+    renderMarkup($('milestones'), renderMilestoneCompareSvg(filtered, milestoneDelay, esc));
+    return;
+  }
+  const total = filtered.length;
+  const totalPages = Math.max(1, Math.ceil(total / MS_PAGE_SIZE));
+  if (milestonePage > totalPages) milestonePage = totalPages;
+  if (milestonePage < 1) milestonePage = 1;
+  const startIdx = (milestonePage - 1) * MS_PAGE_SIZE;
+  const pageItems = filtered.slice(startIdx, startIdx + MS_PAGE_SIZE);
+
+  const rows = pageItems.map((ms) => {
     const progress = Math.round(ms.progress);
-    const subtitle = ms.taskCount ? `${progress}% · 已完成 ${ms.doneCount}/${ms.taskCount} 项` : '暂无任务 · 0/0 项';
     const delay = milestoneDelay(ms);
-    return `<article class="stage-progress">
-      <div class="stage-heading"><span class="ms-id">${esc(ms.id)}</span><strong>${esc(ms.name)}</strong>${delayBadge(ms)}</div>
-      ${ms.taskCount ? `<progress value="${ms.progress}" max="100" aria-label="${esc(ms.name)}完成进度"></progress>` : ''}
-      <div class="stage-summary"><span>${subtitle}</span><span>计划 <time datetime="${ms.due}">${ms.due}</time></span>
-        ${delay?.label === '预计延期' ? `<span>预计 <time datetime="${ms.forecast}">${ms.forecast}</time></span>` : ''}
-      </div>
-      ${ms.taskCount ? `<button type="button" class="btn-sm stage-jump" data-show-stage="${esc(ms.id)}" aria-label="查看${esc(ms.name)}的甘特任务">查看阶段任务</button>` : ''}
-    </article>`;
-  }).join('') || '<p class="empty">暂无里程碑</p>');
+    const countText = ms.taskCount ? `${ms.doneCount} / ${ms.taskCount}` : '0 / 0';
+    const progressHtml = ms.taskCount
+      ? `<div class="ms-progress-cell"><progress value="${ms.progress}" max="100" aria-label="${esc(ms.name)}完成进度"></progress><span>${progress}%</span></div>`
+      : '<span class="empty">暂无任务</span>';
+    const dueHtml = `<time datetime="${ms.due}">${ms.due}</time>${delay?.label === '预计延期' ? `<small class="ms-forecast">预计 <time datetime="${ms.forecast}">${ms.forecast}</time></small>` : ''}`;
+    const actionHtml = ms.taskCount
+      ? `<button type="button" class="btn-sm stage-jump" data-show-stage="${esc(ms.id)}" aria-label="查看${esc(ms.name)}的甘特任务">查看阶段任务</button>`
+      : '<span class="empty">—</span>';
+    return `<tr>
+      <td><div class="ms-stage-cell"><span class="ms-id">${esc(ms.id)}</span><strong>${esc(ms.name)}</strong>${delayBadge(ms)}</div></td>
+      <td>${countText}</td>
+      <td>${progressHtml}</td>
+      <td>${dueHtml}</td>
+      <td class="ms-action-cell">${actionHtml}</td>
+    </tr>`;
+  }).join('');
+
+  const pageBtns = totalPages > 1
+    ? `<div class="ms-pagination" role="navigation" aria-label="里程碑分页">
+        <span class="empty">共 ${total} 项 · 第 ${milestonePage} / ${totalPages} 页</span>
+        <div class="ms-page-btns">
+          <button type="button" class="btn-sm" data-ms-page="${milestonePage - 1}" ${milestonePage <= 1 ? 'disabled' : ''}>上一页</button>
+          ${Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => `<button type="button" class="btn-sm ${p === milestonePage ? 'on' : ''}" data-ms-page="${p}" aria-current="${p === milestonePage ? 'page' : 'false'}">${p}</button>`).join('')}
+          <button type="button" class="btn-sm" data-ms-page="${milestonePage + 1}" ${milestonePage >= totalPages ? 'disabled' : ''}>下一页</button>
+        </div>
+      </div>`
+    : '';
+
+  renderMarkup($('milestones'), `<div class="team-table-wrap ms-table-wrap"><table class="team-load-table ms-table">
+    <thead><tr><th>阶段</th><th>已完成/总计</th><th>进度</th><th>计划交付</th><th>操作</th></tr></thead>
+    <tbody>${rows}</tbody>
+  </table></div>${pageBtns}`);
 }
 
+$('milestones')?.addEventListener('click', (e) => {
+  const pageBtn = e.target?.closest?.('[data-ms-page]');
+  if (!pageBtn || !last) return;
+  const next = Number(pageBtn.dataset.msPage);
+  if (!Number.isFinite(next)) return;
+  milestonePage = next;
+  renderMilestones(last.m);
+});
+$('milestoneSearch')?.addEventListener('input', () => {
+  milestonePage = 1;
+  if (last) renderMilestones(last.m);
+});
+
 function renderLoad(m) {
+  const loadEl = $('load');
+  if (!loadEl || !last?.data) return;
   const analysis = analyzeLoad(last.data);
-  const owners = Object.keys(analysis.load);
-  if (!owners.length) { $('load').innerHTML = '<span class="empty">没有未完成任务</span>'; return; }
+  const unfinished = last.data.tasks.filter((t) => t.status !== 'done');
+  if (!unfinished.length) {
+    loadEl.innerHTML = '<span class="empty">没有未完成任务</span>';
+    return;
+  }
+
+  const mergedOwners = new Map(getMergedOwners(last.data).map((o) => [o.id, o]));
+  const memberSet = new Set(Object.keys(analysis.load));
+  for (const t of unfinished) {
+    const claim = getTaskClaim(t.id);
+    if (claim?.state === 'active') memberSet.add(claim.actor);
+  }
+
+  const members = [...memberSet].map((id) => {
+    const profile = mergedOwners.get(id);
+    const kind = profile?.kind || inferActorKind(id);
+    const role = profile?.role || '';
+    const ownedTasks = unfinished.filter((t) => t.owner === id);
+    const claimedTasks = unfinished.filter((t) => {
+      const c = getTaskClaim(t.id);
+      return c?.state === 'active' && c.actor === id;
+    });
+    const taskMap = new Map([...ownedTasks, ...claimedTasks].map((t) => [t.id, t]));
+    const tasks = [...taskMap.values()];
+    const doingCount = tasks.filter((t) => t.status === 'doing').length;
+    const blockedCount = tasks.filter((t) => t.status === 'blocked').length;
+    const todoCount = tasks.filter((t) => t.status === 'todo').length;
+    const weekPeaks = analysis.weeks.map((w) => analysis.load[id]?.[w] || 0);
+    const maxPeak = Math.max(0, ...weekPeaks);
+    return {
+      id,
+      label: role ? `${id} (${role})` : id,
+      kind,
+      tasks,
+      doingCount,
+      blockedCount,
+      todoCount,
+      activeClaims: claimedTasks.length,
+      weekPeaks,
+      maxPeak,
+    };
+  }).sort((a, b) => b.maxPeak - a.maxPeak || b.blockedCount - a.blockedCount || b.doingCount - a.doingCount || a.id.localeCompare(b.id, 'zh-CN'));
+
+  if (!loadMemberInitialized && members.length) {
+    loadMemberInitialized = true;
+    expandedLoadMembers.clear();
+    expandedLoadMembers.add(members[0].id);
+  }
+
+  const conflictCount = members.filter((item) => item.maxPeak >= 3).length;
+  const totalBlocked = unfinished.filter((t) => t.status === 'blocked').length;
+  const totalDoing = unfinished.filter((t) => t.status === 'doing').length;
+  const activeAgentCount = new Set(
+    unfinished
+      .map((t) => getTaskClaim(t.id))
+      .filter((c) => c?.state === 'active' && c.actorKind === 'agent')
+      .map((c) => c.actor),
+  ).size;
+
+  const summaryHtml = `<div class="project-load-summary">
+    <span class="team-count-pill">成员 ${members.length}</span>
+    <span class="team-count-pill doing">进行中 ${totalDoing}</span>
+    ${totalBlocked ? `<span class="team-count-pill blocked">阻塞 ${totalBlocked}</span>` : ''}
+    ${activeAgentCount ? `<span class="team-count-pill ready">在岗 AI ${activeAgentCount}</span>` : ''}
+    ${conflictCount ? `<span class="team-count-pill blocked">并行冲突 ${conflictCount} 人</span>` : '<span class="team-count-pill done">无 ≥3 并发冲突</span>'}
+  </div>`;
+
+  if (loadViewMode === 'chart') {
+    loadEl.innerHTML = `${summaryHtml}${renderMemberLoadSvg(computeMemberWorkload(last.data.tasks), esc)}`;
+    return;
+  }
+
   const head = analysis.weeks.map((w) => `<th>${fromDay(w).slice(5)}</th>`).join('');
-  const rows = owners.map((o) => `<tr><th>${esc(o)}</th>${analysis.weeks.map((w) => {
-    const c = analysis.load[o][w] || 0;
-    return `<td class="${c >= 3 ? 'l3' : c === 2 ? 'l2' : c ? 'l1' : ''}">${c || ''}</td>`;
-  }).join('')}</tr>`).join('');
+  const rows = members.map((item) => {
+    const kindBadge = `<span class="roster-kind ${item.kind}">${item.kind === 'agent' ? 'AI' : '人类'}</span>`;
+    const isOpen = expandedLoadMembers.has(item.id);
+    const weekCells = item.weekPeaks.map((c) => {
+      const cls = c >= 3 ? 'collision' : c === 2 ? 'multi' : c ? 'normal' : 'idle';
+      return `<td><span class="team-heat-cell ${cls}">${c || '—'}</span></td>`;
+    }).join('');
+    const taskCards = isOpen
+      ? `<tr class="team-collision-row"><td colspan="${4 + analysis.weeks.length}">
+          <div class="project-load-cards">
+            ${item.tasks.map((t, idx) => {
+              const claim = getTaskClaim(t.id);
+              const claimTag = claim ? `<span class="claim-chip ${claim.state === 'stale' ? 'stale' : 'active'}">${esc(claim.actor)}</span>` : '';
+              return `<article class="kanban-card st-${esc(t.status)}">
+                <div class="kanban-card-head">
+                  <span class="kanban-card-id"><span class="kanban-card-seq">${idx + 1}</span>${esc(t.id)} · ${esc(t.milestone)}</span>
+                  <span>${t.progress}%</span>
+                </div>
+                <button type="button" class="action-task-title" data-follow-task="${esc(t.id)}">${esc(t.title)}</button>
+                <div class="kanban-card-meta"><span>${STATUS[t.status]}</span><span>${esc(t.start.slice(5))} ~ ${esc(t.end.slice(5))}</span>${claimTag}</div>
+              </article>`;
+            }).join('')}
+          </div>
+        </td></tr>`
+      : '';
+    return `<tr>
+      <td><div class="team-member-cell"><strong>${esc(item.label)}</strong>${kindBadge}</div></td>
+      <td>${item.doingCount} 进行 · ${item.blockedCount} 阻塞 · ${item.todoCount} 待办</td>
+      <td>${item.activeClaims ? `<span class="claim-chip active">${item.activeClaims} 项持锁</span>` : '<span class="empty">—</span>'}</td>
+      ${weekCells}
+      <td><button type="button" class="btn-sm" data-load-member="${esc(item.id)}" aria-expanded="${isOpen}">${isOpen ? '收起' : `明细 (${item.tasks.length})`}</button></td>
+    </tr>${taskCards}`;
+  }).join('');
+
   const suggestions = analysis.suggestions.map((s) => `<li>${esc(s.owner)}：${s.conflictDay} 出现冲突，可试将 ${esc(s.id)} 顺延至 ${s.start} ~ ${s.end}；需复核下游依赖和交付日期。</li>`).join('');
-  $('load').innerHTML = `<div class="loadw"><table class="load"><tr><th>周起</th>${head}</tr>${rows}</table></div><div class="empty" style="font-size:12px;margin-top:6px">每周展示每日并行任务峰值；≥3 标红。</div>${suggestions ? `<ul class="load-suggestions">${suggestions}</ul>` : '<div class="empty">暂无资源冲突建议</div>'}`;
+  loadEl.innerHTML = `${summaryHtml}<div class="team-table-wrap"><table class="team-load-table">
+    <thead><tr><th>成员</th><th>未完成分布</th><th>当前持锁</th>${head}<th>任务明细</th></tr></thead>
+    <tbody>${rows}</tbody>
+  </table></div><div class="empty" style="font-size:12px;margin-top:6px">每周展示每日并行任务峰值；≥3 标红。</div>${suggestions ? `<ul class="load-suggestions">${suggestions}</ul>` : '<div class="empty">暂无资源冲突建议</div>'}`;
 }
+
+$('load')?.addEventListener('click', (e) => {
+  const btn = e.target?.closest?.('[data-load-member]');
+  if (!btn || !last) return;
+  const id = btn.dataset.loadMember;
+  if (expandedLoadMembers.has(id)) expandedLoadMembers.delete(id);
+  else expandedLoadMembers.add(id);
+  renderLoad(last.m);
+});
 
 const EVENT_TYPE_LABELS = {
   claim: '认领任务',
@@ -2264,49 +3275,6 @@ function renderClaimEvents({ activityLog = [], auditLog = [] }) {
   renderMarkup(list, markup);
 }
 
-function renderRosterDraft() {
-  const listEl = $('rosterList');
-  if (!listEl) return;
-  if (!rosterDraft.length) {
-    listEl.innerHTML = '<div class="empty">名录为空，点击下方「+ 新增负责人 / 智能体」添加。</div>';
-    return;
-  }
-  listEl.innerHTML = rosterDraft.map((item, idx) => `
-    <div class="webhook-item" data-roster-idx="${idx}">
-      <div class="webhook-row">
-        <input type="text" data-roster-field="id" value="${esc(item.id)}" placeholder="唯一标识，如 alice、codex#1" required maxlength="120">
-        <input type="text" data-roster-field="label" value="${esc(item.label || item.id)}" placeholder="显示名称，如 Alice (前端)" required maxlength="160">
-        <select data-roster-field="kind">
-          <option value="human" ${item.kind === 'human' ? 'selected' : ''}>人类负责人</option>
-          <option value="agent" ${item.kind === 'agent' ? 'selected' : ''}>AI 智能体</option>
-        </select>
-        <input type="number" data-roster-field="defaultTtlMinutes" value="${esc(item.defaultTtlMinutes ?? defaultClaimTtl(item.kind))}" min="5" max="1440" title="默认租约时长（分钟）" style="width:90px">
-        <button type="button" data-roster-remove="${idx}">移除</button>
-      </div>
-    </div>
-  `).join('');
-}
-
-function syncRosterDraftFromDom() {
-  document.querySelectorAll('#rosterList [data-roster-idx]').forEach((row) => {
-    const idx = Number(row.dataset.rosterIdx);
-    const entry = rosterDraft[idx];
-    if (!entry) return;
-    entry.id = row.querySelector('[data-roster-field="id"]').value.trim();
-    entry.label = row.querySelector('[data-roster-field="label"]').value.trim() || entry.id;
-    entry.kind = row.querySelector('[data-roster-field="kind"]').value;
-    entry.defaultTtlMinutes = Number(row.querySelector('[data-roster-field="defaultTtlMinutes"]').value) || defaultClaimTtl(entry.kind);
-  });
-}
-
-function openRosterDialog() {
-  if (!last || isTimeMachine) return;
-  rosterDraft = getMergedOwners(last.data).map((item) => ({ ...item }));
-  renderRosterDraft();
-  if ($('rosterDialogStatus')) $('rosterDialogStatus').textContent = '';
-  $('rosterDialog')?.showModal?.();
-}
-
 function openClaimActionDialog(op, taskId) {
   if (!last || isTimeMachine) return;
   const task = last.data.tasks.find((item) => item.id === taskId);
@@ -2400,8 +3368,31 @@ const m5Panels = installM5Panels({
     if ($('taskDialog')?.open && $('taskIssue') && editingTask && !isCreatingTask) $('taskIssue').innerHTML = m5Panels.issueMarkup(editingTask.id);
   },
 });
-const portfolio = installPortfolio({ esc, syncProjects: syncProjectOptions });
+const portfolio = installPortfolio({
+  esc,
+  syncProjects: syncProjectOptions,
+  onProjectsChanged: async (registry) => {
+    syncProjectOptions(registry);
+    if (currentProjectId && !registry.projects.some((p) => p.id === currentProjectId)) {
+      await switchProject(registry.default || registry.projects[0]?.id || 'default');
+    }
+  },
+});
+const teamPanel = installTeamPanel({ esc, onTeamSaved: () => void refreshProjects() });
 const timelineView = installTimelineView({ beforeOpen: closeSearchPicker });
+let railCollapsed = store.get('workspace.railCollapsed', false);
+function syncRailCollapsed() {
+  document.body?.classList?.toggle?.('rail-collapsed', Boolean(railCollapsed));
+  $('railToggle')?.setAttribute?.('aria-expanded', String(!railCollapsed));
+  $('railToggle')?.setAttribute?.('title', railCollapsed ? '展开左侧栏' : '收起左侧栏');
+}
+syncRailCollapsed();
+$('railToggle')?.addEventListener('click', () => {
+  railCollapsed = !railCollapsed;
+  store.set('workspace.railCollapsed', railCollapsed);
+  syncRailCollapsed();
+  if (last && scale === 'fit' && !planGesture) renderGantt(last.data, last.m);
+});
 globalThis.addEventListener?.('hashchange', () => {
   const modeChanged = updateWorkspaceNav();
   if (location.hash === '#follow-up') {
@@ -2410,6 +3401,7 @@ globalThis.addEventListener?.('hashchange', () => {
     globalThis.scrollTo?.(0, 0);
   }
   if (portfolioActive) $('portfolio')?.focus?.({ preventScroll: true });
+  else if (teamActive) $('team')?.focus?.({ preventScroll: true });
   if (modeChanged) void refresh();
 });
 let resizeTimer = null;
@@ -2420,7 +3412,7 @@ globalThis.addEventListener?.('resize', () => {
 });
 updateWorkspaceNav();
 $('todayActionOwner')?.addEventListener('change', () => {
-  todayActionOwner = $('todayActionOwner').value;
+  todayActionOwners = readSelectValues($('todayActionOwner'));
   if (last) renderTodayActions(last.data, last.m);
 });
 $('closeHandoff')?.addEventListener('click', () => $('handoffDialog')?.close?.());
@@ -2517,56 +3509,8 @@ $('claimAndCopyHandoffBtn')?.addEventListener('click', async () => {
   }
 });
 
-// T-71: 名录管理弹窗与认领/续租/接管/释放操作弹窗
-$('manageRosterBtn')?.addEventListener('click', openRosterDialog);
+// T-71: 协同面板刷新与认领/续租/接管/释放操作弹窗
 $('refreshClaimsBtn')?.addEventListener('click', () => { void refreshClaims(); });
-$('closeRosterDialog')?.addEventListener('click', () => $('rosterDialog')?.close?.());
-$('addRosterMemberBtn')?.addEventListener('click', () => {
-  syncRosterDraftFromDom();
-  rosterDraft.push({
-    id: `member-${rosterDraft.length + 1}`,
-    label: `成员 ${rosterDraft.length + 1}`,
-    kind: 'human',
-    defaultTtlMinutes: 480,
-  });
-  renderRosterDraft();
-});
-$('rosterList')?.addEventListener('change', (e) => {
-  if (e.target?.dataset?.rosterField === 'kind') {
-    const row = e.target.closest('[data-roster-idx]');
-    const ttlInput = row?.querySelector('[data-roster-field="defaultTtlMinutes"]');
-    if (ttlInput) ttlInput.value = defaultClaimTtl(e.target.value);
-  }
-});
-$('rosterList')?.addEventListener('click', (e) => {
-  const rm = e.target.closest('[data-roster-remove]');
-  if (!rm) return;
-  syncRosterDraftFromDom();
-  rosterDraft.splice(Number(rm.dataset.rosterRemove), 1);
-  renderRosterDraft();
-});
-$('rosterForm')?.addEventListener('submit', async (event) => {
-  event.preventDefault();
-  if (!last || isTimeMachine || rosterBusy) return;
-  syncRosterDraftFromDom();
-  rosterBusy = true;
-  if ($('saveRosterBtn')) $('saveRosterBtn').disabled = true;
-  if ($('rosterDialogStatus')) $('rosterDialogStatus').textContent = '正在保存名录…';
-  try {
-    await callClaimsApi({
-      action: 'roster',
-      roster: rosterDraft,
-      cleanupOrphans: Boolean($('rosterCleanupOrphans')?.checked),
-    });
-    $('rosterDialog')?.close?.();
-    await refreshClaims();
-  } catch (err) {
-    if ($('rosterDialogStatus')) $('rosterDialogStatus').textContent = err.message || '保存名录失败';
-  } finally {
-    rosterBusy = false;
-    if ($('saveRosterBtn')) $('saveRosterBtn').disabled = false;
-  }
-});
 
 $('closeClaimAction')?.addEventListener('click', () => $('claimActionDialog')?.close?.());
 $('claimActionDialog')?.addEventListener('close', () => { if (!$('claimActionDialog').open) claimActionState = null; });
@@ -2664,11 +3608,289 @@ $('claimActionForm')?.addEventListener('submit', async (event) => {
 });
 for (const [id, label] of Object.entries({
   projectSelect: '工作区项目', simTask: '模拟任务', burndownScope: '燃尽图里程碑', snapshots: '历史快照',
-  planTaskMilestone: '所属里程碑', integrationTasks: 'Issue 同步任务范围', filterOwner: '负责人', filterMilestone: '里程碑', todayActionOwner: '今日行动负责人',
+  planTaskMilestone: '所属里程碑', integrationTasks: 'Issue 同步任务范围', filterStatus: '状态', filterOwner: '负责人', filterMilestone: '里程碑', todayActionOwner: '今日行动负责人',
 })) enhanceSearchPicker($(id), label);
+const ownerPanel = installOwnerPanel($, {
+  apiUrl,
+  getProject: () => isTimeMachine || portfolioActive || teamActive ? null : last,
+  onRename: async (from, to) => {
+    const owners = normalizeSelection(taskFilters.owner);
+    if (owners.includes(from)) setTaskFilters({ ...taskFilters, owner: owners.map((o) => (o === from ? to : o)) });
+    if (todayActionOwners.includes(from)) todayActionOwners = [...new Set(todayActionOwners.map((o) => (o === from ? to : o)))];
+    await refresh();
+  },
+  onChanged: async () => {
+    await refreshClaims();
+  },
+});
 setPlanAvailable(false);
+renderDecisionHud();
 refresh();
 refreshProjects();
 bindEventsStream();
 // 监听不可用时仍可恢复更新。
 setInterval(refresh, 5000);
+
+function syncDemoBanner(isDemo) {
+  if (typeof isDemo === 'boolean') demoModeActive = isDemo;
+  if ($('demoBanner')) $('demoBanner').hidden = !demoModeActive;
+}
+
+function formatDecisionWait(iso) {
+  const ts = Date.parse(iso);
+  if (!Number.isFinite(ts)) return '刚刚';
+  const mins = Math.max(0, Math.floor((Date.now() - ts) / 60_000));
+  if (mins < 1) return '刚刚';
+  if (mins < 60) return `${mins} 分钟`;
+  if (mins < 1440) return `${Math.floor(mins / 60)} 小时`;
+  return `${Math.floor(mins / 1440)} 天`;
+}
+
+function renderDecisionHud() {
+  const btn = $('decisionHudBtn');
+  if (!btn) return;
+  const hidden = !last || isTimeMachine || portfolioActive || teamActive;
+  btn.hidden = hidden;
+  const pending = decisionsSnapshot?.summary?.pending || 0;
+  btn.classList?.toggle?.('has-pending', pending > 0);
+  if ($('decisionHudLabel')) {
+    $('decisionHudLabel').textContent = pending > 0 ? `⚠ ${pending} 待决策` : '决策 0';
+  }
+}
+
+function decisionMcpPayload(d, optId, note) {
+  if (!d) return {};
+  const resolved = d.status !== 'pending';
+  const previewStatus = resolved ? d.status : (d.kind === 'input' ? 'answered' : 'approved');
+  const nextAction = resolved
+    ? (d.status === 'rejected' ? 'STOP_AND_REVISE' : 'RESUME_TASK')
+    : 'RESUME_TASK';
+  return {
+    ok: true,
+    decisionId: d.id,
+    taskId: d.taskId,
+    status: previewStatus,
+    selectedOption: resolved ? d.selectedOption : (d.options?.length ? (optId || null) : null),
+    humanNote: resolved ? (d.humanNote || '') : (note || ''),
+    nextAction,
+  };
+}
+
+function updateDecisionPreview(d) {
+  const pre = $('decisionMcpPreview');
+  if (!pre || !d) return;
+  pre.textContent = JSON.stringify(decisionMcpPayload(d, decisionDraftOption, decisionDraftNote), null, 2);
+}
+
+function selectActiveDecision(id) {
+  const list = decisionsSnapshot?.decisions || [];
+  const next = list.find((item) => item.id === id)
+    || list.find((item) => item.status === 'pending')
+    || list[0]
+    || null;
+  activeDecisionId = next?.id || null;
+  decisionDraftOption = next?.selectedOption || next?.options?.[0]?.id || null;
+  decisionDraftNote = next?.humanNote || '';
+  return next;
+}
+
+function renderDecisionDialog() {
+  const listEl = $('decisionList');
+  const detailEl = $('decisionDetail');
+  const summaryEl = $('decisionDialogSummary');
+  if (!listEl || !detailEl) return;
+  const decisions = decisionsSnapshot?.decisions || [];
+  const summary = decisionsSnapshot?.summary || { pending: 0, resolved: 0, total: decisions.length };
+  if (summaryEl) {
+    summaryEl.textContent = `待裁决 ${summary.pending} 项 · 已处理 ${summary.resolved} 项`;
+  }
+  const active = decisions.find((item) => item.id === activeDecisionId) || selectActiveDecision(null);
+  const statusLabel = { pending: '待裁决', approved: '已批准', rejected: '已驳回', answered: '已答复' };
+
+  renderMarkup(listEl, decisions.map((d) => {
+    const isSel = active?.id === d.id;
+    const wait = d.status === 'pending' ? formatDecisionWait(d.createdAt) : '已结束';
+    return `<button type="button" class="decision-item ${isSel ? 'sel' : ''} st-${esc(d.status)}" data-select-decision="${esc(d.id)}" role="option" aria-selected="${isSel}">
+      <div class="decision-item-top">
+        <span class="decision-actor">🤖 ${esc(d.actor)}</span>
+        <span class="status-chip ${d.status === 'pending' ? (d.risk === 'high' ? 'red' : 'yellow') : (d.status === 'rejected' ? 'red' : 'green')}">${statusLabel[d.status] || esc(d.status)}</span>
+      </div>
+      <div class="decision-item-question">${esc(d.question)}</div>
+      <div class="decision-item-meta">${esc(d.id)}${d.taskId ? ` · ${esc(d.taskId)}` : ''}${d.risk === 'high' ? ' · 高危' : ''} · ${esc(wait)}</div>
+    </button>`;
+  }).join('') || '<div class="decision-empty">当前项目暂无 AI 决策请求。</div>');
+
+  if (!active) {
+    renderMarkup(detailEl, '<div class="decision-empty">选择左侧决策项以查看上下文，或等待 Agent 通过 MCP `plan_request_decision` 发起提问。</div>');
+    return;
+  }
+
+  const isPending = active.status === 'pending';
+  const filesHtml = active.filesTouched?.length
+    ? `<div class="decision-files">${active.filesTouched.map((file) => `<code class="decision-file-chip">${esc(file)}</code>`).join('')}</div>`
+    : '';
+  const optionsHtml = active.options?.length
+    ? `<div class="decision-options">${active.options.map((opt) => {
+      const checked = isPending ? decisionDraftOption === opt.id : active.selectedOption === opt.id;
+      return `<button type="button" class="decision-option-card ${checked ? 'sel' : ''}" data-decision-option="${esc(opt.id)}" ${isPending ? '' : 'disabled'}>
+        <div class="decision-option-head"><strong>${esc(opt.label)}</strong><code>${esc(opt.id)}</code></div>
+        ${opt.desc ? `<p>${esc(opt.desc)}</p>` : ''}
+      </button>`;
+    }).join('')}</div>`
+    : '';
+
+  const approveLabel = active.kind === 'input' ? '✓ 发送答复并唤醒 Agent' : '✓ 确认裁决并唤醒 Agent';
+  const actionHtml = isPending
+    ? `<div class="decision-actions">
+        <button type="button" class="decision-reject-btn" id="decisionRejectBtn" ${decisionBusy ? 'disabled' : ''}>✕ 驳回并要求重做</button>
+        <button type="button" class="decision-approve-btn" id="decisionApproveBtn" ${decisionBusy ? 'disabled' : ''}>${approveLabel}</button>
+      </div>`
+    : `<p class="decision-resolved-banner">已由 <strong>${esc(active.resolvedBy || 'human')}</strong> 于 ${esc((active.resolvedAt || '').slice(0, 19).replace('T', ' '))} 裁决为「${statusLabel[active.status] || esc(active.status)}」</p>`;
+
+  renderMarkup(detailEl, `<div class="decision-detail-card">
+    <div class="decision-detail-head">
+      <div class="inspector-id-row">
+        <span class="detail-label">${esc(active.id)}</span>
+        ${active.taskId ? `<button type="button" class="btn-sm" data-decision-jump="${esc(active.taskId)}">定位 ${esc(active.taskId)}</button>` : ''}
+        <span class="status-chip">${esc(active.actor)}</span>
+        ${active.risk === 'high' ? '<span class="status-chip red">高危变更审批</span>' : ''}
+        ${active.blocking ? '<span class="status-chip yellow">阻塞等待中</span>' : ''}
+      </div>
+    </div>
+    <h3 class="decision-question">${esc(active.question)}</h3>
+    ${active.context ? `<p class="decision-context">${esc(active.context)}</p>` : ''}
+    ${filesHtml}
+    ${optionsHtml}
+    <label class="decision-note-label">人类补充指令 / 裁决备注
+      <textarea id="decisionHumanNote" rows="2" placeholder="向 Agent 补充架构约束、验收条件或返工说明…" ${isPending ? '' : 'readonly'}>${esc(isPending ? decisionDraftNote : (active.humanNote || ''))}</textarea>
+    </label>
+    <p id="decisionActionStatus" class="empty" role="status"></p>
+    ${actionHtml}
+    <div class="decision-mcp-box">
+      <div class="decision-mcp-head"><span>MCP 实时回传载荷预览（<code>plan_get_decision</code>）</span></div>
+      <pre id="decisionMcpPreview"></pre>
+    </div>
+  </div>`);
+  updateDecisionPreview(active);
+}
+
+function openDecisionDialog(decisionId = null) {
+  if (!last || isTimeMachine) return;
+  selectActiveDecision(decisionId);
+  renderDecisionDialog();
+  $('decisionDialog')?.showModal?.();
+}
+
+async function refreshDecisions(opts) {
+  if (!last || isTimeMachine || portfolioActive || teamActive) {
+    renderDecisionHud();
+    return;
+  }
+  const fromSse = Boolean(opts?.fromSse);
+  const { projectId, epoch } = last;
+  const seq = ++decisionsSequence;
+  try {
+    const response = await fetch(apiUrl('/api/decisions', projectId));
+    const data = await response.json();
+    if (!last || seq !== decisionsSequence || epoch !== workspaceEpoch || last.projectId !== projectId) return;
+    if (!response.ok || !Array.isArray(data?.decisions)) {
+      decisionsSnapshot = { decisions: [], summary: { pending: 0, resolved: 0, total: 0 } };
+      renderDecisionHud();
+      renderTodayActions(last.data, last.m);
+      return;
+    }
+    const prevForToast = (fromSse && lastNotifiedProjectId === projectId) ? prevDecisionsSnapshot : null;
+    decisionsSnapshot = data;
+    prevDecisionsSnapshot = data.decisions;
+    if (fromSse && !(portfolioActive || teamActive) && prevForToast && Date.now() > suppressToastUntil) {
+      for (const notice of diffExternalDecisionUpdates(prevForToast, data.decisions)) {
+        toastHost.push(notice);
+      }
+    }
+    renderDecisionHud();
+    renderTodayActions(last.data, last.m);
+    if ($('decisionDialog')?.open) renderDecisionDialog();
+  } catch {
+    if (!last || seq !== decisionsSequence || epoch !== workspaceEpoch) return;
+    decisionsSnapshot = { decisions: [], summary: { pending: 0, resolved: 0, total: 0 } };
+    renderDecisionHud();
+  }
+}
+
+async function resolveActiveDecision(resolution) {
+  if (!last || isTimeMachine || decisionBusy) return;
+  const active = decisionsSnapshot?.decisions?.find((item) => item.id === activeDecisionId);
+  if (!active || active.status !== 'pending') return;
+  const statusEl = $('decisionActionStatus');
+  decisionBusy = true;
+  if ($('decisionApproveBtn')) $('decisionApproveBtn').disabled = true;
+  if ($('decisionRejectBtn')) $('decisionRejectBtn').disabled = true;
+  if (statusEl) statusEl.textContent = '正在写回裁决结果…';
+  try {
+    markLocalWrite();
+    const res = await fetch(apiUrl('/api/decisions/resolve', last.projectId), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        id: active.id,
+        resolution,
+        selectedOption: active.options?.length ? decisionDraftOption : null,
+        humanNote: decisionDraftNote,
+        resolvedBy: 'human',
+      }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body?.message || '裁决提交失败');
+    decisionBusy = false;
+    await refreshDecisions({ fromSse: false });
+    activeDecisionId = active.id;
+    renderDecisionDialog();
+  } catch (err) {
+    decisionBusy = false;
+    if ($('decisionApproveBtn')) $('decisionApproveBtn').disabled = false;
+    if ($('decisionRejectBtn')) $('decisionRejectBtn').disabled = false;
+    if (statusEl) statusEl.textContent = err.message || '裁决提交失败';
+  }
+}
+
+$('decisionHudBtn')?.addEventListener('click', () => openDecisionDialog());
+$('closeDecisionDialog')?.addEventListener('click', () => $('decisionDialog')?.close?.());
+$('decisionList')?.addEventListener('click', (e) => {
+  const btn = e.target?.closest?.('[data-select-decision]');
+  if (!btn) return;
+  selectActiveDecision(btn.dataset.selectDecision);
+  renderDecisionDialog();
+});
+$('decisionDetail')?.addEventListener('click', (e) => {
+  const optBtn = e.target?.closest?.('[data-decision-option]');
+  if (optBtn) {
+    decisionDraftOption = optBtn.dataset.decisionOption;
+    $('decisionDetail')?.querySelectorAll?.('[data-decision-option]')?.forEach?.((el) => {
+      el.classList?.toggle?.('sel', el.dataset.decisionOption === decisionDraftOption);
+    });
+    const active = decisionsSnapshot?.decisions?.find((item) => item.id === activeDecisionId);
+    updateDecisionPreview(active);
+    return;
+  }
+  const jumpBtn = e.target?.closest?.('[data-decision-jump]');
+  if (jumpBtn) {
+    const taskId = jumpBtn.dataset.decisionJump;
+    $('decisionDialog')?.close?.();
+    revealTimelineItem(taskId);
+    return;
+  }
+  if (e.target?.closest?.('#decisionApproveBtn')) {
+    const active = decisionsSnapshot?.decisions?.find((item) => item.id === activeDecisionId);
+    void resolveActiveDecision(active?.kind === 'input' ? 'answered' : 'approved');
+    return;
+  }
+  if (e.target?.closest?.('#decisionRejectBtn')) {
+    void resolveActiveDecision('rejected');
+  }
+});
+$('decisionDetail')?.addEventListener('input', (e) => {
+  if (e.target?.id !== 'decisionHumanNote') return;
+  decisionDraftNote = e.target.value;
+  const active = decisionsSnapshot?.decisions?.find((item) => item.id === activeDecisionId);
+  updateDecisionPreview(active);
+});

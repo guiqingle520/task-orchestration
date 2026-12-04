@@ -3,6 +3,24 @@ import assert from 'node:assert/strict';
 import { parseFrontMatter, serializePlanMarkdown, validate } from '../scripts/validate-plan.mjs';
 import { updatePlanMarkdown, verifyTaskUpdates } from '../scripts/sync-git-progress.mjs';
 
+test('quoted issue references survive parsing, progress updates and serialization', () => {
+  const raw = [
+    '---', 'project: "Release #5"', 'milestones:', '  - id: M1', "    name: 'Phase #1'",
+    '    due: 2026-12-02', 'tasks:', '  - id: T-1', '    title: "Fix #42 regression" # triage',
+    "    owner: O'Brien # assigned", '    start: 2026-12-02', '    end: 2026-12-02', '---',
+  ].join('\n');
+  const plan = parseFrontMatter(raw);
+  assert.equal(plan.project, 'Release #5');
+  assert.equal(plan.milestones[0].name, 'Phase #1');
+  assert.equal(plan.tasks[0].title, 'Fix #42 regression');
+  assert.equal(plan.tasks[0].owner, "O'Brien");
+  const update = updatePlanMarkdown(raw, [{ ...plan.tasks[0], status: 'doing', progress: 20 }]);
+  assert.ok(update.includes('title: "Fix #42 regression" # triage'));
+  const clean = raw.replace(' # triage', '').replace(' # assigned', '');
+  assert.deepEqual(parseFrontMatter(serializePlanMarkdown(plan, clean)), plan);
+  assert.throws(() => serializePlanMarkdown(plan, raw), /注释/);
+});
+
 test('plan serialization retains body and CRLF and rejects unsafe roundtrips', () => {
   const raw = '---\r\nproject: demo\r\nmilestones:\r\n  - id: M1\r\n    name: 目标\r\n    due: 2026-01-01\r\ntasks:\r\n  - id: T-1\r\n    title: 工作\r\n    owner: dev\r\n    milestone: M1\r\n    start: 2026-01-01\r\n    end: 2026-01-01\r\n    deps: []\r\n    status: todo\r\n    progress: 0\r\n    actualStart: null\r\n    actualEnd: null\r\n---\r\n\r\n# 说明\r\n正文\r\n';
   const plan = parseFrontMatter(raw);

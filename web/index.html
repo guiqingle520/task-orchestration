@@ -5,20 +5,27 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>任务时间线驾驶舱</title>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="theme-cockpit.css">
 </head>
-<body class="dashboard" data-view="overview">
+<body class="dashboard" data-view="overview" data-theme="dark">
+<script>try{var t=localStorage.getItem('task-orchestration.theme');if(t==='light'||t==='dark')document.body.dataset.theme=t;}catch(_){}</script>
 <a class="skip-link" id="workspaceSkip" href="#overview">跳到项目总览</a>
 <div class="workspace-shell">
-  <aside class="workspace-rail" aria-label="工作区侧栏">
-    <div class="workspace-brand"><span class="workspace-mark" aria-hidden="true"></span><div><strong>任务时间线驾驶舱</strong><small>项目调度台</small></div></div>
+  <aside id="workspaceRail" class="workspace-rail" aria-label="工作区侧栏">
+    <div class="workspace-brand"><span class="workspace-mark" aria-hidden="true"><svg viewBox="0 0 32 32" width="32" height="32" fill="none"><rect width="32" height="32" rx="7" fill="#141414"/><rect x="7" y="8.2" width="13.5" height="3.6" rx="1.8" fill="#FFFFFF"/><circle cx="23.4" cy="10" r="1.9" fill="#3B82F6"/><rect x="14.2" y="13.6" width="3.6" height="11" rx="1.8" fill="#FFFFFF"/></svg></span><div><strong>任务时间线驾驶舱</strong><small>项目调度台</small></div></div>
     <div class="workspace-project">
       <label for="projectSelect">当前项目</label>
       <select id="projectSelect" class="proj-select" aria-label="选择工作区项目"></select>
-      <button type="button" id="addProjectBtn" class="btn-sm" title="注册本地项目路径">+ 添加项目</button>
+      <div class="workspace-project-actions">
+        <button type="button" id="addProjectBtn" class="btn-sm" title="注册本地项目路径">+ 添加项目</button>
+        <button type="button" id="setDefaultProjectBtn" class="btn-sm" title="将当前项目设为默认打开项">设为默认</button>
+        <button type="button" id="removeProjectBtn" class="btn-sm" title="从工作区移除当前项目（不删本地文件）">移除</button>
+      </div>
     </div>
     <nav class="workspace-nav" aria-label="驾驶舱导航">
       <div class="nav-label">工作区</div>
       <a href="#portfolio" data-view="portfolio"><span aria-hidden="true">▦</span>跨项目总览</a>
+      <a href="#team" data-view="team"><span aria-hidden="true">◎</span>团队与负载</a>
       <div class="nav-label">项目视图</div>
       <a href="#overview" data-view="overview" aria-current="location"><span aria-hidden="true">⊞</span>项目总览</a>
       <a href="#timeline" data-view="timeline"><span aria-hidden="true">≡</span>计划时间线</a>
@@ -30,15 +37,21 @@
   </aside>
   <div class="workspace-content">
     <header class="top workspace-top">
-      <div class="workspace-crumb"><span>工作区</span><span aria-hidden="true">›</span><strong id="project">当前项目</strong><span id="viewCrumbSep" aria-hidden="true">›</span><span id="viewCrumb">项目总览</span><strong id="portfolioCrumb" hidden>跨项目总览</strong></div>
+      <div class="workspace-crumb"><button type="button" id="railToggle" class="btn-sm rail-toggle" aria-expanded="true" aria-controls="workspaceRail" title="收起左侧栏"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.75" y="2.5" width="12.5" height="11" rx="2"/><path d="M5.75 2.5v11"/><path class="rail-chevron" d="M10.75 6.25 9 8l1.75 1.75"/></svg></button><span>工作区</span><span aria-hidden="true">›</span><strong id="project">当前项目</strong><span id="viewCrumbSep" aria-hidden="true">›</span><span id="viewCrumb">项目总览</span><strong id="portfolioCrumb" hidden>跨项目总览</strong><strong id="teamCrumb" hidden>团队与负载</strong></div>
       <div class="ctrl">
         <label class="date-control"><span>统计日</span><input type="date" id="today"></label>
         <button id="reset" title="恢复为真实今天">重置</button>
         <label class="planner-toggle" id="plannerToggle" title="开启后可新建/拆分任务、拖拽调整排期并记录变更原因"><input type="checkbox" id="plannerMode"> 规划模式</label>
         <button id="syncGit" title="扫描 git commit 历史中的任务 ID 并同步进度">同步 Git</button>
+        <button type="button" id="decisionHudBtn" class="decision-hud-btn" title="AI 等待人类决策队列 (HITL)" aria-haspopup="dialog" aria-controls="decisionDialog">
+          <span class="decision-hud-dot" aria-hidden="true"></span>
+          <span id="decisionHudLabel">决策 0</span>
+        </button>
+        <button type="button" id="themeToggle" class="theme-toggle-btn" title="切换暗黑 / 浅色主题" aria-pressed="true">☀ 浅色</button>
       </div>
     </header>
     <main class="dashboard-main">
+      <div id="demoBanner" class="demo-banner" role="status" hidden>演示沙盒模式 · 所有拖拽、编辑、认领与决策操作仅保存在临时沙盒中，退出服务后自动清理。</div>
       <section id="portfolio" class="portfolio" aria-labelledby="portfolioTitle" tabindex="-1" hidden>
         <div class="overview-head">
           <div><h1 id="portfolioTitle">跨项目总览</h1><p>查看工作区所有项目的进度、风险和下一次交付。</p></div>
@@ -48,6 +61,27 @@
         <p id="portfolioCopyStatus" class="portfolio-notice" role="status"></p>
         <textarea id="portfolioMarkdown" aria-label="跨项目 Markdown 摘要" rows="6" readonly hidden></textarea>
         <div id="portfolioBody"></div>
+      </section>
+      <section id="team" class="portfolio team-view" aria-labelledby="teamTitle" tabindex="-1" hidden>
+        <div class="overview-head">
+          <div><h1 id="teamTitle">团队与负载</h1><p>跨项目个人并行负载防撞车与每日站会按人视图。</p></div>
+          <div class="snapshot-controls">
+            <button id="configTeamBtn" type="button">配置团队与上限</button>
+            <button id="teamRefresh" type="button">刷新</button>
+          </div>
+        </div>
+        <p id="teamStatus" class="portfolio-notice" role="status"></p>
+        <div class="team-filters" id="teamFilters" role="group" aria-label="筛选团队成员">
+          <div class="task-filter-presets" id="teamPresetFilters">
+            <button type="button" class="filter-preset-btn on" data-team-preset="all" aria-pressed="true">全部</button>
+            <button type="button" class="filter-preset-btn" data-team-preset="human" aria-pressed="false">人类负责人</button>
+            <button type="button" class="filter-preset-btn" data-team-preset="agent" aria-pressed="false">AI 智能体</button>
+            <button type="button" class="filter-preset-btn" data-team-preset="risk" aria-pressed="false">撞车与阻塞</button>
+          </div>
+          <select id="teamGroupFilter" aria-label="按小组筛选"><option value="">全部分组</option></select>
+          <input id="teamSearch" type="search" placeholder="搜索成员、小组或任务" autocomplete="off">
+        </div>
+        <div id="teamBody"></div>
       </section>
       <div id="singleProjectView">
       <div id="errors" class="errors" hidden></div>
@@ -75,6 +109,11 @@
           <div class="timeline-heading">
             <div><h2 id="timeline-title">计划时间线</h2><p id="timelineRange"></p></div>
             <div class="timeline-heading-actions">
+              <div class="seg timeline-mode-switch" id="timelineModeSwitch" role="group" aria-label="切换时间线视图">
+                <button type="button" data-timeline-mode="gantt" class="on" aria-pressed="true">甘特图</button>
+                <button type="button" data-timeline-mode="kanban" aria-pressed="false">看板</button>
+              </div>
+              <div id="gctrl" class="gctrl"></div>
               <div id="timelineActions" class="gctrl timeline-actions"></div>
               <button type="button" class="timeline-focus-planner" id="timelineFocusPlanner" aria-pressed="false" disabled>规划模式</button>
               <button type="button" id="timelineDetailJump" class="timeline-detail-link">任务详情 ↓</button>
@@ -109,29 +148,44 @@
           <div id="planGestureMessage" class="plan-gesture-message" role="status"></div>
           <div id="planDragTip" class="plan-drag-tip" hidden></div>
           <div id="timelineTools">
-          <div class="timeline-key">
-            <div id="gctrl" class="gctrl"></div>
-            <div class="legend">
-              <span><i class="sw plan"></i>计划</span><span><i class="sw act"></i>实际</span>
-              <span><i class="sw ghost"></i>基线</span><span><i class="sw slip"></i>预计延期</span>
-              <span><i class="sw milestone"></i>里程碑</span><span><i class="sw crit"></i>关键路径</span>
-              <span><i class="sw today"></i>今天</span>
+            <div class="task-filters" id="taskFilters" role="group" aria-label="筛选时间线和跟进任务" hidden>
+              <div class="task-filter-presets" id="taskFilterPresets" role="group" aria-label="快捷筛选">
+                <button type="button" class="filter-preset-btn on" data-filter-preset="all" aria-pressed="true">全部</button>
+                <button type="button" class="filter-preset-btn" data-filter-preset="open" aria-pressed="false">未完成</button>
+                <button type="button" class="filter-preset-btn" data-filter-preset="doing" aria-pressed="false">进行中</button>
+                <button type="button" class="filter-preset-btn" data-filter-preset="risk" aria-pressed="false">阻塞与逾期</button>
+              </div>
+              <div class="task-filter-field"><label for="taskQuery">搜索任务</label><input type="search" id="taskQuery" placeholder="搜索编号或标题" aria-label="搜索任务" autocomplete="off"></div>
+              <div class="task-filter-field"><label for="filterStatus">状态</label><select id="filterStatus" multiple data-empty-label="全部状态" aria-label="状态"><option value="todo">未开始</option><option value="doing">进行中</option><option value="blocked">阻塞</option><option value="done">已完成</option></select></div>
+              <div class="task-filter-field"><label for="filterOwner">负责人</label><select id="filterOwner" multiple data-empty-label="全部负责人" aria-label="负责人"></select></div>
+              <div class="task-filter-field"><label for="filterMilestone">里程碑</label><select id="filterMilestone" multiple data-empty-label="全部里程碑" aria-label="里程碑"></select></div>
+              <div class="task-filter-actions"><span id="filterCount" class="empty" role="status"></span><button type="button" id="clearTaskFilters">清空筛选</button><a href="#follow-up">日常跟进 ↓</a></div>
             </div>
+            <details id="timelineExtraTools" class="timeline-extra-tools">
+              <summary>图例 / 基线 / 模拟演练</summary>
+              <div class="timeline-extra-body">
+                <div class="timeline-key">
+                  <div class="legend">
+                    <span><i class="sw plan"></i>计划</span><span><i class="sw act"></i>实际</span>
+                    <span><i class="sw ghost"></i>基线</span><span><i class="sw slip"></i>预计延期</span>
+                    <span><i class="sw milestone"></i>里程碑</span><span><i class="sw crit"></i>关键路径</span>
+                    <span><i class="sw today"></i>今天</span>
+                  </div>
+                </div>
+                <div id="timelineOptions" class="gctrl timeline-options"></div>
+                <div class="simulation-controls"><label><input type="checkbox" id="simEnabled"> 模拟演练</label><span>拖动时间线上的蓝色任务条，或选择任务输入延期天数。</span><div class="simulation-task"><label for="simTask">任务</label> <select id="simTask"></select></div><label>延期天数 <input id="simDays" type="number" min="0" max="3650" value="0"></label><button type="button" id="simApply">推演</button><button type="button" id="simReset">清空推演</button></div>
+                <div id="simResult" class="sim-result" aria-live="polite"></div>
+              </div>
+            </details>
           </div>
-          <div id="timelineOptions" class="gctrl timeline-options"></div>
-          <div class="simulation-controls"><label><input type="checkbox" id="simEnabled"> 模拟演练</label><span>拖动时间线上的蓝色任务条，或选择任务输入延期天数。</span><div class="simulation-task"><label for="simTask">任务</label> <select id="simTask"></select></div><label>延期天数 <input id="simDays" type="number" min="0" max="3650" value="0"></label><button type="button" id="simApply">推演</button><button type="button" id="simReset">清空推演</button></div>
-          <div id="simResult" class="sim-result" aria-live="polite"></div>
-          <div class="task-filters" id="taskFilters" role="group" aria-label="筛选时间线和跟进任务" hidden>
-            <div class="task-filter-field"><label for="taskQuery">搜索任务</label><input type="search" id="taskQuery" placeholder="输入任务编号或标题" autocomplete="off"></div>
-            <div class="task-filter-field"><label for="filterStatus">状态</label><select id="filterStatus"><option value="">全部状态</option><option value="todo">未开始</option><option value="doing">进行中</option><option value="blocked">阻塞</option><option value="done">已完成</option></select></div>
-            <div class="task-filter-field"><label for="filterOwner">负责人</label><select id="filterOwner"><option value="">全部负责人</option></select></div>
-            <div class="task-filter-field"><label for="filterMilestone">里程碑</label><select id="filterMilestone"><option value="">全部里程碑</option></select></div>
-            <div class="task-filter-actions"><span id="filterCount" class="empty" role="status"></span><button type="button" id="clearTaskFilters">清空筛选</button><a href="#follow-up">查看日常跟进 ↓</a></div>
+          <div id="timelineStage" class="timeline-stage">
+            <div class="timeline-main">
+              <div id="gantt"></div>
+              <div id="kanbanNotice" class="kanban-notice" role="status" hidden></div>
+              <div id="kanban" class="kanban-board" hidden></div>
+            </div>
+            <div id="detail" class="detail" tabindex="-1"></div>
           </div>
-          </div>
-          <div id="gantt"></div>
-          </div>
-          <div id="detail" class="detail" tabindex="-1"></div>
           <section id="follow-up" class="follow-up" aria-labelledby="follow-up-title" hidden>
             <div class="card-head"><h2 id="follow-up-title">日常跟进</h2><span class="empty">阻塞、逾期和 7 天内到期</span></div>
             <ul id="followUpTasks"></ul>
@@ -140,12 +194,19 @@
         </section>
         <section class="card" id="burndownCard" data-views="overview">
           <div class="card-head">
-            <h2>燃尽趋势</h2>
-            <select id="burndownScope" class="scope-select" aria-label="筛选燃尽图里程碑"><option value="all">全部里程碑</option></select>
+            <h2>数据趋势</h2>
+            <div class="snapshot-controls">
+              <div class="seg" id="overviewChartTabs" role="group" aria-label="切换总览报表">
+                <button type="button" data-chart-tab="burndown" class="on" aria-pressed="true">燃尽趋势</button>
+                <button type="button" data-chart-tab="status" aria-pressed="false">状态分布</button>
+                <button type="button" data-chart-tab="throughput" aria-pressed="false">交付速率</button>
+              </div>
+              <select id="burndownScope" class="scope-select" aria-label="筛选燃尽图里程碑"><option value="all">全部里程碑</option></select>
+            </div>
           </div>
           <div id="burndownSummary" class="burndown-summary"></div>
           <div id="burndownChart" class="burndown-chart"></div>
-          <div class="legend chart-key"><span><i class="sw act"></i>实际</span><span><i class="sw ghost"></i>计划</span></div>
+          <div class="legend chart-key" id="burndownLegend"><span><i class="sw act"></i>实际</span><span><i class="sw ghost"></i>计划</span></div>
         </section>
         <section class="card" id="risk-panel" data-views="overview delivery">
           <div class="card-head">
@@ -158,11 +219,19 @@
           </div>
           <div id="webhookStatus" class="snapshot-result" role="status"></div>
         </section>
-        <section class="card" id="deliveries" data-views="overview delivery"><div class="card-head"><h2>里程碑进度</h2><span class="empty">所有阶段</span></div><div id="milestones"></div></section>
+        <section class="card" id="deliveries" data-views="overview delivery"><div class="card-head"><h2>里程碑进度</h2><div class="snapshot-controls"><div class="seg" id="milestoneViewTabs" role="group" aria-label="切换里程碑展示"><button type="button" data-ms-view="list" class="on" aria-pressed="true">列表</button><button type="button" data-ms-view="chart" aria-pressed="false">对比图</button></div><input type="search" id="milestoneSearch" class="ms-search" placeholder="搜索阶段编号或名称" autocomplete="off"></div></div><div id="milestones"></div></section>
         <section class="card today-actions" id="todayActionCard" data-views="overview" aria-labelledby="today-action-title">
           <div class="card-head">
             <h2 id="today-action-title">今日行动</h2>
-            <select id="todayActionOwner" class="scope-select" aria-label="按负责人筛选今日行动"><option value="">全部负责人</option></select>
+            <select id="todayActionOwner" class="scope-select" multiple data-empty-label="全部负责人" aria-label="按负责人筛选今日行动"></select>
+          </div>
+          <div class="action-group action-group-hitl" id="todayHitlGroup" hidden>
+            <div class="action-group-head"><h3>待人类决策（HITL）</h3><span id="todayHitlCount" class="empty"></span></div>
+            <ul id="todayHitlList" class="action-list"></ul>
+          </div>
+          <div class="action-group">
+            <div class="action-group-head"><h3>进行中</h3><span id="todayDoingCount" class="empty"></span></div>
+            <ul id="todayDoingList" class="action-list"></ul>
           </div>
           <div class="action-group">
             <div class="action-group-head"><h3>需跟进</h3><span id="todayFollowCount" class="empty"></span></div>
@@ -173,7 +242,10 @@
             <ul id="todayReadyList" class="action-list"></ul>
           </div>
         </section>
-        <section class="card" id="loadCard" data-views="capacity"><h2>人员负载<small>每周并行峰值（按计划负责人）</small></h2><div id="load"></div></section>
+        <section class="card" id="loadCard" data-views="capacity">
+          <div class="card-head"><h2>人员负载<small>每周并行峰值（按计划负责人）</small></h2><div class="snapshot-controls"><div class="seg" id="loadViewTabs" role="group" aria-label="切换负载展示"><button type="button" data-load-view="table" class="on" aria-pressed="true">并行热力</button><button type="button" data-load-view="chart" aria-pressed="false">成员分布图</button></div><button type="button" class="btn-sm" id="manageOwnersBtn">管理团队与智能体</button></div></div>
+          <div id="load"></div>
+        </section>
         <section class="card" id="capacityCard" data-views="capacity">
           <div class="card-head"><h2>工时与预估核算</h2><button type="button" class="btn-sm" id="configCapacityBtn">配置日历 / 工时</button></div>
           <div id="capacityMetrics" aria-live="polite"></div>
@@ -184,7 +256,6 @@
               <h2 id="claimsLiveTitle">在岗执行动态与负责人名录<small id="claimsProjectTag">当前项目</small></h2>
             </div>
             <div class="snapshot-controls">
-              <button type="button" class="btn-sm" id="manageRosterBtn">管理负责人名录</button>
               <button type="button" class="btn-sm" id="refreshClaimsBtn">刷新动态</button>
             </div>
           </div>
@@ -229,7 +300,7 @@
     <div id="plannerFields" class="planner-fields" hidden>
       <label>任务编号 <input id="planTaskId" type="text" readonly></label>
       <label>任务标题 <input id="planTaskTitle" type="text" maxlength="120"></label>
-      <label>负责人 <input id="planTaskOwner" type="text" maxlength="60" list="ownerRosterList" placeholder="可从名录选择或直接输入新负责人"></label>
+      <label>负责人 <input id="planTaskOwner" type="text" maxlength="60" list="planOwnerList" placeholder="可从名录选择或直接输入新负责人"></label>
       <div class="picker-field"><label for="planTaskMilestone">所属里程碑</label> <select id="planTaskMilestone"></select></div>
       <div class="field-row">
         <label>计划开始 <input id="planTaskStart" type="date"></label>
@@ -242,6 +313,13 @@
     <div id="execFields">
       <label>状态 <select id="taskStatus"><option value="todo">未开始</option><option value="doing">进行中</option><option value="blocked">阻塞</option><option value="done">已完成</option></select></label>
       <label>进度 (%) <input id="taskProgress" type="number" min="0" max="100" step="1" required></label>
+      <div class="progress-presets" id="taskProgressPresets" role="group" aria-label="快捷进度">
+        <button type="button" class="btn-sm" data-progress-preset="0">0%</button>
+        <button type="button" class="btn-sm" data-progress-preset="25">25%</button>
+        <button type="button" class="btn-sm" data-progress-preset="50">50%</button>
+        <button type="button" class="btn-sm" data-progress-preset="75">75%</button>
+        <button type="button" class="btn-sm" data-progress-preset="100">100%</button>
+      </div>
       <label id="taskActorRow">执行人标识（持有认领锁时必填） <input id="taskExecActor" type="text" maxlength="120" list="ownerRosterList" placeholder="如 codex、antigravity 或成员名（无锁可留空）"></label>
     </div>
     <p id="taskMessage" role="status"></p>
@@ -250,6 +328,61 @@
       <button type="button" id="validatePlan">校验计划</button>
       <button type="button" id="closeTask">取消</button>
       <button type="submit">保存</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="ownersDialog" class="task-dialog owners-dialog" aria-labelledby="ownersTitle">
+  <div class="card-head">
+    <h2 id="ownersTitle">管理团队与智能体</h2>
+    <div class="snapshot-controls">
+      <button type="button" id="importFromTeamBtn">从全局团队导入</button>
+      <button type="button" id="addOwnerBtn">+ 新增成员 / 智能体</button>
+    </div>
+  </div>
+  <ul id="ownersList" class="owners-list" aria-label="当前项目团队与智能体"></ul>
+  <p id="ownersMessage" role="status"></p>
+  <div class="dialog-actions"><button type="button" id="closeOwners">关闭</button></div>
+</dialog>
+
+<dialog id="teamConfigDialog" class="task-dialog m5-wide" aria-labelledby="teamConfigTitle">
+  <form id="teamConfigForm">
+    <h2 id="teamConfigTitle">全局团队与并行上限配置</h2>
+    <p class="empty">保存在工作区 `plan/team.json`，用于跨项目分组、每日并行上限（撞车阈值）与别名归并。</p>
+    <div id="teamConfigList" class="webhook-list team-config-list"></div>
+    <div class="snapshot-controls">
+      <button type="button" id="addTeamMemberBtn">+ 新增成员</button>
+      <button type="button" id="syncTeamFromProjectsBtn">+ 从现有项目导入未配置成员</button>
+    </div>
+    <p id="teamConfigStatus" role="status"></p>
+    <div class="dialog-actions">
+      <button type="button" id="closeTeamConfig">取消</button>
+      <button type="submit" id="saveTeamConfigBtn">保存配置</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="ownerEditDialog" class="task-dialog" aria-labelledby="ownerEditTitle">
+  <form id="ownerEditForm">
+    <h2 id="ownerEditTitle"></h2>
+    <p id="ownerEditSummary"></p>
+    <label id="ownerNameRow"><span id="ownerNameLabel">负责人名称</span><input id="ownerName" type="text" maxlength="60" autocomplete="off" list="ownerNames"></label>
+    <datalist id="ownerNames"></datalist>
+    <label id="ownerRoleRow">角色备注（选填）<input id="ownerRole" type="text" maxlength="60"></label>
+    <div id="ownerProfileRow" class="field-row">
+      <label>成员类型
+        <select id="ownerKind">
+          <option value="human">人类负责人</option>
+          <option value="agent">AI 智能体</option>
+        </select>
+      </label>
+      <label>默认租约 (分钟) <input id="ownerTtl" type="number" min="5" max="1440" value="480"></label>
+    </div>
+    <label id="ownerReasonRow">变更原因（选填）<input id="ownerReason" type="text"></label>
+    <p id="ownerEditMessage" role="status"></p>
+    <div class="dialog-actions">
+      <button type="button" id="closeOwnerEdit">取消</button>
+      <button type="submit" id="saveOwnerEdit">保存</button>
     </div>
   </form>
 </dialog>
@@ -384,6 +517,7 @@
 </dialog>
 
 <datalist id="ownerRosterList"></datalist>
+<datalist id="planOwnerList"></datalist>
 
 <dialog id="handoffDialog" class="task-dialog m5-wide" aria-labelledby="handoffTitle">
   <h2 id="handoffTitle">任务开工说明</h2>
@@ -415,23 +549,6 @@
   </div>
 </dialog>
 
-<dialog id="rosterDialog" class="task-dialog m5-wide" aria-labelledby="rosterDialogTitle">
-  <form id="rosterForm">
-    <h2 id="rosterDialogTitle">管理负责人与智能体名录</h2>
-    <p class="empty">自动聚合 plan.md 计划负责人与历史活跃执行人。可在此维护显示名、分类（人类成员默认 480m 租约 / AI 智能体默认 30m 租约）及新增协同负责人。</p>
-    <div id="rosterList" class="webhook-list"></div>
-    <div class="snapshot-controls">
-      <button type="button" id="addRosterMemberBtn">+ 新增负责人 / 智能体</button>
-      <label><input id="rosterCleanupOrphans" type="checkbox" checked> 保存时清理已删除任务的孤儿租约</label>
-    </div>
-    <p id="rosterDialogStatus" role="status"></p>
-    <div class="dialog-actions">
-      <button type="button" id="closeRosterDialog">取消</button>
-      <button type="submit" id="saveRosterBtn">保存名录</button>
-    </div>
-  </form>
-</dialog>
-
 <dialog id="claimActionDialog" class="task-dialog" aria-labelledby="claimActionTitle">
   <form id="claimActionForm">
     <h2 id="claimActionTitle">任务认领与锁操作</h2>
@@ -459,6 +576,42 @@
     </div>
   </form>
 </dialog>
+
+<dialog id="kanbanStackDialog" class="task-dialog kanban-stack-dialog" aria-labelledby="kanbanStackTitle">
+  <div class="kanban-stack-head">
+    <h2 id="kanbanStackTitle">任务列表</h2>
+    <input type="search" id="kanbanStackSearch" class="kanban-stack-search" placeholder="搜索编号、标题、负责人或阶段" autocomplete="off">
+    <button type="button" id="closeKanbanStack">关闭</button>
+  </div>
+  <div id="kanbanStackGrid" class="kanban-stack-grid"></div>
+  <div id="kanbanStackDetail" class="kanban-stack-detail" aria-live="polite"></div>
+</dialog>
+
+<dialog id="teamStackDialog" class="task-dialog kanban-stack-dialog" aria-labelledby="teamStackTitle">
+  <div class="kanban-stack-head">
+    <h2 id="teamStackTitle">成员任务列表</h2>
+    <input type="search" id="teamStackSearch" class="kanban-stack-search" placeholder="搜索项目、编号或标题" autocomplete="off">
+    <button type="button" id="closeTeamStack">关闭</button>
+  </div>
+  <div id="teamStackGrid" class="kanban-stack-grid"></div>
+  <div id="teamStackDetail" class="kanban-stack-detail" aria-live="polite"></div>
+</dialog>
+
+<dialog id="decisionDialog" class="task-dialog decision-dialog" aria-labelledby="decisionDialogTitle">
+  <div class="decision-dialog-head">
+    <div>
+      <h2 id="decisionDialogTitle">AI 等待人类决策队列（HITL）</h2>
+      <p id="decisionDialogSummary" class="empty"></p>
+    </div>
+    <button type="button" id="closeDecisionDialog" class="btn-sm inspector-close" aria-label="关闭决策弹窗" title="关闭 (Esc)">✕</button>
+  </div>
+  <div class="decision-layout">
+    <div id="decisionList" class="decision-list" role="listbox" aria-label="决策列表"></div>
+    <div id="decisionDetail" class="decision-detail" aria-live="polite"></div>
+  </div>
+</dialog>
+
+<div id="toastStack" class="toast-stack" aria-live="polite" aria-atomic="false"></div>
 
 <script type="module" src="app.js"></script>
 </body>

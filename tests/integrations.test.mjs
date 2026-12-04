@@ -3,12 +3,13 @@ import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { createIntegrationService, createIssueAdapter } from '../server/integrations.mjs';
 import { issueApiBase } from '../server/issue-transport.mjs';
 import { parseFrontMatter, serializePlanMarkdown } from '../scripts/validate-plan.mjs';
 import { mutateClaims } from '../server/claim-service.mjs';
+import { createWorkspaces } from '../server/workspaces.mjs';
 
 const githubConfig = { provider: 'github', apiBase: 'https://api.github.com', repo: 'owner/tasks', enabled: true, token: 'TEST-ONLY-SECRET' };
 const githubIssue = (number, title, state = 'open', labels = [], body = '') => ({ number, title, state, labels, body, html_url: 'https://github.com/owner/tasks/issues/' + number });
@@ -31,6 +32,32 @@ async function fixture(t, transport) {
   const service = createIntegrationService(root, { readPlan, transport, today: () => today });
   return { project, seed, service, readPlan, configFile: join(root, 'plan', 'integrations.json'), changeDate: (date) => { today = date; } };
 }
+
+test('reused workspace IDs cannot read or use the previous registration’s issue configuration', async (t) => {
+  const { project, configFile, seed, service } = await fixture(t, () => assert.fail('unexpected network request'));
+  const root = dirname(dirname(project.planPath));
+  const registryFile = join(root, 'plan', 'workspaces.json');
+  const backup = { ...project, id: 'backup' };
+  writeFileSync(registryFile, JSON.stringify({ default: backup.id, projects: [backup, project] }));
+  // Existing installations have configuration and registry entries keyed by the original project ID.
+  writeFileSync(configFile, JSON.stringify({ projects: { first: { ...githubConfig, issueMap: { 'T-1': { number: 42 } } } } }));
+  const workspaces = createWorkspaces(root);
+  assert.equal(service.get(project).tokenConfigured, true);
+  for (const folder of ['replacement', 'next']) {
+    workspaces.remove(project.id);
+    const repoRoot = join(root, folder);
+    await mkdir(join(repoRoot, 'plan'), { recursive: true });
+    writeFileSync(join(repoRoot, 'plan', 'plan.md'), seed);
+    workspaces.add({ id: project.id, name: folder, repoRoot });
+    const registered = createWorkspaces(root).get(project.id);
+    const config = service.get(registered);
+    assert.deepEqual(service.get(project.id), config);
+    assert.deepEqual([config.repo, config.tokenConfigured, config.enabled, config.issueMap], ['', false, false, {}]);
+    await assert.rejects(service.synchronize(registered, { direction: 'pull', dryRun: true }), { status: 400 });
+    service.save(registered, { ...githubConfig, repo: 'owner/' + folder });
+    assert.equal(service.get(workspaces.get(project.id)).repo, 'owner/' + folder);
+  }
+});
 
 test('pull previews isolate bindings and apply only confirmed fields and dates', async (t) => {
   const remote = [

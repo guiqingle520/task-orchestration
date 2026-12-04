@@ -1,0 +1,146 @@
+<p align="center">
+  <img src="assets/logo.svg" width="72" alt="Task Cockpit Logo">
+</p>
+
+<h1 align="center">任务时间线驾驶舱（Task Cockpit）</h1>
+
+<p align="center">
+  <strong>零依赖本地任务时间线驾驶舱 & AI 智能体协同 MCP 服务</strong><br>
+  直接以仓库内的 <code>plan/plan.md</code> 作为单一事实源，支持人类开发者与多个 AI Coding Agent 协同推进、认领租约与人机决策（HITL）。
+</p>
+
+<p align="center">
+  <a href="README.md">English</a> | <strong>简体中文</strong> ·
+  <a href="docs/USER_MANUAL.md">操作手册</a> ·
+  <a href="docs/PLAN_SPEC.md">计划格式规范</a>
+</p>
+
+---
+
+## 核心亮点与实景预览
+
+- **双主题精密驾驶舱**：支持极客暗黑（默认）与冷白浅色一键切换，时间线顶部紧凑三层控制栏，点击任意任务在右侧展开独立滚动的 **Inspector 结构化抽屉**。
+- **Human-in-the-Loop（HITL）决策队列**：Agent 遇到架构选型、高危变更或规格歧义时调用 `plan_request_decision` 挂起等待；驾驶舱顶栏 HUD 呼吸灯、今日行动置顶与 SSE Toast 实时提醒人类裁决，裁决后通过 `plan_get_decision` 立即唤醒 Agent。
+- **零门槛演示沙盒（`npx task-cockpit --demo`）**：无需建项目、不写当前目录任何文件，秒级拉起含双项目碰撞、认领租约、HITL 待裁决与 Git 时间机器的完整沙盒，退出自动清理。
+
+![暗黑精密驾驶舱：计划时间线与右侧 Inspector 抽屉](docs/images/cockpit-dark-timeline.png)
+
+<details>
+<summary>查看更多界面：HITL 决策弹窗与浅色项目总览</summary>
+
+![HITL 人类决策队列弹窗与 MCP 实时回传载荷预览](docs/images/cockpit-dark-hitl.png)
+
+![浅色冷白模式：项目总览、数据趋势与今日行动置顶 HITL](docs/images/cockpit-light-overview.png)
+
+</details>
+
+---
+
+## 30 秒快速开始
+
+本机仅需 Node.js >= 18 和 npm（**零第三方运行时依赖**，无需 `npm install`）。Git 同步与历史回放需要本机已安装 Git。
+
+### 1. 一键体验完整演示沙盒（零污染）
+
+```sh
+npx task-cockpit --demo
+```
+
+命令会在系统临时目录构造两个动态日期示例项目、AI 认领租约、跨项目并行撞车预警及 2 条待裁决 HITL 请求，并自动在浏览器打开驾驶舱；按 `Ctrl+C` 退出后自动清理。
+
+### 2. 在你自己的仓库中使用
+
+```sh
+npx task-cockpit init
+npx task-cockpit
+```
+
+已有 `plan/plan.md` 时直接运行 `npx task-cockpit` 即可。
+
+### 3. 运行源码仓库（`dev` 分支）
+
+```sh
+git clone --branch dev https://github.com/guiqingle520/task-orchestration.git
+cd task-orchestration
+npm start
+```
+
+默认打开 [http://localhost:5173](http://localhost:5173)；若端口被占用，CLI 会自动顺延可用端口，或通过 `PORT=5196 npm start` 指定端口。
+
+---
+
+## 可以做什么
+
+| 你要做什么 | 从哪里开始 |
+| --- | --- |
+| 响应 AI 的等待决策请求 | 点击顶栏「`⚠ N 待决策`」HUD 胶囊或「项目总览 → 今日行动」置顶的 HITL 分组，在结构化弹窗内选定方案、填写补充指令并确认裁决或驳回重做。 |
+| 看今天该处理什么 | 在「项目总览 → 今日行动」查看待人类决策、进行中（含已认领待更新进度）、需跟进和可开工任务。 |
+| 看排期、看板与关键路径 | 在「计划时间线」使用快捷筛选、多选过滤（按项目持久化），切换**甘特图 / 看板**并拖拽跨列改状态；点击任务展开右侧 Inspector 抽屉；规划者可在「规划模式」改期或「模拟演练」。 |
+| 跟进多个项目、团队负载与交付风险 | 在「跨项目总览」查看各项目进行中／在岗 AI 计数与**跨项目今日行动**聚合；在「团队与负载」查看**跨项目个人负载防撞车**与**每日站会按人视图**；在「里程碑与风险」「负载与工时」查看交付风险与工时核算。 |
+| 交接任务与管理团队名录 | 从任务详情认领或复制开工说明，在「负载与工时」通过「管理团队与智能体」统一维护负责人与 AI 名录；外部 AI 推进任务、认领或发起决策时右上角会弹出 Toast 提醒。 |
+| 回看和分享项目进展 | 用「时间机器」回放 Git 历史，在「报告与集成」导出 Markdown、SVG 或可离线脱敏打开的 HTML。 |
+| 同步外部协作信息 | 用 Git 提交同步任务进度，在「报告与集成」配置 GitHub / GitLab Issue 同步，或在风险页配置 Webhook 预警与周报渠道。 |
+
+逐步操作和全套界面截图见 [操作手册](docs/USER_MANUAL.md)。
+
+---
+
+## 计划与多智能体 MCP 协作
+
+每个项目通过 `plan/plan.md` 开头的 YAML Front Matter 记录项目、里程碑与任务，侧车文件（`claims.json`、`decisions.json`、`owners.json`）均通过跨进程文件锁与原子替换保护。字段与权限规范见 [计划规范](docs/PLAN_SPEC.md)，初始化参考 [计划模板](plan/plan.template.md)。
+
+- **规划者与执行者边界**：规划者维护任务结构、日期和依赖；执行者更新自己任务的 `status`、`progress`、`actualStart`、`actualEnd`。
+- **认领租约与 HITL 闭环**：AI 智能体先通过 `plan_claim_task` 取得租约，遇到架构或高危抉择时调用 `plan_request_decision` 挂起并通过 `plan_get_decision` 轮询人类裁决（`WAIT_FOR_HUMAN` → `RESUME_TASK` / `STOP_AND_REVISE`）。
+- **Git 提交自动同步**：Commit 消息带上任务编号（如 `T-3 60%` 或 `done T-3`），可通过页面「同步 Git」或 `npm run plan:sync` 同步进度（跳过有活跃认领的任务）。
+
+### 接入 MCP（Codex CLI / Antigravity / Claude Code）
+
+```sh
+# 使用 npx（推荐）
+codex mcp add task-orchestration -- npx -y task-cockpit mcp --root "/绝对路径/你的仓库"
+
+# 使用本地源码
+codex mcp add task-orchestration -- node "/绝对路径/task-orchestration/server/mcp.mjs"
+```
+
+也可以直接使用仓库根目录提供的 [mcp_config.json](mcp_config.json)；Antigravity 用户可在根目录运行 `npm run plugin:install`。
+
+#### MCP 工具一览（共 13 个）
+
+| 工具名 | 用途 |
+| --- | --- |
+| `plan_list_projects` | 列出已注册项目及其健康度、总体进度、阻塞与逾期数 |
+| `plan_get_overview` | 查询当前项目总览、需跟进、可开工与过滤任务列表 |
+| `plan_get_task` | 读取单个任务、`expected` 乐观锁快照、验收标准与开工说明 |
+| `plan_validate` | 校验 `plan/plan.md` 格式、日期合法性与无环依赖 |
+| `plan_update_task` | 带并发冲突检查写回执行字段（`status` / `progress` / 实际日期） |
+| `plan_claim_task` | 认领任务并返回租约代次 `leaseId` |
+| `plan_heartbeat_task` | 携带 `leaseId` 续租并更新进度备注 |
+| `plan_release_task` | 正常释放或强制解锁认领租约 |
+| `plan_request_decision` | 发起人类决策请求。默认等待裁决，传入 `blocking: false` 时可在等待答复期间继续工作。 |
+| `plan_get_decision` | 按 `decisionId` 或 `taskId` 读取裁决结果与 `nextAction` |
+| `plan_list_decisions` | 列出项目内 `pending` / `resolved` / 全部决策队列 |
+| `plan_spec` | 读取计划规范、模板与最小四字段示例 |
+| `plan_init` | 在空项目初始化 `plan/plan.md` 并自动注册工作区 |
+
+---
+
+## CLI 与开发命令
+
+| 命令 | 用途 |
+| --- | --- |
+| `npx task-cockpit --demo` | 启动零门槛临时演示沙盒（退出自动清理） |
+| `npx task-cockpit` | 启动本地驾驶舱并自动注册当前目录 |
+| `npx task-cockpit init [--all]` | 初始化 `plan/plan.md`（可选安装 `.githooks` 与 `AGENTS.md`） |
+| `npx task-cockpit check [--fix]` | 校验或规范化计划文件 |
+| `npx task-cockpit sync` | 根据 Git 提交同步任务进度 |
+| `npx task-cockpit mcp --root <dir>` | 启动标准 stdio MCP 服务 |
+| `npm start` | 在源码仓库启动驾驶舱 |
+| `npm run plan:check` | 校验本仓库 `plan/plan.md` |
+| `npm test` | 运行全部自动化测试 |
+
+开始编码前请先遵守 [仓库工作规则](AGENTS.md) 更新排期。认领与协同机制详见 [M9 技术设计](docs/M9_DESIGN.md)。
+
+## License
+
+MIT License
