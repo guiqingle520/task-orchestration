@@ -2,6 +2,7 @@ import { bindProjectWizard } from './project-wizard.js';
 import { compute, previewPlanEdit, simulateDelays, toDay, fromDay } from './metrics.js';
 import { analyzeLoad, buildReport, buildReportSvg, comparePlans, computeBurndown, computeTimelineDiff } from './analysis.js';
 import { installM5Panels } from './m5-panels.js';
+import { installArchivePanel } from './archive-panel.js';
 import { filterTasks, followUpTasks, milestoneDelay, normalizeQuery, readTaskLink, taskLinkUrl } from './m6.js';
 import { closeSearchPicker, enhanceSearchPicker, syncSearchPicker } from './search-picker.js';
 import { installPortfolio } from './portfolio-panel.js';
@@ -367,12 +368,13 @@ $('loadViewTabs')?.addEventListener('click', (e) => {
   if (last) renderLoad(last.m);
 });
 
-function nextTaskId(tasks) {
-  const maxNum = tasks.reduce((max, t) => {
+function nextTaskId(tasks, archiveMeta = last?.archiveMeta) {
+  const activeMax = tasks.reduce((max, t) => {
     const m = /^T-(\d+)$/.exec(t.id);
     return m ? Math.max(max, Number(m[1])) : max;
   }, 0);
-  return `T-${maxNum + 1}`;
+  const archivedMax = Number(archiveMeta?.archivedMaxTaskIdNum || 0);
+  return `T-${Math.max(activeMax, archivedMax) + 1}`;
 }
 
 function openTaskModal(task, isNew = false, prefillReason = '', base = last) {
@@ -381,7 +383,7 @@ function openTaskModal(task, isNew = false, prefillReason = '', base = last) {
   isCreatingTask = isNew;
   editingTask = isNew
     ? {
-        id: nextTaskId(base.data.tasks),
+        id: nextTaskId(base.data.tasks, base.archiveMeta),
         title: '',
         owner: UNASSIGNED,
         milestone: base.data.milestones.at(-1)?.id || 'M1',
@@ -792,7 +794,7 @@ $('splitTaskBtn').addEventListener('click', async () => {
   const e = toDay($('planTaskEnd').value || editingTask.end);
   const mid = s + Math.floor((e - s) / 2);
   const secondStart = Math.min(e, mid + 1);
-  const newId = nextTaskId(base.data.tasks);
+  const newId = nextTaskId(base.data.tasks, base.archiveMeta);
   const baseTitle = ($('planTaskTitle').value || editingTask.title).trim();
   const firstTask = {
     ...editingTask,
@@ -906,6 +908,7 @@ function setPlanAvailable(available) {
   }
   if ($('burndownScope')) $('burndownScope').disabled = !available;
   m5Panels.setAvailable(isWritable ? last : null);
+  archivePanel.setAvailable(isWritable ? last : null);
 }
 
 function clearPlan() {
@@ -947,7 +950,7 @@ function clearPlan() {
     $('claimsLiveEvents').hidden = true;
     $('claimsLiveEvents').open = false;
   }
-  for (const id of ['taskDialog', 'milestoneDialog', 'planEditDialog', 'handoffDialog', 'claimActionDialog', 'syncGitDialog']) if ($(id)?.open) $(id).close();
+  for (const id of ['taskDialog', 'milestoneDialog', 'planEditDialog', 'handoffDialog', 'claimActionDialog', 'syncGitDialog', 'archiveDialog']) if ($(id)?.open) $(id).close();
   for (const id of ['kpis', 'gctrl', 'timelineActions', 'timelineOptions', 'timelineRange', 'gantt', 'detail', 'milestones', 'risks', 'load', 'burndownSummary',
     'burndownChart', 'snapshots', 'simTask', 'simResult', 'snapshotResult', 'reportMessage', 'webhookStatus', 'planGestureMessage', 'followUpTasks', 'todayFollowList', 'todayReadyList',
     'claimsLiveBody', 'claimsLiveEventList', 'ownerRosterList', 'planOwnerList']) {
@@ -1004,7 +1007,7 @@ async function enterTimeMachine() {
     renderDecisionHud();
     resetPlanGesture();
     syncGitPending = null;
-    for (const id of ['taskDialog', 'milestoneDialog', 'planEditDialog', 'webhookDialog', 'syncGitDialog']) if ($(id)?.open) $(id).close();
+    for (const id of ['taskDialog', 'milestoneDialog', 'planEditDialog', 'webhookDialog', 'syncGitDialog', 'archiveDialog']) if ($(id)?.open) $(id).close();
     editingTask = taskEditBase = milestoneEditBase = planConfirmation = null;
     historyCommits = res.commits;
     for (const [hash, frame] of Object.entries(res.frames || {})) historyCache.set(hash, frame);
@@ -1080,9 +1083,12 @@ async function loadHistoryFrame(index) {
   }
   if ($('tmBannerCommit')) $('tmBannerCommit').textContent = `${commit.shortHash} (${commit.date}) - ${commit.subject}`;
   if ($('tmFrameInfo')) {
+    const sizeWarn = liveBackup?.archiveMeta?.largePlanWarning
+      ? ' · <span class="tm-archive-tip">计划体积较大，建议归档早期已完成阶段以恢复全量预加载</span>'
+      : '';
     $('tmFrameInfo').innerHTML = `<span class="tm-badge">${esc(commit.shortHash)}</span>
       <b>${esc(commit.date)}</b> · ${esc(commit.author)} · ${esc(commit.subject)} ·
-      当时进度: <b>${Math.round(commit.overall)}%</b> (${commit.doneCount}/${commit.taskCount} 项完成)`;
+      当时进度: <b>${Math.round(commit.overall)}%</b> (${commit.doneCount}/${commit.taskCount} 项完成)${sizeWarn}`;
   }
 
   const frameDate = commit.date;
@@ -1603,7 +1609,12 @@ document.addEventListener('click', (e) => {
     if (act === 'new-task') { openTaskModal(null, true); return; }
     if (act === 'new-milestone') {
       milestoneEditBase = { ...last };
-      const nextIdx = last.data.milestones.length + 1;
+      const activeMaxMs = last.data.milestones.reduce((max, ms) => {
+        const match = /^M(\d+)$/.exec(ms.id);
+        return match ? Math.max(max, Number(match[1])) : max;
+      }, 0);
+      const archivedMaxMs = Number(last.archiveMeta?.archivedMaxMilestoneIdNum || 0);
+      const nextIdx = Math.max(activeMaxMs, archivedMaxMs) + 1;
       $('msIdInput').value = `M${nextIdx}`;
       $('msNameInput').value = '';
       $('msDueInput').value = last.m.today;
@@ -1616,6 +1627,12 @@ document.addEventListener('click', (e) => {
     if (act === 'today') scrollToTodayNext = true;
     if (act === 'expand') collapsed.clear();
     if (act === 'collapse') collapsed = new Set(ids);
+    if (act === 'collapse-done') {
+      for (const ms of last.data.milestones) {
+        const msTasks = last.data.tasks.filter((t) => t.milestone === ms.id);
+        if (msTasks.length > 0 && msTasks.every((t) => t.status === 'done')) collapsed.add(ms.id);
+      }
+    }
     if (act === 'toggle-time-machine') {
       if (isTimeMachine) exitTimeMachine();
       else void enterTimeMachine();
@@ -1715,6 +1732,7 @@ function updateWorkspaceNav() {
   if ($('team')) $('team').hidden = !teamActive;
   if ($('teamCrumb')) $('teamCrumb').hidden = !teamActive;
   $('singleProjectView').hidden = $('project').hidden = $('plannerToggle').hidden = $('syncGit').hidden = workspaceViewActive;
+  if ($('archiveBtn')) $('archiveBtn').hidden = workspaceViewActive;
   if ($('viewCrumbSep')) $('viewCrumbSep').hidden = workspaceViewActive;
   if ($('viewCrumb')) {
     $('viewCrumb').hidden = workspaceViewActive;
@@ -1774,7 +1792,8 @@ async function refresh(opts) {
     return;
   }
   const refreshed = { projectId: res.projectId || projectId, epoch: workspaceEpoch, data: res.data, revision: res.revision || '',
-    acceptanceByTask: res.acceptanceByTask || {}, commits: res.commits || {}, m: compute(res.data, $('today').value || todayLocal()) };
+    acceptanceByTask: res.acceptanceByTask || {}, commits: res.commits || {}, archiveMeta: res.archiveMeta || null,
+    m: compute(res.data, $('today').value || todayLocal()) };
   if (isTimeMachine) {
     liveBackup = refreshed;
     return;
@@ -2477,7 +2496,7 @@ function renderCtrl() {
   $('timelineActions').innerHTML =
     `<button data-act="today">回到今天</button><button type="button" data-act="toggle-time-machine" class="${isTimeMachine ? 'on' : ''}" aria-pressed="${isTimeMachine}" title="基于 Git 历史切片回放计划演进">时间机器</button>`;
   $('timelineOptions').innerHTML =
-    `<button data-act="expand">全部展开</button><button data-act="collapse">全部折叠</button>` +
+    `<button data-act="expand">全部展开</button><button data-act="collapse">全部折叠</button><button type="button" data-act="collapse-done">折叠已完结阶段</button>` +
     `<label class="ghost-toggle" title="在甘特图上叠加历史基线幽灵条对比排期演变"><input type="checkbox" id="showBaselineGhost" ${showBaselineGhost ? 'checked' : ''}> 叠加基线幽灵条</label>` +
     plannerBtns;
 }
@@ -3532,6 +3551,13 @@ const m5Panels = installM5Panels({
     renderDetail(last.data, last.m);
     if ($('taskDialog')?.open && $('taskIssue') && editingTask && !isCreatingTask) $('taskIssue').innerHTML = m5Panels.issueMarkup(editingTask.id);
   },
+});
+const archivePanel = installArchivePanel({
+  getLive: () => !isTimeMachine && last?.epoch === workspaceEpoch ? last : null,
+  apiUrl,
+  refresh,
+  esc,
+  showToast: (notice) => toastHost.push(notice),
 });
 const portfolio = installPortfolio({
   esc,

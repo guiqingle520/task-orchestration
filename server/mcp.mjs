@@ -15,6 +15,13 @@ import { buildTaskHandoff, readyTasks } from '../web/task-handoff.js';
 import { checkTaskWrite, completeClaim } from './claims.mjs';
 import { mutateClaims, withClaimsSnapshot } from './claim-service.mjs';
 import { getDecisionSnapshot, listDecisionsSnapshot, requestDecision } from './decisions.mjs';
+import {
+  ArchiveError,
+  evaluateArchivableMilestones,
+  getIdWatermark,
+  listArchives,
+  readArchive,
+} from './archive.mjs';
 import { atomicReplaceFile, PlanLockError, revisionOf } from './plan-lock.mjs';
 import { evaluateClaims } from '../web/claims.js';
 
@@ -237,6 +244,31 @@ export const MCP_TOOL_DEFINITIONS = [
       additionalProperties: false,
     },
   },
+  {
+    name: 'plan_list_archives',
+    description: '只读列出指定项目的历史归档批次索引、全局任务编号水位及当前可安全归档的里程碑列表。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        projectId: { type: 'string', description: '项目 ID，默认使用工作区默认项目。' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'plan_get_archive',
+    description: '按归档文件名(name)、批次号(archiveId)或里程碑编号(milestoneId)只读读取历史归档任务与正文摘要。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        projectId: { type: 'string', description: '项目 ID，默认使用工作区默认项目。' },
+        name: { type: 'string', description: '归档文件名，如 2026-12_M1-M10.md。' },
+        archiveId: { type: 'string', description: '归档批次号，如 2026-12_M1-M10。' },
+        milestoneId: { type: 'string', description: '按已归档的里程碑 ID 查找所属批次，如 M1。' },
+      },
+      additionalProperties: false,
+    },
+  },
 ];
 
 const claimActions = new Map([['plan_claim_task', 'claim'], ['plan_heartbeat_task', 'heartbeat'], ['plan_release_task', 'release']]);
@@ -311,6 +343,50 @@ export function createMcpService(rootDir = DEFAULT_ROOT, options = {}) {
     if (name === 'plan_request_decision') return toolOk(requestDecision(project, input));
     if (name === 'plan_get_decision') return toolOk(getDecisionSnapshot(project, input));
     if (name === 'plan_list_decisions') return toolOk({ ok: true, ...listDecisionsSnapshot(project, input) });
+    if (name === 'plan_list_archives') {
+      const snap = readPlanSnapshot(project);
+      const { archiveDir, archives } = listArchives(project.planPath);
+      const watermark = getIdWatermark(project.planPath, snap.data || null);
+      const archivableMilestoneIds = snap.data
+        ? evaluateArchivableMilestones(project.planPath, snap.data).filter((m) => m.eligible).map((m) => m.id)
+        : [];
+      return toolOk({
+        ok: true,
+        projectId: project.id,
+        archiveDir,
+        archives: archives.map((arc) => ({
+          name: arc.name,
+          archiveId: arc.archiveId,
+          archivedAt: arc.archivedAt,
+          milestoneCount: arc.milestoneCount,
+          taskCount: arc.taskCount,
+          maxTaskIdNum: arc.maxTaskIdNum,
+          milestones: arc.milestones,
+          capacitySnapshot: arc.capacitySnapshot,
+        })),
+        watermark,
+        archivableMilestoneIds,
+      });
+    }
+    if (name === 'plan_get_archive') {
+      if (typeof input.name === 'string' && input.name.trim()) {
+        const archive = readArchive(project.planPath, input.name.trim());
+        return toolOk({ ok: true, projectId: project.id, archive });
+      }
+      const { archives } = listArchives(project.planPath);
+      const targetId = typeof input.archiveId === 'string' ? input.archiveId.trim() : '';
+      const targetMs = typeof input.milestoneId === 'string' ? input.milestoneId.trim() : '';
+      if (!targetId && !targetMs) {
+        return toolErr(400, 'INVALID_ARCHIVE_QUERY', '请提供 name、archiveId 或 milestoneId 中的至少一项');
+      }
+      const matched = archives.find((arc) => (targetId && (arc.archiveId === targetId || arc.name === `${targetId}.md`))
+        || (targetMs && arc.milestones.some((ms) => ms.id === targetMs)));
+      if (!matched) {
+        throw new ArchiveError(404, 'ARCHIVE_NOT_FOUND', `找不到匹配的归档记录（${targetId || targetMs}）`);
+      }
+      const archive = readArchive(project.planPath, matched.name);
+      return toolOk({ ok: true, projectId: project.id, archive });
+    }
 
     if (name === 'plan_validate') {
       const snap = readPlanSnapshot(project);

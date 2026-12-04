@@ -22,6 +22,7 @@
     "web/",
     "scripts/validate-plan.mjs",
     "scripts/sync-git-progress.mjs",
+    "scripts/archive-plan.mjs",
     "scripts/install-plugin.mjs",
     "plan/plan.template.md",
     "docs/PLAN_SPEC.md",
@@ -48,6 +49,7 @@
   "scripts": {
     "plan:check": "node scripts/validate-plan.mjs",
     "plan:sync": "node scripts/sync-git-progress.mjs",
+    "plan:archive": "node scripts/archive-plan.mjs",
     "test": "node --test tests/*.test.mjs",
     "start": "node server/server.mjs",
     "mcp": "node server/mcp.mjs",

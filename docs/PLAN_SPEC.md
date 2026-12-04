@@ -39,3 +39,8 @@
 `npx task-cockpit init` 创建初始计划，已有计划时保留原文件。用 `npx task-cockpit spec --minimal` 查看最小示例。任务可简写为 `id`、`title`、`start` 和 `end`，其余执行字段由读取器补默认值。规划多个里程碑时，每项任务还需填写 `milestone`。
 
 `npx task-cockpit check` 只校验。确认要规范化写回时使用 `npx task-cockpit check --fix`。修复会重排 YAML 并移除其中的注释，计划正文会保留。若修复会改动正处于活跃认领的任务，先协调释放。
+
+## 历史归档与编号水位
+- 长期迭代中已完整交付的早期里程碑可通过 `npx task-cockpit archive`（默认预演，加 `--apply` 写入）或驾驶舱「历史归档」归档至 `plan/archive/`（非 `plan.md` 主文件则为 `<dir>/<stem>.archive/`）。
+- 归档后活跃 `plan/plan.md` 仍须保留至少 1 个里程碑与 1 个任务，并保持所有保留任务的依赖合法（已完结的跨边界依赖会在归档时从活跃文件安全裁剪，并在归档快照保留原始 `deps`）。
+- 新增任务 ID（`T-数字`）与里程碑 ID（`M数字`）须扫描 `plan/archive/*.md` 水位，确保全局单调递增、不与已归档或历史 Git 提交编号碰撞。

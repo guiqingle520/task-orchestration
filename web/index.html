@@ -43,6 +43,7 @@
         <button id="reset" title="恢复为真实今天">重置</button>
         <label class="planner-toggle" id="plannerToggle" title="开启后可新建/拆分任务、拖拽调整排期并记录变更原因"><input type="checkbox" id="plannerMode"> 规划模式</label>
         <button id="syncGit" title="扫描 git commit 历史中的任务 ID 并同步进度">同步 Git</button>
+        <button type="button" id="archiveBtn" title="归档早期已完成里程碑或浏览历史归档">历史归档 <span id="archiveBtnBadge" class="archive-btn-badge" hidden></span></button>
         <button type="button" id="decisionHudBtn" class="decision-hud-btn" title="AI 等待人类决策队列 (HITL)" aria-haspopup="dialog" aria-controls="decisionDialog">
           <span class="decision-hud-dot" aria-hidden="true"></span>
           <span id="decisionHudLabel">决策 0</span>
@@ -565,6 +566,12 @@
         </div>
       </details>
     </div>
+    <div class="cap-task-toolbar" role="group" aria-label="筛选工时与故事点任务">
+      <select id="capacityMilestoneFilter" aria-label="按里程碑筛选任务"><option value="">全部里程碑</option></select>
+      <input id="capacityTaskSearch" type="search" placeholder="搜索任务编号或标题" autocomplete="off">
+      <label class="cap-open-filter"><input type="checkbox" id="capacityOnlyOpen"> 仅显示未完成</label>
+      <span id="capacityTaskCount" class="empty" role="status"></span>
+    </div>
     <div class="m5-table-scroll"><table class="load"><thead><tr><th>任务</th><th>故事点 <span class="cal-help-badge" title="衡量任务相对复杂度与工作量的分值（非小时数）；留空默认按 1 有效工作日 = 1 点推算，填 0 保留为 0">?</span></th><th>预估工时</th><th>实际工时</th></tr></thead><tbody id="capacityTaskRows"></tbody></table></div>
     <p id="capacityDialogStatus" role="status"></p>
     <div class="dialog-actions"><button type="button" data-close-m5="capacityDialog">取消</button><button type="submit" id="capacitySave">保存配置</button></div>
@@ -708,6 +715,46 @@
   <div class="dialog-actions">
     <button type="button" id="closeSyncGit">关闭</button>
     <button type="button" id="confirmSyncGit" disabled>确认同步</button>
+  </div>
+</dialog>
+
+<dialog id="archiveDialog" class="task-dialog m5-wide archive-dialog" aria-labelledby="archiveDialogTitle">
+  <div class="archive-dialog-head">
+    <div>
+      <h2 id="archiveDialogTitle">里程碑归档与历史记录</h2>
+      <p id="archiveDialogSubtitle" class="empty"></p>
+    </div>
+    <button type="button" id="closeArchiveDialogTop" class="btn-sm inspector-close" aria-label="关闭归档弹窗" title="关闭 (Esc)">✕</button>
+  </div>
+  <div class="seg archive-tabs" id="archiveTabs" role="group" aria-label="归档功能标签页">
+    <button type="button" data-archive-tab="manage" class="on" aria-pressed="true">归档管理</button>
+    <button type="button" data-archive-tab="history" aria-pressed="false">历史归档</button>
+  </div>
+  <div id="archiveManagePane" class="archive-pane">
+    <div class="archive-toolbar">
+      <div class="archive-toolbar-actions">
+        <button type="button" id="archiveSelectEligible" class="btn-sm">全选可归档</button>
+        <button type="button" id="archiveClearSelect" class="btn-sm">清空选择</button>
+      </div>
+      <div class="archive-toolbar-options">
+        <label><input type="checkbox" id="archiveMoveBody" checked> 迁移匹配正文小节与关联变更记录</label>
+        <label><input type="checkbox" id="archivePruneCrossDeps" checked> 自动裁剪已完成跨阶段依赖</label>
+      </div>
+    </div>
+    <div id="archiveMilestoneList" class="archive-ms-list" role="group" aria-label="选择要归档的里程碑"></div>
+    <div id="archivePreviewBox" class="archive-preview" aria-live="polite"></div>
+    <p id="archiveStatus" role="status"></p>
+    <div class="dialog-actions">
+      <button type="button" id="closeArchiveDialog">关闭</button>
+      <button type="button" id="archiveRunDryRun">刷新预演</button>
+      <button type="button" id="archiveConfirmBtn" disabled>确认归档</button>
+    </div>
+  </div>
+  <div id="archiveHistoryPane" class="archive-pane" hidden>
+    <div class="archive-history-layout">
+      <div id="archiveFileList" class="archive-file-list" role="listbox" aria-label="归档批次列表"></div>
+      <div id="archiveFileDetail" class="archive-file-detail" aria-live="polite"></div>
+    </div>
   </div>
 </dialog>
 

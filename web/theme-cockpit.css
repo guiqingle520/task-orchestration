@@ -1148,3 +1148,40 @@
   border-color: var(--b-strong);
   color: var(--m);
 }
+
+.dashboard[data-theme="dark"] #archiveDialog .archive-ms-item,
+.dashboard[data-theme="dark"] #archiveDialog .archive-preview,
+.dashboard[data-theme="dark"] #archiveDialog .archive-file-btn,
+.dashboard[data-theme="dark"] #archiveDialog .archive-body-pre {
+  background: rgba(255, 255, 255, 0.03);
+  border-color: var(--b);
+}
+.dashboard[data-theme="dark"] #archiveDialog .archive-ms-item.is-selected,
+.dashboard[data-theme="dark"] #archiveDialog .archive-file-btn.on {
+  background: rgba(99, 102, 241, 0.14);
+  border-color: rgba(129, 140, 248, 0.65);
+}
+.dashboard[data-theme="dark"] #archiveDialog .archive-ms-item.is-eligible .archive-ms-reason {
+  color: #34d399;
+}
+.dashboard[data-theme="dark"] #archiveDialog .archive-preview-error {
+  color: #fca5a5;
+}
+.dashboard[data-theme="light"] #archiveDialog .archive-ms-item,
+.dashboard[data-theme="light"] #archiveDialog .archive-preview,
+.dashboard[data-theme="light"] #archiveDialog .archive-file-btn,
+.dashboard[data-theme="light"] #archiveDialog .archive-body-pre {
+  background: #f8fafd;
+  border-color: var(--b);
+}
+.dashboard[data-theme="light"] #archiveDialog .archive-ms-item.is-selected,
+.dashboard[data-theme="light"] #archiveDialog .archive-file-btn.on {
+  background: #eef2ff;
+  border-color: #6366f1;
+}
+.dashboard[data-theme="light"] #archiveDialog .archive-ms-item.is-eligible .archive-ms-reason {
+  color: #059669;
+}
+.dashboard[data-theme="light"] #archiveDialog .archive-preview-error {
+  color: #dc2626;
+}
