@@ -13,7 +13,7 @@
 
 ## 启动与验证
 - 在项目根目录运行 `npm start`,打开 `http://localhost:5173`;可用环境变量 `PORT` 修改端口。
-- 运行 `npm run plan:check` 或 `node scripts/validate-plan.mjs` 校验计划。项目目前没有配置独立的测试脚本;代码变更还应按受影响功能做针对性验证。
+- 运行 `npm run plan:check` 或 `node scripts/validate-plan.mjs` 校验计划；运行 `npm test` 执行全量自动化测试。代码变更后须确保两项均通过。
 - 运行 `npm run plan:archive`（默认预演 `--dry-run`，加 `--apply` 正式写入）可安全归档早期已完成里程碑至 `plan/archive/`，保持活跃 `plan/plan.md` 轻量化；也可通过 MCP 只读工具 `plan_list_archives` / `plan_get_archive` 回溯历史归档。
 - `npm run plan:sync` 会扫描 Git 历史并可能修改 `plan/plan.md`;运行前先确认需要同步,随后校验计划并检查变更。
 - `.githooks/` 提供提交前校验及根据提交消息同步进度的钩子;仅在 Git 配置了 `core.hooksPath=.githooks` 时自动生效。
@@ -26,3 +26,8 @@
 - 只有规划者可以改任务结构、依赖和计划日期,详见 `docs/PLAN_SPEC.md`。
 - 生成或更新计划时,按 `.agents/skills/generate-plan/SKILL.md` 的步骤执行(不支持技能的工具请直接阅读该文件)。
 - git commit 消息须包含任务 ID(如 `T-3 60%`、`done T-3`),可通过 `npm run plan:sync` 或 `.githooks/commit-msg` 自动同步进度到 `plan/plan.md`。
+
+## 发版规则(强制)
+- 每次发版前必须同步更新 `package.json` 版本号与 `CHANGELOG.md` 对应版本条目，并通过 `npm run plan:check`、`npm test` 与 `npm pack --dry-run` 校验。
+- 每次创建 GitHub Release（`vX.Y.Z`）时，**必须编写结构化的中英文版本发布说明**（包含 `Highlights (EN)` 与 `更新亮点（中文）`，列清核心新增、重要改动与问题修复），严禁发布空白或仅含提交列表的 Release。
+- 发版完成后，必须在交付汇报中直接附上完整的版本发布说明，便于核对与对外同步。
