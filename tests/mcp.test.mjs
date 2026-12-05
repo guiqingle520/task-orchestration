@@ -210,7 +210,8 @@ test('M9 stdio claim race and stale generation protection across two MCP process
     "const signal = new Int32Array(new SharedArrayBuffer(4));",
     "let waited = false;",
     "fs.mkdirSync = (path, ...options) => {",
-    "  if (!waited && path === planPath + '.lock') {",
+    "  const norm = (p) => String(p).replace(/\\\\/g, '/').toLowerCase();",
+    "  if (!waited && norm(path) === norm(planPath + '.lock')) {",
     "    waited = true;",
     "    fs.writeFileSync(ready, 'ready');",
     "    const deadline = Date.now() + 5000;",
@@ -221,10 +222,11 @@ test('M9 stdio claim race and stale generation protection across two MCP process
     "};",
     "syncBuiltinESMExports();",
   ].join('\n'));
+  const canonicalRoot = await realpath(root);
   const canonicalPlan = await realpath(planPath);
-  const ready = [join(root, 'ready-a'), join(root, 'ready-b')];
+  const ready = [join(canonicalRoot, 'ready-a'), join(canonicalRoot, 'ready-b')];
   const clients = ready.map((readyPath) => {
-    const child = spawn(process.execPath, ['--require', preload, resolve('server/mcp.mjs'), '--root', root], {
+    const child = spawn(process.execPath, ['--require', preload, resolve('server/mcp.mjs'), '--root', canonicalRoot], {
       stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, M9_CLAIM_BARRIER: JSON.stringify([canonicalPlan, readyPath, barrier]) },
     });
     children.push(child);
