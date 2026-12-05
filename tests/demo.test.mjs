@@ -12,6 +12,7 @@ import { cleanupDemoSandbox, createDemoSandbox } from '../server/demo.mjs';
 import { readDecisions, summarizeDecisions } from '../server/decisions.mjs';
 import { readClaims } from '../server/claims.mjs';
 import { evaluateClaims } from '../web/claims.js';
+import { buildLiveDemoHtml } from '../scripts/build-live-demo.mjs';
 import { readFileSync } from 'node:fs';
 
 test('createDemoSandbox generates valid dynamic-date projects, claims, HITL decisions, and cleans up', async () => {
@@ -107,4 +108,31 @@ test('CLI --demo launches isolated sandbox without touching cwd and serves all c
   assert.ok(teamBody.summary.collisionCount >= 1, 'demo team overview exposes cross-project collision');
 
   assert.match(stdout, /演示沙盒模式/);
+});
+
+test('English --demo sandbox and buildLiveDemoHtml generate clean English plans, HITL decisions, and static demo HTML', () => {
+  const fixedToday = '2030-05-15';
+  const fixedNow = Date.parse('2030-05-15T10:00:00Z');
+  const sandbox = createDemoSandbox({ today: fixedToday, now: fixedNow, initGit: false, lang: 'en' });
+  try {
+    assert.equal(sandbox.lang, 'en');
+    const primaryRaw = readFileSync(sandbox.projects[0].planPath, 'utf8');
+    const parsed = parseFrontMatter(primaryRaw);
+    assert.deepEqual(validate(parsed), []);
+    assert.equal(parsed.milestones[0].name, 'Core Platform & Auth');
+    assert.doesNotMatch(primaryRaw, /[\u4e00-\u9fff]/);
+
+    const decCfg = readDecisions(sandbox.projects[0].planPath);
+    assert.match(decCfg.decisions[0].question, /multi-region OAuth session storage/i);
+    assert.doesNotMatch(JSON.stringify(decCfg.decisions), /[\u4e00-\u9fff]/);
+  } finally {
+    cleanupDemoSandbox(sandbox.rootDir);
+  }
+
+  const html = buildLiveDemoHtml({ today: fixedToday, locale: 'en', theme: 'dark' });
+  assert.match(html, /<html lang="en">/);
+  assert.match(html, /data-theme="dark"/);
+  assert.match(html, /AI SaaS 2\.0 Launch/);
+  assert.match(html, /Task Cockpit Live Preview/);
+  assert.doesNotMatch(html, /离线只读快照|风险预警|人员负载/);
 });

@@ -6,35 +6,39 @@
 
 <p align="center">
   <strong>Zero-dependency local mission control &amp; MCP server for AI coding agents and developers</strong><br>
-  Reads plain-text <code>plan/plan.md</code> as the single source of truth — complete with Gantt, Kanban, Agent Claim Leases, Human-in-the-Loop (HITL) Decision Queue, and a one-command <code>--demo</code> sandbox.
+  Reads plain-text <code>plan/plan.md</code> as the single source of truth — complete with Gantt, Kanban, Agent Claim Leases, Human-in-the-Loop (HITL) Decision Queue, bilingual UI (EN/中文), and a one-command <code>--demo</code> sandbox.
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/npm/v/task-cockpit?color=6366f1&label=npm" alt="npm version">
+  <a href="https://www.npmjs.com/package/task-cockpit"><img src="https://img.shields.io/npm/v/task-cockpit?color=6366f1&label=npm" alt="npm version"></a>
+  <a href="https://github.com/guiqingle520/task-orchestration/actions/workflows/ci.yml"><img src="https://github.com/guiqingle520/task-orchestration/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <img src="https://img.shields.io/badge/dependencies-0-10b981" alt="0 dependencies">
-  <img src="https://img.shields.io/badge/MCP-Ready-38bdf8" alt="MCP Ready">
+  <img src="https://img.shields.io/badge/MCP-15%20Tools-38bdf8" alt="MCP 15 Tools">
   <img src="https://img.shields.io/badge/node-%3E%3D18-339933" alt="Node >= 18">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-8b5cf6" alt="MIT License"></a>
   <a href="README.zh-CN.md"><img src="https://img.shields.io/badge/lang-%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-f59e0b" alt="简体中文"></a>
 </p>
 
 <p align="center">
+  <a href="https://guiqingle520.github.io/task-orchestration/"><strong>▶ Try Live Demo</strong></a> ·
   <strong>English</strong> | <a href="README.zh-CN.md">简体中文</a> ·
   <a href="docs/USER_MANUAL.md">User Manual (ZH)</a> ·
-  <a href="docs/PLAN_SPEC.md">Plan Spec</a>
+  <a href="docs/PLAN_SPEC.md">Plan Spec</a> ·
+  <a href="CHANGELOG.md">Changelog</a>
 </p>
 
 ---
 
 ## Visual Showcase
 
-![Task Cockpit Dark Mode Timeline & Inspector Drawer](docs/images/cockpit-dark-timeline.png)
+![Task Cockpit Dark Mode Timeline & Inspector Drawer](docs/images/en/cockpit-dark-timeline.png)
 
 <details>
 <summary>More screenshots: HITL Human Decision Modal &amp; Precision Light Theme</summary>
 
-![HITL Human Decision Queue Modal with MCP Live Payload Preview](docs/images/cockpit-dark-hitl.png)
+![HITL Human Decision Queue Modal with MCP Live Payload Preview](docs/images/en/cockpit-dark-hitl.png)
 
-![Precision Light Theme Overview with KPIs, Trends, and Pinned HITL Queue](docs/images/cockpit-light-overview.png)
+![Precision Light Theme Overview with KPIs, Trends, and Pinned HITL Queue](docs/images/en/cockpit-light-overview.png)
 
 </details>
 
@@ -47,27 +51,52 @@ Requires **Node.js >= 18** only. **Zero runtime dependencies** — no `npm insta
 ### 1. Try the Instant Demo Sandbox (Zero Side Effects)
 
 ```sh
-npx task-cockpit --demo
+npx task-cockpit --demo --lang en
 ```
 
 Spins up an isolated temporary sandbox in `os.tmpdir()` preloaded with two linked projects, dynamic relative dates, active/stale AI agent leases, cross-project team collisions, Git history frames, and two pending Human-in-the-Loop decisions. Nothing is written to your working directory and everything is cleaned up on exit.
+
+Prefer a zero-install browser preview first? Open the **[Live Interactive Demo](https://guiqingle520.github.io/task-orchestration/)**.
 
 ### 2. Use in Your Own Repository
 
 ```sh
 npx task-cockpit init
-npx task-cockpit
+npx task-cockpit --lang en
 ```
 
-If your repo already has `plan/plan.md`, run `npx task-cockpit` directly.
+If your repo already has `plan/plan.md`, run `npx task-cockpit` directly. You can switch between **EN / 中文** and **Dark / Light** mode at any time in the top bar.
 
 ### 3. Connect AI Agents via MCP
 
-Use [mcp_config.json](mcp_config.json) or register via CLI (Codex CLI / Claude Code / Antigravity):
+Task Cockpit ships a built-in stdio MCP server with **15 tools** for multi-agent planning, lease locking, HITL approvals, and archive lookup.
 
+#### Claude Code
+```sh
+claude mcp add task-orchestration -- npx -y task-cockpit mcp --root "/abs/path/to/your-repo"
+```
+
+#### OpenAI Codex CLI
 ```sh
 codex mcp add task-orchestration -- npx -y task-cockpit mcp --root "/abs/path/to/your-repo"
 ```
+
+#### Cursor / Windsurf / VS Code (Copilot MCP)
+Add to `.cursor/mcp.json`, `.vscode/mcp.json`, or your MCP client config (see also [mcp_config.json](mcp_config.json)):
+
+```json
+{
+  "mcpServers": {
+    "task-orchestration": {
+      "command": "npx",
+      "args": ["-y", "task-cockpit", "mcp", "--root", "/abs/path/to/your-repo"]
+    }
+  }
+}
+```
+
+#### Antigravity
+Run `npm run plugin:install` in the source repo or point your MCP config to [mcp_config.json](mcp_config.json).
 
 ---
 
@@ -76,12 +105,12 @@ codex mcp add task-orchestration -- npx -y task-cockpit mcp --root "/abs/path/to
 - **Markdown Single Source of Truth (`plan/plan.md`)**: Human-readable YAML front matter + acceptance tables live right inside Git alongside your code, validated via schema & cycle-free dependency checks.
 - **Human-in-the-Loop (HITL) Decision Queue**: When an AI coding agent hits an architectural choice, high-risk migration, or spec ambiguity, it calls `plan_request_decision` and pauses (`WAIT_FOR_HUMAN`). A pulsing top-bar HUD pill, pinned Today Actions card, and SSE toast alert the developer to resolve it in a structured modal — returning `RESUME_TASK` or `STOP_AND_REVISE` straight to the agent via `plan_get_decision`.
 - **Multi-Agent Claim Leases**: Agents claim tasks with TTL leases (`plan_claim_task` / `plan_heartbeat_task` / `plan_release_task`) backed by cross-process directory locks and atomic file replacement, preventing two agents from overwriting each other's work.
-- **Precision Dark & Light Cockpit**: Toggle seamlessly between Geek Dark (default) and Linear-inspired Light mode; includes a compact timeline toolbar (with a **Fold Completed Stages** toggle), right-side structured Inspector drawer, drag-and-drop 3D-stacked Kanban board, and what-if delay simulation.
+- **Precision Dark & Light Bilingual Cockpit (`EN / 中文`)**: Toggle seamlessly between Geek Dark (default) and Linear-inspired Light mode, or switch between English and Chinese (`?lang=en|zh` or top-bar toggle). Includes a compact timeline toolbar (with a **Fold Completed Stages** toggle), right-side structured Inspector drawer, drag-and-drop 3D-stacked Kanban board, and what-if delay simulation.
 - **Visual Multi-Region Working Calendar & Workload Filters**: Interactive month-grid calendar editor with one-click regional holiday/makeup-workday presets (`CN`, `HK`, `US`, `UK`, `JP`, `SG`, `DE` for 2026/2027), date-range batch selection, and multi-dimensional workload table filtering.
 - **Atomic Milestone Archiving & MCP Archive Lookup**: Safely archive completed earlier milestones into `plan/archive/*.md` (`npx task-cockpit archive` or the in-app Archive Wizard) while keeping active `plan/plan.md` lean, preserving global task/milestone ID watermarks (`nextTaskId` / `nextMilestoneId`), and exposing read-only `plan_list_archives` / `plan_get_archive` lookup for AI agents.
 - **Git Time Machine & Safe Sync Preview**: Scrub through `plan/plan.md` commit history in read-only playback with baseline ghost bars, or inspect matched commits and task diffs in a **dry-run Sync Git preview dialog** before writing back.
 - **Cross-Project Team Collision Matrix**: Detect daily parallel overload across multiple registered repos and review daily standups grouped by human or AI actor.
-- **Sanitized Offline HTML Export**: Generate a self-contained, CSP-locked static HTML report with optional owner anonymization and internal note/commit stripping.
+- **Sanitized Offline HTML Export**: Generate a self-contained, CSP-locked static HTML report (English or Chinese, Light or Dark) with optional owner anonymization and internal note/commit stripping.
 
 ---
 
@@ -111,8 +140,8 @@ codex mcp add task-orchestration -- npx -y task-cockpit mcp --root "/abs/path/to
 
 | Command | Purpose |
 | --- | --- |
-| `npx task-cockpit --demo` | Launch ephemeral demo sandbox (`--port`, `--no-open`) |
-| `npx task-cockpit` | Start local cockpit and auto-register current directory |
+| `npx task-cockpit --demo [--lang en\|zh]` | Launch ephemeral demo sandbox (`--port`, `--lang`, `--no-open`) |
+| `npx task-cockpit [--lang en\|zh]` | Start local cockpit and auto-register current directory |
 | `npx task-cockpit init [--all]` | Initialize `plan/plan.md` (optionally install `.githooks` & `AGENTS.md`) |
 | `npx task-cockpit check [--fix]` | Validate or normalize `plan/plan.md` |
 | `npx task-cockpit sync` | Sync task status/progress from Git commit messages (`T-3 60%`, `done T-3`) |
@@ -121,10 +150,11 @@ codex mcp add task-orchestration -- npx -y task-cockpit mcp --root "/abs/path/to
 | `npm start` | Start cockpit from source repository |
 | `npm run plan:check` | Validate repository `plan/plan.md` |
 | `npm run plan:archive` | Dry-run archive preview from source repository (pass `-- --apply` to write) |
+| `npm run demo:build` | Build standalone English dark-theme Live Demo HTML (`dist/index.html`) |
 | `npm test` | Run full Node built-in test suite |
 
-See [AGENTS.md](AGENTS.md) for contributor rules, [docs/PLAN_SPEC.md](docs/PLAN_SPEC.md) for plan schema, [docs/M9_DESIGN.md](docs/M9_DESIGN.md) for multi-agent leasing design, and [docs/USER_MANUAL.md](docs/USER_MANUAL.md) for the full Chinese user manual.
+See [CONTRIBUTING.md](CONTRIBUTING.md) to contribute, [AGENTS.md](AGENTS.md) for agent workflow rules, [docs/PLAN_SPEC.md](docs/PLAN_SPEC.md) for plan schema, [docs/M9_DESIGN.md](docs/M9_DESIGN.md) for multi-agent leasing design, and [docs/USER_MANUAL.md](docs/USER_MANUAL.md) for the full Chinese user manual.
 
 ## License
 
-MIT License
+[MIT License](LICENSE)

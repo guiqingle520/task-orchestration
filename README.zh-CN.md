@@ -10,16 +10,26 @@
 </p>
 
 <p align="center">
+  <a href="https://www.npmjs.com/package/task-cockpit"><img src="https://img.shields.io/npm/v/task-cockpit?color=6366f1&label=npm" alt="npm version"></a>
+  <a href="https://github.com/guiqingle520/task-orchestration/actions/workflows/ci.yml"><img src="https://github.com/guiqingle520/task-orchestration/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <img src="https://img.shields.io/badge/dependencies-0-10b981" alt="0 dependencies">
+  <img src="https://img.shields.io/badge/MCP-15%20Tools-38bdf8" alt="MCP 15 Tools">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-8b5cf6" alt="MIT License"></a>
+</p>
+
+<p align="center">
+  <a href="https://guiqingle520.github.io/task-orchestration/"><strong>▶ 在线 Live Demo</strong></a> ·
   <a href="README.md">English</a> | <strong>简体中文</strong> ·
   <a href="docs/USER_MANUAL.md">操作手册</a> ·
-  <a href="docs/PLAN_SPEC.md">计划格式规范</a>
+  <a href="docs/PLAN_SPEC.md">计划格式规范</a> ·
+  <a href="CHANGELOG.md">更新日志</a>
 </p>
 
 ---
 
 ## 核心亮点与实景预览
 
-- **双主题精密驾驶舱**：支持极客暗黑（默认）与冷白浅色一键切换，时间线顶部紧凑三层控制栏（支持「折叠已完结阶段」一键收起已交付里程碑），点击任意任务在右侧展开独立滚动的 **Inspector 结构化抽屉**。
+- **双主题 + 中英双语精密驾驶舱**：支持极客暗黑（默认）与冷白浅色一键切换，并支持顶栏 `EN / 中文` 零依赖双语切换（兼容 `?lang=en|zh`）；时间线顶部紧凑三层控制栏支持「折叠已完结阶段」，点击任意任务在右侧展开独立滚动的 **Inspector 结构化抽屉**。
 - **Human-in-the-Loop（HITL）决策队列**：Agent 遇到架构选型、高危变更或规格歧义时调用 `plan_request_decision` 挂起等待；驾驶舱顶栏 HUD 呼吸灯、今日行动置顶与 SSE Toast 实时提醒人类裁决，裁决后通过 `plan_get_decision` 立即唤醒 Agent。
 - **里程碑原子归档与历史回溯**：长期迭代后可通过顶栏「历史归档」弹窗或 `npx task-cockpit archive` 将早期已完成里程碑原子归档至 `plan/archive/`，保持活跃 `plan/plan.md` 轻量清晰；同时自动扫描历史 ID 水位防止新任务撞号，并通过 `plan_list_archives` / `plan_get_archive` 供 AI 只读回溯。
 - **可视化多地区工作日历与 Git 同步预览**：工时配置支持 7 个国家/地区（`CN` / `HK` / `US` / `UK` / `JP` / `SG` / `DE`，2026/2027）节假日一键导入、可视化月历格子点选及批量区间添加；点击「同步 Git」先弹出 dry-run 差异预览，核对提交与任务变更后再确认写回。
@@ -95,17 +105,20 @@ npm start
 - **认领租约与 HITL 闭环**：AI 智能体先通过 `plan_claim_task` 取得租约，遇到架构或高危抉择时调用 `plan_request_decision` 挂起并通过 `plan_get_decision` 轮询人类裁决（`WAIT_FOR_HUMAN` → `RESUME_TASK` / `STOP_AND_REVISE`）。
 - **Git 提交自动同步**：Commit 消息带上任务编号（如 `T-3 60%` 或 `done T-3`），可通过页面「同步 Git」或 `npm run plan:sync` 同步进度（跳过有活跃认领的任务）。
 
-### 接入 MCP（Codex CLI / Antigravity / Claude Code）
+### 接入 MCP（Claude Code / Codex CLI / Cursor / Windsurf / VS Code / Antigravity）
 
 ```sh
-# 使用 npx（推荐）
+# Claude Code
+claude mcp add task-orchestration -- npx -y task-cockpit mcp --root "/绝对路径/你的仓库"
+
+# Codex CLI（推荐）
 codex mcp add task-orchestration -- npx -y task-cockpit mcp --root "/绝对路径/你的仓库"
 
 # 使用本地源码
 codex mcp add task-orchestration -- node "/绝对路径/task-orchestration/server/mcp.mjs"
 ```
 
-也可以直接使用仓库根目录提供的 [mcp_config.json](mcp_config.json)；Antigravity 用户可在根目录运行 `npm run plugin:install`。
+Cursor / Windsurf / VS Code 可在 `.cursor/mcp.json` 或 `.vscode/mcp.json` 中直接复用 [mcp_config.json](mcp_config.json) 配置；Antigravity 用户可在根目录运行 `npm run plugin:install`。
 
 #### MCP 工具一览（共 15 个）
 
@@ -133,7 +146,7 @@ codex mcp add task-orchestration -- node "/绝对路径/task-orchestration/serve
 
 | 命令 | 用途 |
 | --- | --- |
-| `npx task-cockpit --demo` | 启动零门槛临时演示沙盒（退出自动清理） |
+| `npx task-cockpit --demo [--lang zh\|en]` | 启动零门槛临时演示沙盒（支持 `--lang en` 英文沙盒，退出自动清理） |
 | `npx task-cockpit` | 启动本地驾驶舱并自动注册当前目录 |
 | `npx task-cockpit init [--all]` | 初始化 `plan/plan.md`（可选安装 `.githooks` 与 `AGENTS.md`） |
 | `npx task-cockpit check [--fix]` | 校验或规范化计划文件 |
@@ -145,8 +158,8 @@ codex mcp add task-orchestration -- node "/绝对路径/task-orchestration/serve
 | `npm run plan:archive` | 在源码仓库预演归档（加 `-- --apply` 正式写入） |
 | `npm test` | 运行全部自动化测试 |
 
-开始编码前请先遵守 [仓库工作规则](AGENTS.md) 更新排期。认领与协同机制详见 [M9 技术设计](docs/M9_DESIGN.md)。
+开始编码前请先遵守 [仓库工作规则](AGENTS.md) 更新排期；欢迎阅读 [贡献指南](CONTRIBUTING.md) 参与共建。认领与协同机制详见 [M9 技术设计](docs/M9_DESIGN.md)。
 
 ## License
 
-MIT License
+[MIT License](LICENSE)

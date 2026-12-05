@@ -38,6 +38,7 @@ import { buildReport, computeCapacityMetrics, computeTimelineDiff } from '../web
 const root = join(fileURLToPath(new URL('..', import.meta.url)));
 const configRoot = process.env.TASK_COCKPIT_HOME || root;
 const demoMode = process.env.TASK_COCKPIT_DEMO === '1';
+const demoLang = demoMode ? (process.env.TASK_COCKPIT_DEMO_LANG === 'en' ? 'en' : 'zh') : '';
 const webDir = join(root, 'web');
 const port = Number(process.env.PORT || 5173);
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8' };
@@ -456,7 +457,7 @@ createServer((req, res) => {
         const metrics = compute(loaded.data, today);
         return { ...project, health: metrics.summary.health, overall: metrics.summary.overall, taskCount: loaded.data.tasks.length };
       });
-      return json(res, 200, { default: registry.default, demoMode, projects });
+      return json(res, 200, { default: registry.default, demoMode, ...(demoLang ? { demoLang } : {}), projects });
     } catch (err) { return json(res, 500, { message: err.message }); }
   }
   if (url.pathname === '/api/projects/preflight' && req.method === 'POST') {
@@ -614,7 +615,7 @@ createServer((req, res) => {
     if (existsSync(project.planPath)) watchProject(project);
     const r = loadPlan(project);
     res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
-    return res.end(JSON.stringify({ ...r, projectId: project.id, demoMode, errors: r.data ? validate(r.data) : r.error }));
+    return res.end(JSON.stringify({ ...r, projectId: project.id, demoMode, ...(demoLang ? { demoLang } : {}), errors: r.data ? validate(r.data) : r.error }));
   }
   if (url.pathname === '/api/task' && req.method === 'POST') {
     return withJsonBody(req, res, 16 * 1024, (input) => {

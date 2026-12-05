@@ -28,12 +28,36 @@ function getArg(args, flag) {
   return idx >= 0 && args[idx + 1] && !args[idx + 1].startsWith('-') ? args[idx + 1] : null;
 }
 
-function printHelp() {
+function printHelp(lang = 'zh') {
+  if (String(lang || '').toLowerCase().startsWith('en')) {
+    console.log(`task-cockpit v${readPackageVersion()} — Zero-dependency local mission control & MCP server
+
+Usage:
+  npx task-cockpit [start] [--port 5173] [--lang en|zh] [--no-open]   Start cockpit & register current directory
+  npx task-cockpit --demo [--lang en|zh] [--port 5173] [--no-open]    Launch isolated demo sandbox (auto-cleaned on exit)
+  npx task-cockpit init [options]                                     Initialize plan/plan.md in current directory
+  npx task-cockpit check [plan/plan.md] [--fix]                       Validate plan (--fix normalizes fields on disk)
+  npx task-cockpit sync [--plan plan/plan.md]                         Sync task progress from Git commit history
+  npx task-cockpit archive [--milestones M1,M2] [--apply]             Dry-run or archive completed milestones
+  npx task-cockpit spec [--template|--minimal]                        Print PLAN_SPEC.md, template, or minimal example
+  npx task-cockpit mcp [--root <dir>]                                 Start stdio MCP server (15 tools)
+
+init options:
+  --project <name>     Project name (defaults to folder name)
+  --milestone <name>   First milestone name
+  --due <YYYY-MM-DD>   First milestone due date (defaults to +7 days)
+  --owner <name>       Default task owner (defaults to unassigned)
+  --hooks              Install .githooks (pre-commit validation + commit-msg sync)
+  --agents             Write AGENTS.md rules & .agents/skills/generate-plan skill
+  --all                Enable both --hooks and --agents
+`);
+    return;
+  }
   console.log(`task-cockpit v${readPackageVersion()} — AI 智能体与开发者的任务时间线驾驶舱
 
 用法:
-  npx task-cockpit [start] [--port 5173] [--no-open]   启动驾驶舱并自动接入当前目录
-  npx task-cockpit --demo [--port 5173] [--no-open]    启动零门槛临时演示沙盒（退出自动清理）
+  npx task-cockpit [start] [--port 5173] [--lang zh|en] [--no-open]   启动驾驶舱并自动接入当前目录
+  npx task-cockpit --demo [--lang zh|en] [--port 5173] [--no-open]    启动零门槛临时演示沙盒（退出自动清理）
   npx task-cockpit init [选项]                         在当前项目初始化 plan/plan.md
   npx task-cockpit check [plan/plan.md] [--fix]        校验计划（--fix 自动补齐并规范化字段）
   npx task-cockpit sync [--plan plan/plan.md]          根据 Git 提交历史同步任务进度
@@ -176,7 +200,7 @@ async function runCli() {
     return;
   }
   if (first === '-h' || first === '--help' || first === 'help') {
-    printHelp();
+    printHelp(getArg(args, '--lang') || 'zh');
     return;
   }
 
@@ -256,6 +280,9 @@ async function runCli() {
 
   if (first === 'start' || first === 'demo' || first.startsWith('-')) {
     const isDemo = first === 'demo' || args.includes('--demo');
+    const rawLang = getArg(args, '--lang') || '';
+    const cliLang = rawLang.toLowerCase().startsWith('en') ? 'en' : rawLang.toLowerCase().startsWith('zh') ? 'zh' : '';
+    const demoLang = cliLang || 'zh';
     const cwd = process.cwd();
     const isInsidePkg = resolve(cwd) === resolve(PACKAGE_ROOT);
     const desiredPort = Number(getArg(args, '--port') || process.env.PORT || 5173);
@@ -268,17 +295,21 @@ async function runCli() {
     let url = `http://localhost:${port}`;
 
     if (isDemo) {
-      demoSandbox = createDemoSandbox();
+      demoSandbox = createDemoSandbox({ lang: demoLang });
       configRoot = demoSandbox.homeDir;
       projectRoot = demoSandbox.primaryRepoRoot;
-      url = `http://localhost:${port}/?project=${encodeURIComponent('saas-launch')}`;
-      console.log('★ 演示沙盒模式已启动（不写入当前目录，退出服务后自动清理临时数据）');
+      url = `http://localhost:${port}/?project=${encodeURIComponent('saas-launch')}${cliLang ? `&lang=${cliLang}` : ''}`;
+      console.log(demoLang === 'en'
+        ? '★ Demo Sandbox started (isolated temp workspace, cleaned up automatically on exit)'
+        : '★ 演示沙盒模式已启动（不写入当前目录，退出服务后自动清理临时数据）');
     } else {
       const { projectId, registered } = ensureWorkspaceForCwd(cwd, configRoot);
       if (registered) console.log(`✓ 已自动注册当前项目 (${projectId})`);
-      if (projectId && projectId !== 'default') {
-        url = `http://localhost:${port}/?project=${encodeURIComponent(projectId)}`;
-      }
+      const params = new URLSearchParams();
+      if (projectId && projectId !== 'default') params.set('project', projectId);
+      if (cliLang) params.set('lang', cliLang);
+      const qs = params.toString();
+      if (qs) url = `http://localhost:${port}/?${qs}`;
     }
 
     const serverScript = join(PACKAGE_ROOT, 'server', 'server.mjs');
@@ -290,7 +321,7 @@ async function runCli() {
         PORT: String(port),
         TASK_COCKPIT_HOME: configRoot,
         TASK_COCKPIT_PROJECT_ROOT: projectRoot,
-        ...(isDemo ? { TASK_COCKPIT_DEMO: '1' } : {}),
+        ...(isDemo ? { TASK_COCKPIT_DEMO: '1', TASK_COCKPIT_DEMO_LANG: demoLang } : {}),
       },
     });
     let cleaned = false;
