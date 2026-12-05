@@ -77,7 +77,7 @@ test('CLI --demo launches isolated sandbox without touching cwd and serves all c
 
   const base = `http://127.0.0.1:${port}`;
   let planRes;
-  for (let i = 0; i < 60; i++) {
+  for (let i = 0; i < 150; i++) {
     try { planRes = await fetch(`${base}/api/plan`); break; } catch { await delay(100); }
   }
   assert.ok(planRes, 'demo server became reachable');

@@ -64,7 +64,7 @@
     "plan:sync": "node scripts/sync-git-progress.mjs",
     "plan:archive": "node scripts/archive-plan.mjs",
     "demo:build": "node scripts/build-live-demo.mjs",
-    "test": "node --test tests/*.test.mjs",
+    "test": "node --test",
     "start": "node server/server.mjs",
     "mcp": "node server/mcp.mjs",
     "plugin:install": "node scripts/install-plugin.mjs"
