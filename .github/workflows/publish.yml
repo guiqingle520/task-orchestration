@@ -77,9 +77,9 @@ jobs:
           if [ "${HAS_TOKEN}" = "true" ]; then
             echo "Publishing via NPM_TOKEN with provenance..."
             printf '//registry.npmjs.org/:_authToken=%s\n' "${NODE_AUTH_TOKEN}" > ~/.npmrc
-            npm publish --provenance --access public --registry=https://registry.npmjs.org
+            npm publish --provenance --access public
           else
             echo "Publishing via npm OIDC Trusted Publishing..."
             unset NPM_CONFIG_USERCONFIG NODE_AUTH_TOKEN
-            npm publish --provenance --access public --registry=https://registry.npmjs.org
+            npm publish --access public --loglevel verbose
           fi
