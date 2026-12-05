@@ -14,9 +14,37 @@ function shiftDate(today, offsetDays) {
   return fromDay(toDay(today) + offsetDays);
 }
 
-function buildPrimaryPlan(today) {
+export function normalizeDemoLang(lang) {
+  const raw = String(lang || '').trim().toLowerCase();
+  return raw === 'en' || raw.startsWith('en-') ? 'en' : 'zh';
+}
+
+export function buildDemoPrimaryPlan(today = localToday(), lang = 'zh') {
+  const en = normalizeDemoLang(lang) === 'en';
   const d = (offset) => shiftDate(today, offset);
-  const plan = {
+  const plan = en ? {
+    project: 'AI SaaS 2.0 Launch',
+    milestones: [
+      { id: 'M1', name: 'Core Platform & Auth', due: d(-2) },
+      { id: 'M2', name: 'HITL Queue & Billing Cutover', due: d(8) },
+      { id: 'M3', name: 'Canary Rollout & Launch Review', due: d(15) },
+    ],
+    tasks: [
+      { id: 'T-1', title: 'Multi-tenant data model & RBAC auth', owner: 'alice', milestone: 'M1', start: d(-7), end: d(-5), deps: [], status: 'done', progress: 100, actualStart: d(-7), actualEnd: d(-5) },
+      { id: 'T-2', title: 'Real-time SSE event bus & change broadcast', owner: 'antigravity', milestone: 'M1', start: d(-6), end: d(-4), deps: [], status: 'done', progress: 100, actualStart: d(-6), actualEnd: d(-4) },
+      { id: 'T-3', title: 'Concurrent claim lease locks & sidecar storage', owner: 'codex', milestone: 'M1', start: d(-4), end: d(-2), deps: ['T-1', 'T-2'], status: 'done', progress: 100, actualStart: d(-4), actualEnd: d(-2) },
+      { id: 'T-4', title: 'Multi-project workspace registry & validation', owner: 'antigravity', milestone: 'M1', start: d(-4), end: d(-2), deps: ['T-2'], status: 'done', progress: 100, actualStart: d(-4), actualEnd: d(-2) },
+      { id: 'T-5', title: 'HITL decision queue modal & top-bar HUD pill', owner: 'antigravity', milestone: 'M2', start: d(-2), end: d(2), deps: ['T-3', 'T-4'], status: 'doing', progress: 75, actualStart: d(-2), actualEnd: null },
+      { id: 'T-6', title: 'OAuth 2.1 PKCE multi-region session layer', owner: 'claude-code', milestone: 'M2', start: d(-2), end: d(3), deps: ['T-1'], status: 'doing', progress: 55, actualStart: d(-2), actualEnd: null },
+      { id: 'T-7', title: 'Drop legacy v1_tokens table & switch webhook signing', owner: 'codex', milestone: 'M2', start: d(-1), end: d(2), deps: ['T-3'], status: 'blocked', progress: 30, actualStart: d(-1), actualEnd: null },
+      { id: 'T-8', title: 'Billing ledger reconciliation & quota rate limits', owner: 'alice', milestone: 'M2', start: d(-1), end: d(4), deps: ['T-3'], status: 'doing', progress: 40, actualStart: d(-1), actualEnd: null },
+      { id: 'T-9', title: 'CLI --demo sandbox & sanitized offline HTML tests', owner: 'bob', milestone: 'M2', start: d(1), end: d(4), deps: ['T-4'], status: 'todo', progress: 0, actualStart: null, actualEnd: null },
+      { id: 'T-10', title: 'Canary load test & cross-region latency baseline', owner: 'bob', milestone: 'M2', start: d(6), end: d(8), deps: ['T-5', 'T-6', 'T-7'], status: 'todo', progress: 0, actualStart: null, actualEnd: null },
+      { id: 'T-11', title: 'Pre-launch security audit & rollback drill', owner: 'alice', milestone: 'M3', start: d(9), end: d(11), deps: ['T-8', 'T-10'], status: 'todo', progress: 0, actualStart: null, actualEnd: null },
+      { id: 'T-12', title: 'Release v2.0.0 & publish bilingual docs', owner: 'antigravity', milestone: 'M3', start: d(12), end: d(13), deps: ['T-9', 'T-11'], status: 'todo', progress: 0, actualStart: null, actualEnd: null },
+      { id: 'T-13', title: 'Week-1 production monitoring & post-launch archive', owner: 'bob', milestone: 'M3', start: d(14), end: d(15), deps: ['T-12'], status: 'todo', progress: 0, actualStart: null, actualEnd: null },
+    ],
+  } : {
     project: 'AI SaaS 2.0 Launch',
     milestones: [
       { id: 'M1', name: '核心底座与鉴权', due: d(-2) },
@@ -39,16 +67,32 @@ function buildPrimaryPlan(today) {
       { id: 'T-13', title: '线上首周监控巡检与复盘归档', owner: 'bob', milestone: 'M3', start: d(14), end: d(15), deps: ['T-12'], status: 'todo', progress: 0, actualStart: null, actualEnd: null },
     ],
   };
-  const body = `---\nproject: ${plan.project}\n---\n\n# 计划说明\n\n演示沙盒示例项目（AI SaaS 2.0 Launch），所有日期均相对于启动当天动态生成。\n\n| 任务 | 验收标准 |\n|---|---|\n| T-5 | 顶栏 HUD、今日行动置顶、结构化裁决弹窗与 MCP 实时回传全链路联调通过 |\n| T-6 | 多区域 OAuth 会话选型确认后完成 PKCE 回调与吊销集成测试 |\n| T-7 | 高危迁表审批通过后完成 Webhook 验签切换与回滚脚本校验 |\n| T-9 | --demo 沙盒退出自动清理临时目录且离线 HTML 脱敏导出无泄漏 |\n`;
+  const body = en
+    ? `---\nproject: ${plan.project}\n---\n\n# Plan Notes\n\nInteractive demo sandbox project (AI SaaS 2.0 Launch). All dates are shifted dynamically relative to today.\n\n| Task | Acceptance Criteria |\n|---|---|\n| T-5 | Top-bar HUD pill, pinned Today Actions card, structured HITL modal, and MCP live payload verified end-to-end |\n| T-6 | PKCE callback & revocation integration tests pass after multi-region session architecture choice |\n| T-7 | Webhook signing cutover and rollback script verified after high-risk table drop approval |\n| T-9 | --demo sandbox cleans up temp files on exit and sanitized offline HTML leaks no private notes |\n`
+    : `---\nproject: ${plan.project}\n---\n\n# 计划说明\n\n演示沙盒示例项目（AI SaaS 2.0 Launch），所有日期均相对于启动当天动态生成。\n\n| 任务 | 验收标准 |\n|---|---|\n| T-5 | 顶栏 HUD、今日行动置顶、结构化裁决弹窗与 MCP 实时回传全链路联调通过 |\n| T-6 | 多区域 OAuth 会话选型确认后完成 PKCE 回调与吊销集成测试 |\n| T-7 | 高危迁表审批通过后完成 Webhook 验签切换与回滚脚本校验 |\n| T-9 | --demo 沙盒退出自动清理临时目录且离线 HTML 脱敏导出无泄漏 |\n`;
   const markdown = serializePlanMarkdown(plan, body);
   const errors = validate(parseFrontMatter(markdown));
   if (errors.length) throw new Error(`Demo primary plan invalid: ${errors.join('; ')}`);
   return { plan, markdown, body };
 }
 
-function buildSecondaryPlan(today) {
+function buildSecondaryPlan(today, lang = 'zh') {
+  const en = normalizeDemoLang(lang) === 'en';
   const d = (offset) => shiftDate(today, offset);
-  const plan = {
+  const plan = en ? {
+    project: 'Mobile SDK v3',
+    milestones: [
+      { id: 'M1', name: 'SDK Core Refactor', due: d(4) },
+      { id: 'M2', name: 'iOS & Android Release', due: d(12) },
+    ],
+    tasks: [
+      { id: 'T-1', title: 'Align iOS & Android auth SDK protocol', owner: 'alice', milestone: 'M1', start: d(-5), end: d(-3), deps: [], status: 'done', progress: 100, actualStart: d(-5), actualEnd: d(-3) },
+      { id: 'T-2', title: 'Integrate OAuth PKCE mobile client adapter', owner: 'claude-code', milestone: 'M1', start: d(-1), end: d(3), deps: ['T-1'], status: 'doing', progress: 50, actualStart: d(-1), actualEnd: null },
+      { id: 'T-3', title: 'Offline queue resume & local encryption', owner: 'bob', milestone: 'M1', start: d(1), end: d(4), deps: ['T-1'], status: 'todo', progress: 0, actualStart: null, actualEnd: null },
+      { id: 'T-4', title: 'Cross-platform benchmark & flaky-network suite', owner: 'alice', milestone: 'M2', start: d(5), end: d(8), deps: ['T-2', 'T-3'], status: 'todo', progress: 0, actualStart: null, actualEnd: null },
+      { id: 'T-5', title: 'Publish CocoaPods & Maven artifacts', owner: 'bob', milestone: 'M2', start: d(9), end: d(12), deps: ['T-4'], status: 'todo', progress: 0, actualStart: null, actualEnd: null },
+    ],
+  } : {
     project: 'Mobile SDK v3',
     milestones: [
       { id: 'M1', name: 'SDK 核心重构', due: d(4) },
@@ -62,13 +106,17 @@ function buildSecondaryPlan(today) {
       { id: 'T-5', title: '发布 CocoaPods 与 Maven 制品', owner: 'bob', milestone: 'M2', start: d(9), end: d(12), deps: ['T-4'], status: 'todo', progress: 0, actualStart: null, actualEnd: null },
     ],
   };
-  const markdown = serializePlanMarkdown(plan, `---\nproject: ${plan.project}\n---\n\n# 计划说明\n\n演示沙盒副项目（Mobile SDK v3），用于展示跨项目总览与人员并发撞车预警。\n`);
+  const notes = en
+    ? `---\nproject: ${plan.project}\n---\n\n# Plan Notes\n\nSecondary demo sandbox project (Mobile SDK v3) showcasing portfolio health and cross-project collision alerts.\n`
+    : `---\nproject: ${plan.project}\n---\n\n# 计划说明\n\n演示沙盒副项目（Mobile SDK v3），用于展示跨项目总览与人员并发撞车预警。\n`;
+  const markdown = serializePlanMarkdown(plan, notes);
   const errors = validate(parseFrontMatter(markdown));
   if (errors.length) throw new Error(`Demo secondary plan invalid: ${errors.join('; ')}`);
   return { plan, markdown };
 }
 
-function seedPrimaryClaims(now) {
+function seedPrimaryClaims(now, lang = 'zh') {
+  const en = normalizeDemoLang(lang) === 'en';
   const iso = (offsetMs) => new Date(now + offsetMs).toISOString();
   const claims = {
     'T-6': {
@@ -81,7 +129,9 @@ function seedPrimaryClaims(now) {
       ttlMinutes: 30,
       heartbeatAt: iso(-6 * 60_000),
       expiresAt: iso(24 * 60_000),
-      note: '正在实现 OAuth PKCE 回调与多区域会话层，等待 DEC-1 架构选型裁决',
+      note: en
+        ? 'Implementing OAuth PKCE callback & multi-region session layer; paused for DEC-1 architecture choice'
+        : '正在实现 OAuth PKCE 回调与多区域会话层，等待 DEC-1 架构选型裁决',
     },
     'T-5': {
       taskId: 'T-5',
@@ -93,7 +143,9 @@ function seedPrimaryClaims(now) {
       ttlMinutes: 30,
       heartbeatAt: iso(-11 * 60_000),
       expiresAt: iso(19 * 60_000),
-      note: '已完成 HITL 顶栏胶囊与 SSE 实时推送联调，正在核验双主题细节',
+      note: en
+        ? 'Wired HITL top-bar HUD pill & SSE live alerts; polishing dual-theme visual states'
+        : '已完成 HITL 顶栏胶囊与 SSE 实时推送联调，正在核验双主题细节',
     },
     'T-7': {
       taskId: 'T-7',
@@ -105,7 +157,9 @@ function seedPrimaryClaims(now) {
       ttlMinutes: 30,
       heartbeatAt: iso(-44 * 60_000),
       expiresAt: iso(-14 * 60_000),
-      note: '已完成 v1_tokens 迁移脚本草案，等待 DEC-2 高危变更审批（租约已超时，可接管）',
+      note: en
+        ? 'Drafted v1_tokens migration SQL; waiting on DEC-2 high-risk approval (lease expired, safe to take over)'
+        : '已完成 v1_tokens 迁移脚本草案，等待 DEC-2 高危变更审批（租约已超时，可接管）',
     },
   };
   return {
@@ -127,12 +181,78 @@ function seedPrimaryClaims(now) {
   };
 }
 
-function seedPrimaryDecisions(now) {
+function seedPrimaryDecisions(now, lang = 'zh') {
+  const en = normalizeDemoLang(lang) === 'en';
   const iso = (offsetMs) => new Date(now + offsetMs).toISOString();
   return {
     version: 1,
     nextSeq: 4,
-    decisions: [
+    decisions: en ? [
+      {
+        id: 'DEC-1',
+        taskId: 'T-6',
+        actor: 'claude-code',
+        kind: 'choice',
+        risk: 'normal',
+        question: 'Which architecture should we use for multi-region OAuth session storage?',
+        context: 'Primary DB is in us-east while APAC and EU edge nodes require sub-10ms verification and instant token revocation. Select the rollout strategy.',
+        options: [
+          { id: 'opt-jwt', label: 'Stateless short-lived JWT + Refresh rotation', desc: 'Zero cross-region cache dependency, up to 5-min revocation window.' },
+          { id: 'opt-redis', label: 'Global Redis session store + read replicas', desc: 'Instant force-logout and session audit, adds cross-region replica ops.' },
+          { id: 'opt-hybrid', label: 'Edge JWT + Bloom revocation broadcast (Recommended)', desc: '0ms local verification with <3s global ban propagation; isolated to auth middleware.' },
+        ],
+        filesTouched: ['server/auth/session.mjs', 'server/auth/oauth.mjs', 'docs/AUTH_ADR.md'],
+        blocking: true,
+        status: 'pending',
+        selectedOption: null,
+        humanNote: '',
+        resolvedBy: null,
+        createdAt: iso(-12 * 60_000),
+        resolvedAt: null,
+      },
+      {
+        id: 'DEC-2',
+        taskId: 'T-7',
+        actor: 'codex',
+        kind: 'approval',
+        risk: 'high',
+        question: 'Approve dropping legacy v1_tokens table and cutting over webhook signature verification?',
+        context: 'Telemetry shows ~0.3% of legacy SDK traffic still sent v1_tokens over the past 7 days. Direct DROP TABLE is irreversible — approve migration policy.',
+        options: [
+          { id: 'opt-shadow-14d', label: 'Shadow dual-write for 14 days before drop (Safer)', desc: 'Keep read-only archive and log deprecation alerts to avoid breaking legacy clients.' },
+          { id: 'opt-backup-drop', label: 'Cold backup then execute DROP TABLE immediately', desc: 'Clears tech debt right away, but legacy SDK calls immediately receive HTTP 401.' },
+        ],
+        filesTouched: ['migrations/012_drop_v1_tokens.sql', 'server/billing/webhook.mjs'],
+        blocking: true,
+        status: 'pending',
+        selectedOption: null,
+        humanNote: '',
+        resolvedBy: null,
+        createdAt: iso(-26 * 60_000),
+        resolvedAt: null,
+      },
+      {
+        id: 'DEC-3',
+        taskId: 'T-4',
+        actor: 'antigravity',
+        kind: 'choice',
+        risk: 'normal',
+        question: 'How should open cockpit tabs sync when the workspace registry changes?',
+        context: 'Ensure CLI and browser project switches stay consistent across all open tabs.',
+        options: [
+          { id: 'opt-sse', label: 'Broadcast refresh over existing /api/events SSE stream', desc: 'Zero extra connections; unified with plan change listeners.' },
+          { id: 'opt-poll', label: 'Poll /api/projects every 10 seconds', desc: 'Simplest implementation, up to 10s propagation lag.' },
+        ],
+        filesTouched: ['server/workspaces.mjs', 'server/server.mjs'],
+        blocking: true,
+        status: 'approved',
+        selectedOption: 'opt-sse',
+        humanNote: 'Reuse SSE stream and keep 2.5s debounce after local writes.',
+        resolvedBy: 'alice',
+        createdAt: iso(-110 * 60_000),
+        resolvedAt: iso(-90 * 60_000),
+      },
+    ] : [
       {
         id: 'DEC-1',
         taskId: 'T-6',
@@ -207,7 +327,8 @@ function seedPrimaryDecisions(now) {
   };
 }
 
-function seedPrimaryGitHistory(repoRoot, { plan, body, finalMarkdown }, today) {
+function seedPrimaryGitHistory(repoRoot, { plan, body, finalMarkdown }, today, lang = 'zh') {
+  const en = normalizeDemoLang(lang) === 'en';
   try {
     const git = (args, dateStr) => execFileSync(
       'git',
@@ -233,7 +354,7 @@ function seedPrimaryGitHistory(repoRoot, { plan, body, finalMarkdown }, today) {
 
     writeFileSync(join(repoRoot, '.gitignore'), 'plan/claims.json\nplan/decisions.json\nplan/owners.json\nplan/capacity.json\n', 'utf8');
     git(['init', '-q'], `${d(-7)}T09:00:00+08:00`);
-    commitAt(-7, '建立 AI SaaS 2.0 初始计划', snapshot({}), true);
+    commitAt(-7, en ? 'chore(plan): initialize AI SaaS 2.0 launch plan' : '建立 AI SaaS 2.0 初始计划', snapshot({}), true);
     commitAt(-4, 'done T-1 T-2', snapshot({
       'T-1': { status: 'done', progress: 100, actualStart: d(-7), actualEnd: d(-5) },
       'T-2': { status: 'done', progress: 100, actualStart: d(-6), actualEnd: d(-4) },
@@ -253,7 +374,9 @@ function seedPrimaryGitHistory(repoRoot, { plan, body, finalMarkdown }, today) {
   }
 }
 
-export function createDemoSandbox({ today = localToday(), now = Date.now(), initGit = true } = {}) {
+export function createDemoSandbox({ today = localToday(), now = Date.now(), initGit = true, lang = 'zh' } = {}) {
+  const demoLang = normalizeDemoLang(lang);
+  const en = demoLang === 'en';
   const rootDir = realpathSync(mkdtempSync(join(tmpdir(), 'task-cockpit-demo-')));
   const homeDir = join(rootDir, 'home');
   const homePlanDir = join(homeDir, 'plan');
@@ -269,16 +392,16 @@ export function createDemoSandbox({ today = localToday(), now = Date.now(), init
   const primaryPlanPath = join(primaryRepoRoot, 'plan', 'plan.md');
   const secondaryPlanPath = join(secondaryRepoRoot, 'plan', 'plan.md');
 
-  const primary = buildPrimaryPlan(today);
-  const secondary = buildSecondaryPlan(today);
+  const primary = buildDemoPrimaryPlan(today, demoLang);
+  const secondary = buildSecondaryPlan(today, demoLang);
 
   writeFileSync(primaryPlanPath, primary.markdown, 'utf8');
   writeFileSync(secondaryPlanPath, secondary.markdown, 'utf8');
-  writeFileSync(join(primaryRepoRoot, 'plan', 'claims.json'), JSON.stringify(seedPrimaryClaims(now), null, 2) + '\n', 'utf8');
-  writeFileSync(join(primaryRepoRoot, 'plan', 'decisions.json'), JSON.stringify(seedPrimaryDecisions(now), null, 2) + '\n', 'utf8');
+  writeFileSync(join(primaryRepoRoot, 'plan', 'claims.json'), JSON.stringify(seedPrimaryClaims(now, demoLang), null, 2) + '\n', 'utf8');
+  writeFileSync(join(primaryRepoRoot, 'plan', 'decisions.json'), JSON.stringify(seedPrimaryDecisions(now, demoLang), null, 2) + '\n', 'utf8');
 
   if (initGit) {
-    seedPrimaryGitHistory(primaryRepoRoot, { plan: primary.plan, body: primary.body, finalMarkdown: primary.markdown }, today);
+    seedPrimaryGitHistory(primaryRepoRoot, { plan: primary.plan, body: primary.body, finalMarkdown: primary.markdown }, today, demoLang);
   }
 
   const projects = [
@@ -290,8 +413,8 @@ export function createDemoSandbox({ today = localToday(), now = Date.now(), init
   writeFileSync(join(homePlanDir, 'team.json'), JSON.stringify({
     version: 1,
     members: [
-      { id: 'alice', label: 'Alice', group: '后端', kind: 'human', dailyLimit: 2, defaultTtlMinutes: 480, aliases: [] },
-      { id: 'bob', label: 'Bob', group: '测试', kind: 'human', defaultTtlMinutes: 480, aliases: [] },
+      { id: 'alice', label: 'Alice', group: en ? 'Backend' : '后端', kind: 'human', dailyLimit: 2, defaultTtlMinutes: 480, aliases: [] },
+      { id: 'bob', label: 'Bob', group: en ? 'QA' : '测试', kind: 'human', defaultTtlMinutes: 480, aliases: [] },
       { id: 'claude-code', label: 'claude-code', group: 'AI', kind: 'agent', dailyLimit: 1, defaultTtlMinutes: 30, aliases: [] },
       { id: 'antigravity', label: 'antigravity', group: 'AI', kind: 'agent', dailyLimit: 1, defaultTtlMinutes: 30, aliases: [] },
       { id: 'codex', label: 'codex', group: 'AI', kind: 'agent', dailyLimit: 1, defaultTtlMinutes: 30, aliases: [] },
@@ -304,6 +427,7 @@ export function createDemoSandbox({ today = localToday(), now = Date.now(), init
     primaryRepoRoot,
     secondaryRepoRoot,
     projects,
+    lang: demoLang,
   };
 }
 

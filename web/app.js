@@ -16,6 +16,14 @@ import { defaultClaimTtl, inferActorKind } from './claims.js';
 import { groupKanbanTasks, kanbanStatusTransition } from './kanban.js';
 import { diffExternalClaimUpdates, diffExternalDecisionUpdates, diffExternalTaskUpdates, installToastHost } from './toast.js';
 import {
+  applyServerLocaleHint,
+  getLocale,
+  initLocale,
+  installI18nObserver,
+  setLocale,
+  translateDomTree,
+} from './i18n.js';
+import {
   computeMemberWorkload,
   computeStatusBreakdown,
   computeThroughput,
@@ -32,9 +40,12 @@ const RH = 52;
 const STATUS = { todo: '未开始', doing: '进行中', done: '已完成', blocked: '阻塞' };
 const renderedMarkup = new WeakMap();
 function renderMarkup(el, markup) {
-  if (renderedMarkup.get(el) === markup) return;
+  const locale = getLocale();
+  const key = `${locale}\0${markup}`;
+  if (renderedMarkup.get(el) === key) return;
   el.innerHTML = markup;
-  renderedMarkup.set(el, markup);
+  if (locale === 'en') translateDomTree(el, 'en');
+  renderedMarkup.set(el, key);
 }
 
 let last = null;      // 最近一次 { data, revision, commits, m }
@@ -302,14 +313,20 @@ function applyDashboardTheme(theme, persist = false) {
   const btn = $('themeToggle');
   if (btn) {
     const isDark = next === 'dark';
-    btn.textContent = isDark ? '☀ 浅色' : '☾ 暗黑';
+    const isEn = getLocale() === 'en';
+    btn.textContent = isDark ? (isEn ? '☀ Light' : '☀ 浅色') : (isEn ? '☾ Dark' : '☾ 暗黑');
     btn.setAttribute?.('aria-pressed', String(isDark));
-    btn.title = isDark ? '切换到浅色模式' : '切换到暗黑驾驶舱模式';
+    btn.title = isDark
+      ? (isEn ? 'Switch to light mode' : '切换到浅色模式')
+      : (isEn ? 'Switch to dark cockpit mode' : '切换到暗黑驾驶舱模式');
   }
   if (persist && typeof localStorage !== 'undefined') {
     try { localStorage.setItem(THEME_STORAGE_KEY, next); } catch {}
   }
 }
+
+initLocale();
+installI18nObserver();
 
 (() => {
   let saved = '';
@@ -325,6 +342,17 @@ function applyDashboardTheme(theme, persist = false) {
 $('themeToggle')?.addEventListener('click', () => {
   const current = document?.body?.dataset?.theme === 'light' ? 'light' : 'dark';
   applyDashboardTheme(current === 'dark' ? 'light' : 'dark', true);
+});
+
+$('langToggle')?.addEventListener('click', () => {
+  const next = getLocale() === 'en' ? 'zh' : 'en';
+  setLocale(next, { persist: true });
+  applyDashboardTheme(document?.body?.dataset?.theme === 'light' ? 'light' : 'dark', false);
+  if (last) renderAll(false);
+  renderDecisionHud();
+  if ($('decisionDialog')?.open) renderDecisionDialog();
+  if (portfolioActive) void portfolio.refresh($('today')?.value || todayLocal());
+  if (teamActive) void teamPanel.refresh($('today')?.value || todayLocal());
 });
 
 function syncChartTabGroup(container, attr, activeVal) {
@@ -884,7 +912,7 @@ async function refreshProjects() {
   try {
     const res = await (await fetch('/api/projects')).json();
     if (portfolioActive || teamActive || sequence !== projectsSequence || !Array.isArray(res.projects)) return;
-    syncDemoBanner(res.demoMode);
+    syncDemoBanner(res.demoMode, res.demoLang);
     syncProjectOptions(res);
   } catch { /* 单项目回退 */ }
 }
@@ -1780,7 +1808,7 @@ async function refresh(opts) {
     return;
   }
   if (sequence !== refreshSequence) return;
-  syncDemoBanner(res.demoMode);
+  syncDemoBanner(res.demoMode, res.demoLang);
   showErrors(res.errors?.length ? res.errors : res.message ? [res.message] : []);
   if (!res.data || !Array.isArray(res.data.tasks) || res.errors?.length) {
     if (!isTimeMachine) {
@@ -3822,9 +3850,18 @@ bindEventsStream();
 // 监听不可用时仍可恢复更新。
 setInterval(refresh, 5000);
 
-function syncDemoBanner(isDemo) {
+function syncDemoBanner(isDemo, demoLang) {
   if (typeof isDemo === 'boolean') demoModeActive = isDemo;
   if ($('demoBanner')) $('demoBanner').hidden = !demoModeActive;
+  if (demoLang) {
+    const prev = getLocale();
+    const next = applyServerLocaleHint(demoLang);
+    if (next !== prev) {
+      applyDashboardTheme(document?.body?.dataset?.theme === 'light' ? 'light' : 'dark', false);
+      if (last) renderAll(false);
+      renderDecisionHud();
+    }
+  }
 }
 
 function formatDecisionWait(iso) {

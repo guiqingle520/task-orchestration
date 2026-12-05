@@ -1,6 +1,6 @@
 {
   "name": "task-cockpit",
-  "version": "1.8.0",
+  "version": "1.9.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/guiqingle520/task-orchestration.git"
@@ -34,22 +34,36 @@
     "mcp_config.json",
     "README.md",
     "README.zh-CN.md",
+    "CHANGELOG.md",
+    "LICENSE",
     "AGENTS.md",
     "docs/M9_DESIGN.md"
   ],
   "keywords": [
-    "gantt",
-    "roadmap",
-    "project-management",
     "mcp",
+    "mcp-server",
+    "model-context-protocol",
     "ai-agent",
+    "agent-orchestration",
+    "claude-code",
+    "codex",
+    "cursor",
+    "human-in-the-loop",
+    "hitl",
+    "gantt",
+    "kanban",
+    "roadmap",
+    "timeline",
     "markdown",
+    "project-management",
+    "zero-dependency",
     "task-orchestration"
   ],
   "scripts": {
     "plan:check": "node scripts/validate-plan.mjs",
     "plan:sync": "node scripts/sync-git-progress.mjs",
     "plan:archive": "node scripts/archive-plan.mjs",
+    "demo:build": "node scripts/build-live-demo.mjs",
     "test": "node --test tests/*.test.mjs",
     "start": "node server/server.mjs",
     "mcp": "node server/mcp.mjs",

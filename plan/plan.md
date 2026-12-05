@@ -7,6 +7,9 @@ milestones:
   - id: M27
     name: 文档体系同步（中英文 README 与操作手册截图全量更新）
     due: 2026-12-05
+  - id: M28
+    name: 开源社区基建、国际化双语体验与 GitHub Pages 在线演示
+    due: 2026-12-11
 tasks:
   - id: T-120
     title: 实现里程碑归档核心引擎、ID 水位扫描、Sidecar 清理与 CLI
@@ -85,6 +88,61 @@ tasks:
     progress: 100
     actualStart: 2026-12-04
     actualEnd: 2026-12-04
+  - id: T-127
+    title: 补齐开源仓库基建与 CI（LICENSE、CHANGELOG、CONTRIBUTING、Issue/PR 模板与 GitHub Actions）
+    owner: antigravity
+    milestone: M28
+    start: 2026-12-07
+    end: 2026-12-08
+    deps: []
+    status: done
+    progress: 100
+    actualStart: 2026-12-05
+    actualEnd: 2026-12-05
+  - id: T-128
+    title: 实现零依赖中英双语前端架构（web/i18n.js、顶栏语言切换、核心视图与离线导出双语适配及单测）
+    owner: antigravity
+    milestone: M28
+    start: 2026-12-07
+    end: 2026-12-09
+    deps: []
+    status: done
+    progress: 100
+    actualStart: 2026-12-05
+    actualEnd: 2026-12-05
+  - id: T-129
+    title: 支持 --demo --lang 双语沙盒、CLI 双语帮助与英文 Live Demo GitHub Pages 自动构建
+    owner: antigravity
+    milestone: M28
+    start: 2026-12-09
+    end: 2026-12-10
+    deps: [T-128]
+    status: done
+    progress: 100
+    actualStart: 2026-12-05
+    actualEnd: 2026-12-05
+  - id: T-130
+    title: 拍摄英文驾驶舱截图、升级双语 README（多客户端 MCP 指南与 Live Demo 入口）及 package.json 关键词
+    owner: antigravity
+    milestone: M28
+    start: 2026-12-10
+    end: 2026-12-11
+    deps: [T-127, T-129]
+    status: done
+    progress: 100
+    actualStart: 2026-12-05
+    actualEnd: 2026-12-05
+  - id: T-131
+    title: 更新 GitHub 仓库元数据（Description/Topics/Homepage）并完成全量回归验证
+    owner: antigravity
+    milestone: M28
+    start: 2026-12-11
+    end: 2026-12-11
+    deps: [T-130]
+    status: done
+    progress: 100
+    actualStart: 2026-12-05
+    actualEnd: 2026-12-05
 ---
 
 # 计划说明
@@ -104,3 +162,5 @@ tasks:
 变更记录:2026-12-03 planner 归档里程碑 M1, M2, M3, M4, M5, M6, M7, M8, M9, M10, M11, M12, M13, M14, M15, M16, M17, M18, M19, M20, M21, M22, M23, M24, M25（共 119 项任务）至 2026-12_M1-M25.md
 变更记录:2026-12-04 规划者按用户要求新增里程碑 M27（T-124 ~ T-126，2026-12-05 交付），同步更新 README.md、README.zh-CN.md 与 docs/USER_MANUAL.md（含可视化多地区工作日历、Git 同步预览、归档向导与历史回溯、HITL 与 --demo 实景截图）。
 变更记录:2026-12-04 antigravity 完成 M27（T-124 ~ T-126）：更新 README.md / README.zh-CN.md（补齐归档能力、15 个 MCP 工具表与 CLI 命令表）；统一暗黑主题重新拍摄并新增 docs/images/user-manual/13-capacity.png、29-hitl-decision.png、30-sync-git-preview.png、31-archive-wizard.png、32-archive-history.png；全面同步 docs/USER_MANUAL.md 操作指南与命令索引。
+变更记录:2026-12-05 规划者按用户确认的开源社区与 npm 增长方向新增里程碑 M28（T-127 ~ T-131，2026-12-11 交付），涵盖开源仓库基建与 GitHub Actions CI、零依赖中英双语 Web 驾驶舱与离线导出、双语 --demo 沙盒与 GitHub Pages 英文 Live Demo、英文截图与多客户端 MCP 接入 README 升级，以及 GitHub 仓库元数据完善。
+变更记录:2026-12-05 antigravity 完成 M28（T-127 ~ T-131）：新增 MIT LICENSE、CHANGELOG.md、CONTRIBUTING.md、GitHub Issue/PR 模板、跨平台 CI（.github/workflows/ci.yml）与 Pages 自动部署工作流（.github/workflows/pages.yml）；新增零依赖双语引擎 web/i18n.js、顶栏 EN/中文 切换及双语暗黑离线导出；支持 --demo --lang en|zh 双语沙盒、CLI 双语帮助与 scripts/build-live-demo.mjs；拍摄 3 张英文首屏截图（docs/images/en/）、升级双语 README（多客户端 MCP 接入指南与 Live Demo 入口）及 package.json 关键词；配置 GitHub 仓库 Description、12 个 Topics、Homepage 与 Pages workflow 并通过全量验证。

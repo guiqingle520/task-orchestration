@@ -10,3 +10,4 @@ decisions.json
 *.decisions.json
 *.lock/
 plan/integrations.json
+dist/

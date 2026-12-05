@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Plan Format Specification
+    url: https://github.com/guiqingle520/task-orchestration/blob/master/docs/PLAN_SPEC.md
+    about: Check plan/plan.md schema and YAML rules before reporting validation errors.

@@ -1,0 +1,959 @@
+// Zero-dependency zh-CN / en bilingual i18n engine for Task Cockpit.
+// Defaults to 'zh' in Node/test runtimes so existing unit tests stay 100% untouched.
+
+export const LANG_STORAGE_KEY = 'task-orchestration.lang';
+
+const ZH_EXACT = new Map([
+  // Brand & Shell
+  ['任务时间线驾驶舱', 'Task Cockpit'],
+  ['项目调度台', 'Mission Control'],
+  ['跳到项目总览', 'Skip to Project Overview'],
+  ['跳到计划时间线', 'Skip to Timeline'],
+  ['跳到跨项目总览', 'Skip to Portfolio'],
+  ['跳到团队与负载', 'Skip to Team & Load'],
+  ['工作区侧栏', 'Workspace Sidebar'],
+  ['驾驶舱导航', 'Cockpit Navigation'],
+  ['工作区', 'Workspace'],
+  ['项目视图', 'Project Views'],
+  ['当前项目', 'Current Project'],
+  ['选择工作区项目', 'Select workspace project'],
+  ['+ 添加项目', '+ Add Project'],
+  ['注册本地项目路径', 'Register local project directory'],
+  ['设为默认', 'Set Default'],
+  ['将当前项目设为默认打开项', 'Set as default startup project'],
+  ['移除', 'Remove'],
+  ['从工作区移除当前项目（不删本地文件）', 'Remove from workspace (keeps local files)'],
+  ['跨项目总览', 'Portfolio'],
+  ['团队与负载', 'Team & Load'],
+  ['项目总览', 'Overview'],
+  ['计划时间线', 'Timeline'],
+  ['里程碑与风险', 'Milestones & Risks'],
+  ['负载与工时', 'Workload & Capacity'],
+  ['报告与集成', 'Reports & Integrations'],
+  ['连接中…', 'Connecting…'],
+  ['已连接', 'Connected'],
+  ['收起左侧栏', 'Collapse sidebar'],
+  ['展开左侧栏', 'Expand sidebar'],
+
+  // Top bar controls
+  ['统计日', 'As of'],
+  ['重置', 'Reset'],
+  ['恢复为真实今天', 'Reset to today'],
+  ['规划模式', 'Planner'],
+  ['开启后可新建/拆分任务、拖拽调整排期并记录变更原因', 'Enable to create/split tasks, drag dates, and log plan changes'],
+  ['同步 Git', 'Sync Git'],
+  ['扫描 git commit 历史中的任务 ID 并同步进度', 'Scan Git commits for task IDs and sync progress'],
+  ['历史归档', 'Archives'],
+  ['归档早期已完成里程碑或浏览历史归档', 'Archive completed milestones or browse historical archives'],
+  ['AI 等待人类决策队列 (HITL)', 'AI Human-in-the-Loop Decision Queue (HITL)'],
+  ['AI 等待人类决策队列（HITL）', 'AI Human-in-the-Loop Decision Queue (HITL)'],
+  ['决策 0', 'Decisions 0'],
+  ['切换暗黑 / 浅色主题', 'Toggle dark / light theme'],
+  ['切换到浅色模式', 'Switch to light mode'],
+  ['切换到暗黑驾驶舱模式', 'Switch to dark cockpit mode'],
+  ['☀ 浅色', '☀ Light'],
+  ['☾ 暗黑', '☾ Dark'],
+  ['演示沙盒模式 · 所有拖拽、编辑、认领与决策操作仅保存在临时沙盒中，退出服务后自动清理。', 'Demo Sandbox Mode · All edits, drags, claims, and decisions stay in an isolated temp folder and are cleaned up on exit.'],
+
+  // Portfolio & Team
+  ['查看工作区所有项目的进度、风险和下一次交付。', 'Track progress, risks, and upcoming deliveries across all registered projects.'],
+  ['复制 Markdown 摘要', 'Copy Markdown'],
+  ['跨项目 Markdown 摘要', 'Portfolio Markdown Summary'],
+  ['跨项目个人并行负载防撞车与每日站会按人视图。', 'Detect cross-project daily parallel overload and review per-person daily standups.'],
+  ['配置团队与上限', 'Team & Limits'],
+  ['刷新', 'Refresh'],
+  ['筛选团队成员', 'Filter team members'],
+  ['全部', 'All'],
+  ['人类负责人', 'Humans'],
+  ['AI 智能体', 'AI Agents'],
+  ['撞车与阻塞', 'Collisions & Blocked'],
+  ['按小组筛选', 'Filter by group'],
+  ['全部分组', 'All Groups'],
+  ['搜索成员、小组或任务', 'Search member, group, or task'],
+  ['正常', 'Healthy'],
+  ['延期风险', 'At Risk'],
+  ['有风险', 'At Risk'],
+  ['告急', 'Critical'],
+  ['已交付', 'Delivered'],
+  ['不可用', 'Unavailable'],
+  ['可用项目', 'Active Projects'],
+  ['已注册项目', 'Registered'],
+  ['撞车预警', 'Collisions'],
+  ['多项目并行', 'Cross-Project'],
+  ['空闲', 'Idle'],
+  ['执行中', 'Active'],
+  ['阻塞卡点', 'Blocked'],
+  ['近 2 天已完成', 'Done (2d)'],
+  ['待认领 / 可开工', 'Ready to Start'],
+  ['进行中 / 持锁执行', 'In Progress / Claimed'],
+  ['成员 × 状态矩阵，横向扫视阻塞、进展、近期完成与可接手任务', 'Member × status matrix for quick standup scanning of blockers, progress, and ready tasks'],
+  ['跨项目今日行动', 'Cross-Project Today'],
+  ['站会展示模式', 'Standup View'],
+  ['默认展开重点关注成员，点击成员行展开或收起明细', 'Focus members expanded by default; click any row to toggle details'],
+  ['收起明细', 'Hide details'],
+  ['展开', 'Expand'],
+  ['收起', 'Collapse'],
+  ['暂无可统计的项目。', 'No projects available yet.'],
+
+  // Overview & KPIs
+  ['迭代计划与交付进度', 'Iteration Plan & Delivery Progress'],
+  ['打开计划时间线 →', 'Open Timeline →'],
+  ['总体进度', 'Overall Progress'],
+  ['已完成任务', 'Completed Tasks'],
+  ['逾期 / 阻塞', 'Overdue / Blocked'],
+  ['距下个里程碑', 'Next Milestone'],
+  ['已完成', 'Completed'],
+  ['进行中', 'In Progress'],
+  ['未开始', 'To Do'],
+  ['阻塞', 'Blocked'],
+  ['阻塞任务', 'Blocked'],
+  ['逾期任务', 'Overdue'],
+  ['计划进度', 'Expected'],
+  ['下个里程碑', 'Next Milestone'],
+  ['距离交付', 'Due in'],
+  ['无待交付里程碑', 'No upcoming milestone'],
+  ['今天到期', 'Due today'],
+  ['即将到期', 'Due Soon'],
+  ['阶段', 'Stage'],
+  ['已完成/总计', 'Done / Total'],
+  ['进度', 'Progress'],
+  ['操作', 'Action'],
+  ['查看阶段任务', 'View Tasks'],
+  ['人日剩余', 'd left'],
+  ['按期', 'On track'],
+  ['偏慢', 'Behind'],
+  ['提前', 'Ahead'],
+  ['延期', 'Delayed'],
+  ['预计延期', 'Est. Delay'],
+  ['关键路径', 'Critical Path'],
+  ['计划校验通过', 'Plan Valid'],
+  ['有任务需要跟进', 'Needs Follow-up'],
+
+  // Overview Charts & Risks & Milestones
+  ['数据趋势', 'Analytics & Trends'],
+  ['切换总览报表', 'Switch overview chart'],
+  ['燃尽趋势', 'Burndown'],
+  ['状态分布', 'Status Mix'],
+  ['交付速率', 'Throughput'],
+  ['筛选燃尽图里程碑', 'Filter burndown milestone'],
+  ['全部里程碑', 'All Milestones'],
+  ['实际', 'Actual'],
+  ['计划', 'Planned'],
+  ['基线', 'Baseline'],
+  ['里程碑', 'Milestone'],
+  ['今天', 'Today'],
+  ['需要关注', 'Attention Needed'],
+  ['推送预警', 'Push Alerts'],
+  ['配置渠道', 'Webhooks'],
+  ['暂无风险', 'No active risks'],
+  ['暂无逾期或阻塞', 'No overdue or blocked tasks'],
+  ['里程碑进度', 'Milestone Progress'],
+  ['切换里程碑展示', 'Switch milestone view'],
+  ['列表', 'List'],
+  ['对比图', 'Chart'],
+  ['搜索阶段编号或名称', 'Search milestone ID or name'],
+  ['里程碑分页', 'Milestone pagination'],
+  ['速率待形成', 'Velocity pending'],
+  ['追踪阶段交付进度、延期风险与 Webhook 预警推送。', 'Track milestone delivery health, delay risks, and webhook alert channels.'],
+  ['查看成员每周并行峰值、工作日历配置与预估准确率。', 'Monitor weekly parallel peaks, working calendar rules, and estimation accuracy.'],
+  ['导出周报与脱敏离线驾驶舱、管理快照并同步平台 Issue。', 'Export reports & sanitized offline HTML, manage snapshots, and sync external issues.'],
+
+  // Today Actions & HITL
+  ['今日行动', 'Today Actions'],
+  ['按负责人筛选今日行动', 'Filter Today Actions by owner'],
+  ['全部负责人', 'All Owners'],
+  ['待人类决策（HITL）', 'Awaiting Human Decision (HITL)'],
+  ['需跟进', 'Follow-Up'],
+  ['可开工', 'Ready to Start'],
+  ['当前无进行中任务。', 'No tasks in progress.'],
+  ['当前无可开工任务。', 'No ready-to-start tasks.'],
+  ['当前无阻塞任务。', 'No blocked tasks.'],
+  ['去裁决', 'Resolve'],
+  ['立即裁决', 'Resolve Now'],
+  ['处理决策', 'Resolve'],
+  ['交接', 'Handoff'],
+  ['认领', 'Claim'],
+  ['认领任务', 'Claim Task'],
+  ['编辑', 'Edit'],
+  ['查看', 'Inspect'],
+  ['快进', 'Quick Update'],
+  ['任务详情', 'Task Inspector'],
+  ['任务详情 ↓', 'Inspector ↓'],
+  ['选择任务、里程碑或风险，即可在此查看详情。', 'Select a task, milestone, or risk to inspect details.'],
+
+  // Timeline & Gantt & Kanban
+  ['切换时间线视图', 'Switch timeline view'],
+  ['甘特图', 'Gantt'],
+  ['看板', 'Kanban'],
+  ['适应', 'Fit'],
+  ['日', 'Day'],
+  ['周', 'Week'],
+  ['月', 'Month'],
+  ['全部展开', 'Expand All'],
+  ['全部折叠', 'Collapse All'],
+  ['全部收起', 'Collapse All'],
+  ['折叠已完结阶段', 'Fold Completed'],
+  ['显示已完结阶段', 'Show Completed'],
+  ['历史回放', 'Time Machine'],
+  ['时间机器', 'Time Machine'],
+  ['回到今天', 'Today'],
+  ['叠加基线幽灵条', 'Baseline Overlay'],
+  ['任务与状态', 'Tasks & Status'],
+  ['⚠️ 超时', '⚠️ Expired'],
+  ['负责人 / 执行', 'Owner / Actor'],
+  ['首次认领时间', 'Claimed'],
+  ['最后心跳时间', 'Heartbeat'],
+  ['到期时间', 'Expires'],
+  ['发送心跳/备注', 'Send Heartbeat'],
+  ['释放认领锁', 'Release Lease'],
+  ['复制开工说明', 'Copy Handoff'],
+  ['复制任务链接', 'Copy Link'],
+  ['新建任务', 'New Task'],
+  ['新建里程碑', 'New Milestone'],
+  ['收起筛选与工具', 'Hide Filters'],
+  ['展开筛选与工具', 'Show Filters'],
+  ['展开时间线', 'Focus View'],
+  ['退出专注', 'Exit Focus'],
+  ['更多显示选项', 'More display options'],
+  ['浏览器全屏', 'Fullscreen'],
+  ['退出全屏', 'Exit Fullscreen'],
+  ['退出浏览器全屏', 'Exit Fullscreen'],
+  ['筛选时间线和跟进任务', 'Filter timeline and follow-up tasks'],
+  ['快捷筛选', 'Quick filters'],
+  ['未完成', 'Open'],
+  ['阻塞与逾期', 'Blocked & Overdue'],
+  ['搜索任务', 'Search Tasks'],
+  ['搜索编号或标题', 'Search ID or title'],
+  ['搜索任务编号或标题', 'Search task ID or title'],
+  ['搜索编号、标题、负责人或阶段', 'Search ID, title, owner, or milestone'],
+  ['搜索项目、编号或标题', 'Search project, ID, or title'],
+  ['状态', 'Status'],
+  ['全部状态', 'All Statuses'],
+  ['负责人', 'Owner'],
+  ['清空筛选', 'Clear Filters'],
+  ['日常跟进', 'Daily Follow-Up'],
+  ['日常跟进 ↓', 'Follow-Up ↓'],
+  ['阻塞、逾期和 7 天内到期', 'Blocked, overdue, and due within 7 days'],
+  ['图例 / 基线 / 模拟演练', 'Legend / Baseline / What-If Simulation'],
+  ['模拟演练', 'What-If Simulation'],
+  ['拖动时间线上的蓝色任务条，或选择任务输入延期天数。', 'Drag blue planned bars on the Gantt chart or pick a task and enter delay days.'],
+  ['任务', 'Task'],
+  ['延期天数', 'Delay (days)'],
+  ['推演', 'Simulate'],
+  ['清空推演', 'Reset Sim'],
+  ['历史回放 · 只读', 'Time Machine · Read-Only'],
+  ['▶ 播放', '▶ Play'],
+  ['⏸ 暂停', '⏸ Pause'],
+  ['历史提交时间轴', 'Git history timeline'],
+  ['播放倍速', 'Playback speed'],
+  ['退出回放', 'Exit Replay'],
+  ['正在以历史只读模式回放 Git 计划切片：', 'Replaying Git plan snapshot in read-only mode:'],
+  ['看板视图 · 拖拽卡片跨列更新状态', 'Kanban Board · Drag cards across columns to update status'],
+  ['看板视图 · 历史回放（只读）', 'Kanban Board · Time Machine (Read-Only)'],
+  ['看板视图 · 无匹配任务', 'Kanban Board · No matching tasks'],
+  ['当前范围内暂无任务', 'No tasks in current scope'],
+  ['对比基线', 'Compare Baseline'],
+  ['清除基线', 'Clear Baseline'],
+  ['在甘特图上叠加历史基线幽灵条对比排期演变', 'Overlay baseline ghost bars on Gantt to compare schedule drift'],
+  ['基于 Git 历史切片回放计划演进', 'Replay plan evolution from Git commit history'],
+  ['时间线缩放', 'Timeline zoom'],
+
+  // Inspector Drawer
+  ['完成进度', 'Progress'],
+  ['计划周期', 'Planned'],
+  ['实际周期', 'Actual'],
+  ['前置依赖', 'Dependencies'],
+  ['关联提交', 'Linked Commits'],
+  ['无', 'None'],
+  ['计划交付', 'Planned Due'],
+  ['预计完工', 'Forecast'],
+  ['筛选该阶段任务', 'Filter Stage Tasks'],
+  ['编辑任务', 'Edit Task'],
+  ['开工说明', 'Handoff'],
+  ['复制链接', 'Copy Link'],
+  ['认领 / 锁', 'Claim / Lease'],
+  ['关闭任务详情', 'Close task inspector'],
+  ['关闭里程碑详情', 'Close milestone inspector'],
+  ['关闭 (Esc)', 'Close (Esc)'],
+  ['关闭', 'Close'],
+  ['取消', 'Cancel'],
+  ['保存', 'Save'],
+  ['保存变更', 'Save Changes'],
+  ['确认', 'Confirm'],
+  ['删除', 'Delete'],
+  ['停用', 'Disable'],
+  ['启用', 'Enable'],
+  ['清空', 'Clear'],
+
+  // Workload, Capacity, Live Claims
+  ['人员负载', 'Team Workload'],
+  ['每周并行峰值（按计划负责人）', 'Weekly parallel peak by planned owner'],
+  ['切换负载展示', 'Switch load view'],
+  ['并行热力', 'Heatmap'],
+  ['成员分布图', 'Chart'],
+  ['管理团队与智能体', 'Manage Roster'],
+  ['工时与预估核算', 'Capacity & Effort'],
+  ['配置日历 / 工时', 'Calendar & Effort'],
+  ['在岗执行动态与负责人名录', 'Live Agent Claims & Roster'],
+  ['刷新动态', 'Refresh'],
+  ['近期协同事件与审计流', 'Recent Collaboration & Audit Events'],
+  ['切换事件流类型', 'Switch event stream'],
+  ['常规协同', 'Activity'],
+  ['接管与强制解锁审计', 'Takeover & Force-Unlock Audit'],
+  ['活跃认领', 'Active Leases'],
+  ['租约超时', 'Stale Lease'],
+  ['⚠️ 租约超时', '⚠️ Stale Lease'],
+  ['强制接管', 'Force Takeover'],
+  ['强制解锁', 'Force Unlock'],
+  ['主动释放', 'Released'],
+  ['续租', 'Renew'],
+  ['释放', 'Release'],
+  ['暂无近期协同动态记录。', 'No recent collaboration events.'],
+  ['暂无强制接管或强制解锁审计记录。', 'No takeover or force-unlock audit records.'],
+
+  // Reports, Snapshots, Integrations
+  ['进度报告', 'Progress Reports'],
+  ['导出 Markdown', 'Export Markdown'],
+  ['导出 SVG', 'Export SVG'],
+  ['导出离线网页', 'Export Offline HTML'],
+  ['复制摘要', 'Copy Summary'],
+  ['推送周报', 'Push Weekly Report'],
+  ['基线与历史快照', 'Baselines & Snapshots'],
+  ['保存当前快照', 'Save Snapshot'],
+  ['对比', 'Compare'],
+  ['选择历史快照', 'Select snapshot'],
+  ['快照保存在当前浏览器，可与当前计划对比。', 'Snapshots are stored locally in your browser for plan diffing.'],
+  ['GitHub / GitLab Issue 同步', 'GitHub / GitLab Issue Sync'],
+  ['Issue 同步', 'Issue Sync'],
+  ['平台集成', 'Integrations'],
+  ['配置平台', 'Configure'],
+  ['预览远端拉取', 'Preview Pull'],
+  ['推送到平台', 'Push to Remote'],
+  ['校验计划', 'Validate Plan'],
+  ['任务列表', 'Task List'],
+  ['允许全量推送', 'Allow full push'],
+  ['平台配置', 'Platform Settings'],
+  ['保存平台配置', 'Save Settings'],
+  ['启用此项目的集成', 'Enable integration for this project'],
+  ['平台', 'Platform'],
+  ['仓库', 'Repository'],
+  ['API 地址', 'API Endpoint'],
+  ['访问 Token', 'Access Token'],
+
+  // HITL Decision Dialog
+  ['关闭决策弹窗', 'Close decision dialog'],
+  ['决策列表', 'Decision Queue'],
+  ['待裁决', 'Pending'],
+  ['待决策', 'Pending'],
+  ['待认领', 'Unclaimed'],
+  ['更新进度', 'Update Progress'],
+  ['续租/备注', 'Renew / Note'],
+  ['确认接管', 'Confirm Takeover'],
+  ['可提前开始', 'Can Start Early'],
+  ['可提前', 'Early Start'],
+  ['无 ≥3 并发冲突', 'No ≥3 WIP collisions'],
+  ['成员', 'Member'],
+  ['未完成分布', 'Open Breakdown'],
+  ['当前持锁', 'Active Leases'],
+  ['任务明细', 'Tasks'],
+  ['已批准', 'Approved'],
+  ['已答复', 'Answered'],
+  ['已驳回', 'Rejected'],
+  ['刚刚', 'just now'],
+  ['✓ 确认裁决并唤醒 Agent', '✓ Confirm & Resume Agent'],
+  ['✓ 发送答复并唤醒 Agent', '✓ Send Answer & Resume Agent'],
+  ['✕ 驳回并要求重做', '✕ Reject & Request Revision'],
+  ['驳回 / 暂停', 'Reject / Pause'],
+  ['人类补充指令 / 裁决备注', 'Human Instructions / Resolution Note'],
+  ['向 Agent 补充架构约束、验收条件或返工说明…', 'Add architectural constraints, acceptance notes, or revision guidance for the agent…'],
+  ['MCP 实时回传载荷预览', 'MCP Live Response Payload Preview'],
+  ['MCP 实时回传载荷预览 (plan_get_decision)', 'MCP Live Response Payload Preview (plan_get_decision)'],
+  ['MCP 实时回传载荷预览（plan_get_decision）', 'MCP Live Response Payload Preview (plan_get_decision)'],
+  ['影响文件', 'Files Touched'],
+  ['选择方案', 'Select Option'],
+  ['人工补充说明', 'Human Note'],
+  ['高危变更审批', 'High-Risk Approval'],
+  ['高危审批', 'High-Risk Approval'],
+  ['阻塞等待中', 'Blocking'],
+  ['阻塞中', 'Blocking'],
+  ['架构/方案选型', 'Architecture Choice'],
+  ['补充信息输入', 'Input Request'],
+  ['当前无待处理决策', 'No pending decisions'],
+  ['所有 AI 决策均已处理。', 'All AI agent decisions have been resolved.'],
+
+  // Archive Modal
+  ['里程碑归档与历史记录', 'Milestone Archiving & History'],
+  ['关闭归档弹窗', 'Close archive dialog'],
+  ['归档功能标签页', 'Archive tabs'],
+  ['归档管理', 'Archive Wizard'],
+  ['归档批次列表', 'Archive batches'],
+  ['选择要归档的里程碑', 'Select milestones to archive'],
+  ['全选可归档', 'Select All Eligible'],
+  ['清空选择', 'Clear Selection'],
+  ['自动裁剪已完成跨阶段依赖', 'Auto-prune completed cross-stage dependencies'],
+  ['迁移匹配正文小节与关联变更记录', 'Migrate matching notes & changelog entries'],
+  ['刷新预演', 'Refresh Dry-Run'],
+  ['确认归档', 'Confirm Archive'],
+  ['可归档（推荐）', 'Eligible (Recommended)'],
+  ['可归档（保留最新阶段建议留存）', 'Eligible (Keep latest active stage recommended)'],
+
+  // Sync Git Modal
+  ['同步 Git 提交进度', 'Sync Git Commit Progress'],
+  ['关闭同步 Git 弹窗', 'Close Sync Git dialog'],
+  ['确认同步', 'Confirm Sync'],
+  ['确认写入', 'Confirm Write'],
+  ['无待同步变更', 'No pending changes'],
+  ['扫描中…', 'Scanning…'],
+  ['同步中…', 'Syncing…'],
+  ['Git 同步完成（无变更）', 'Git sync complete (no changes)'],
+  ['Git 无新变更', 'No new Git changes'],
+
+  // Calendar & Capacity Modal
+  ['工作日历与工时', 'Working Calendar & Effort'],
+  ['节假日与调休补班日可视化配置', 'Visual Holidays & Makeup Workdays Editor'],
+  ['节假日预设', 'Holiday Presets'],
+  ['节假日预设地区', 'Preset region'],
+  ['节假日预设年份', 'Preset year'],
+  ['一键导入预设', 'Import Preset'],
+  ['工作日历月视图', 'Working calendar month view'],
+  ['上个月', 'Previous month'],
+  ['下个月', 'Next month'],
+  ['本月', 'This month'],
+  ['点击月历时的标记模式', 'Click mode on calendar'],
+  ['标为节假日 (休)', 'Mark Holiday'],
+  ['标为调休补班 (班)', 'Mark Workday'],
+  ['点击日期即可切换「休 / 班」（自动去重互斥，节假日优先于补班日）', 'Click any date to toggle Holiday / Makeup Workday (auto-deduped; holidays take priority)'],
+  ['按日期或区间快速添加', 'Quick Add Date / Range'],
+  ['起始日期', 'Start date'],
+  ['结束日期（单日可留空）', 'End date (optional)'],
+  ['至', 'to'],
+  ['+ 设为节假日', '+ Add Holiday'],
+  ['+ 设为补班日', '+ Add Workday'],
+  ['清空日历', 'Clear Calendar'],
+  ['自动排除周末', 'Exclude weekends'],
+  ['每日标准工时', 'Hours / day'],
+  ['已选日期展示方式', 'Date display mode'],
+  ['合并区间', 'Group Ranges'],
+  ['逐日明细', 'Individual Days'],
+  ['仅看当前月', 'Current Month Only'],
+  ['故事点', 'Story Points'],
+  ['故事点（Story Points）', 'Story Points'],
+  ['什么是故事点？查看打分参考', 'What are Story Points? Scoring guide'],
+  ['预估工时', 'Est. Hours'],
+  ['实际工时', 'Actual Hours'],
+  ['预估准确率', 'Est. Accuracy'],
+  ['总预估', 'Total Est.'],
+  ['实际填报', 'Logged'],
+  ['实际推算', 'Inferred'],
+  ['实测准确率', 'Accuracy'],
+  ['实测膨胀系数', 'Effort Ratio'],
+  ['暂无可计算的实测样本', 'No comparable completed samples yet'],
+  ['超出预估 15%+', 'Over estimate 15%+'],
+  ['暂无资源冲突建议', 'No overload shifts needed'],
+  ['每周展示每日并行任务峰值；≥3 标红。', 'Weekly daily parallel peak per owner; ≥3 highlighted red.'],
+  ['在岗认领与超时预警', 'Active Leases & Stale Alerts'],
+  ['筛选工时与故事点任务', 'Filter effort & story point tasks'],
+  ['按里程碑筛选任务', 'Filter by milestone'],
+  ['仅显示未完成', 'Open only'],
+  ['保存配置', 'Save Settings'],
+  ['中国大陆 (CN · 含调休)', 'China Mainland (CN · w/ makeup days)'],
+  ['中国香港 (HK)', 'Hong Kong (HK)'],
+  ['美国联邦 (US)', 'United States Federal (US)'],
+  ['英国 · 英格兰与威尔士 (UK)', 'United Kingdom (UK)'],
+  ['日本 (JP)', 'Japan (JP)'],
+  ['新加坡 (SG)', 'Singapore (SG)'],
+  ['德国 · 全国统一 (DE)', 'Germany National (DE)'],
+  ['2026 年', '2026'],
+  ['2027 年', '2027'],
+  ['一', 'Mon'],
+  ['二', 'Tue'],
+  ['三', 'Wed'],
+  ['四', 'Thu'],
+  ['五', 'Fri'],
+  ['六', 'Sat'],
+  ['周一', 'Mon'],
+  ['周二', 'Tue'],
+  ['周三', 'Wed'],
+  ['周四', 'Thu'],
+  ['周五', 'Fri'],
+  ['周六', 'Sat'],
+  ['周日', 'Sun'],
+  ['工作日', 'Workday'],
+  ['周末', 'Weekend'],
+  ['节假日', 'Holiday'],
+  ['调休补班', 'Makeup'],
+  ['调休补班日', 'Makeup Workday'],
+
+  // Other Modals (Project Wizard, Task Edit, Handoff, Claim, Webhook, Team, Offline Export)
+  ['注册本地项目工作区', 'Register Local Project Workspace'],
+  ['仓库绝对路径', 'Repository Absolute Path'],
+  ['如 D:/dev/payment-service', 'e.g. /path/to/payment-service'],
+  ['选择文件夹', 'Browse'],
+  ['项目代号', 'Project Name'],
+  ['默认取文件夹名，可自定义', 'Defaults to folder name'],
+  ['检查并注册', 'Check & Register'],
+  ['默认计划预览', 'Default Plan Preview'],
+  ['任务编号', 'Task ID'],
+  ['任务标题', 'Task Title'],
+  ['所属里程碑', 'Milestone'],
+  ['计划开始', 'Planned Start'],
+  ['计划结束', 'Planned End'],
+  ['进度 (%)', 'Progress (%)'],
+  ['快捷进度', 'Quick Progress'],
+  ['变更原因', 'Change Reason'],
+  ['变更原因（选填）', 'Reason (optional)'],
+  ['必填：说明新增、拆分或改期原因', 'Required: explain why adding, splitting, or rescheduling'],
+  ['必填：新增里程碑原因', 'Required: reason for adding milestone'],
+  ['同时顺延受影响的任务', 'Cascade shift downstream tasks'],
+  ['拆分为两个子任务', 'Split into two subtasks'],
+  ['里程碑 ID', 'Milestone ID'],
+  ['里程碑名称', 'Milestone Name'],
+  ['目标日期', 'Due Date'],
+  ['保存里程碑', 'Save Milestone'],
+  ['确认排期变更', 'Confirm Schedule Change'],
+  ['排期冲突', 'Schedule Conflict'],
+  ['日期变更', 'Date Changes'],
+  ['任务开工说明', 'Task Handoff Brief'],
+  ['任务开工说明预览', 'Task Handoff Preview'],
+  ['仅复制说明（不改状态）', 'Copy Brief Only'],
+  ['认领并复制说明', 'Claim & Copy Brief'],
+  ['认领执行人 (actor)', 'Claim Actor'],
+  ['执行人标识 (actor)', 'Actor ID'],
+  ['租约时长 (分钟)', 'Lease TTL (min)'],
+  ['租约时长（分钟）', 'Lease TTL (min)'],
+  ['认领备注（可选）', 'Claim Note (optional)'],
+  ['心跳 / 进展备注', 'Heartbeat / Progress Note'],
+  ['一句话说明当前进展', 'Brief progress update'],
+  ['任务认领与锁操作', 'Task Claim & Lease'],
+  ['导出标题', 'Export Title'],
+  ['默认取计划项目名，可自定义', 'Defaults to project name'],
+  ['匿名化负责人', 'Anonymize owners'],
+  ['排除 Git 提交和标记的内部备注', 'Strip Git commits & internal notes'],
+  ['生成并下载 HTML', 'Generate & Download HTML'],
+  ['Webhook 预警渠道配置', 'Webhook Alert Channels'],
+  ['+ 添加渠道', '+ Add Channel'],
+  ['当前项目团队与智能体', 'Project Team & Agents'],
+  ['+ 新增成员', '+ Add Member'],
+  ['+ 新增成员 / 智能体', '+ Add Member / Agent'],
+  ['从全局团队导入', 'Import from Global Team'],
+  ['全局团队与并行上限配置', 'Global Team & WIP Limits'],
+  ['+ 从现有项目导入未配置成员', '+ Import Unconfigured Members'],
+  ['显示名称', 'Display Name'],
+  ['成员类型', 'Member Kind'],
+  ['类型', 'Type'],
+  ['人类', 'Human'],
+  ['默认租约 (分钟)', 'Default TTL (min)'],
+  ['角色备注（选填）', 'Role Note (optional)'],
+  ['保存失败', 'Save failed'],
+  ['操作失败', 'Action failed'],
+  ['无法连接服务', 'Cannot connect to server'],
+  ['摘要已复制', 'Summary copied'],
+  ['任务链接已复制。', 'Task link copied.'],
+  ['Markdown 摘要已复制。', 'Markdown summary copied.'],
+  ['快照已保存', 'Snapshot saved'],
+  ['已下载', 'Downloaded'],
+  ['关闭通知', 'Dismiss'],
+  ['（未指定）', '(Unassigned)'],
+]);
+
+// Ordered regex replacements for dynamic interpolated Chinese strings.
+const ZH_PATTERNS = [
+  [/^⚠\s*(\d+)\s*待决策$/, '⚠ $1 Pending'],
+  [/^决策\s+(\d+)$/, 'Decisions $1'],
+  [/^(\d+)\s*项$/, '$1 items'],
+  [/^共\s*(\d+)\s*项$/, '$1 items'],
+  [/^(\d+)\s*项任务$/, '$1 tasks'],
+  [/^(\d+)\s*\/\s*(\d+)\s*项任务$/, '$1 / $2 tasks'],
+  [/^显示\s*(\d+)\s*\/\s*(\d+)\s*项$/, 'Showing $1 / $2'],
+  [/^完成\s*(\d+)\/(\d+)\s*项$/, '$1/$2 done'],
+  [/^应达\s*(\d+)%$/, 'Target $1%'],
+  [/^计划应达\s*(\d+)%$/, 'Expected $1%'],
+  [/^总体进度\s*(\d+)%，计划应达\s*(\d+)%$/, 'Overall $1%, expected $2%'],
+  [/^预计延期\s*(\d+)\s*天\s*\(([^)]+)\)$/, 'Est. +$1d slip ($2)'],
+  [/^预计延期\s*(\d+)\s*天$/, 'Est. +$1d slip'],
+  [/^预计晚\s*(\d+)\s*天$/, 'Est. +$1d late'],
+  [/^逾期\s*(\d+)\s*天$/, '$1d overdue'],
+  [/^已逾期\s*(\d+)\s*天$/, '$1d overdue'],
+  [/^距截止\s*(\d+)\s*天$/, 'Due in $1d'],
+  [/^(\d+)\s*天后到期$/, 'Due in $1d'],
+  [/^提前\s*(\d+)\s*天$/, '$1d early'],
+  [/^延期\s*(\d+)\s*天$/, '+$1d slip'],
+  [/^(\d+)\s*分钟$/, '$1m'],
+  [/^(\d+)\s*小时$/, '$1h'],
+  [/^(\d+)\s*天$/, '$1d'],
+  [/^等待\s*(\d+)\s*分钟$/, 'Waiting $1m'],
+  [/^等待\s*(\d+)\s*小时$/, 'Waiting $1h'],
+  [/^等待\s*(\d+)\s*天$/, 'Waiting $1d'],
+  [/^等待\s*刚刚$/, 'Just now'],
+  [/^待裁决\s*(\d+)\s*项\s*·\s*已处理\s*(\d+)\s*项$/, '$1 pending · $2 resolved'],
+  [/^已由\s*(.+?)\s*认领，剩余\s*(\d+)\s*分钟$/, 'Claimed by $1 · $2m left'],
+  [/^由\s*(.+?)\s*认领$/, 'Claimed by $1'],
+  [/^(.+?)\s*租约已超时\s*(\d+)\s*分钟，可接管$/, '$1 lease expired ${2}m ago · takeover available'.replace('${2}', '$2')],
+  [/^(.+?)\s*租约已超时\s*(\d+)m\s*·\s*可接管$/, '$1 lease expired $2m · takeover'],
+  [/^剩余\s*(\d+)m$/, '$1m left'],
+  [/^已超时\s*(\d+)m\s*·\s*可接管$/, 'Expired $1m · Takeover'],
+  [/^已超时\s*(\d+)m$/, 'Expired $1m'],
+  [/^截止\s*(\d{4}-\d{2}-\d{2})$/, 'Due $1'],
+  [/^完成于\s*(\d{4}-\d{2}-\d{2})$/, 'Done $1'],
+  [/^计划截止\s*(\d{4}-\d{2}-\d{2})$/, 'Due $1'],
+  [/^阻塞中\s*·\s*计划截止\s*(\d{4}-\d{2}-\d{2})$/, 'Blocked · Due $1'],
+  [/^负责人：(.+)$/, 'Owner: $1'],
+  [/^计划负责人\s+(.+)$/, 'Planned owner $1'],
+  [/^统计日：(.+)$/, 'As of $1'],
+  [/^当前项目：(.+)$/, 'Project: $1'],
+  [/^更新于\s*(.+)$/, 'Updated $1'],
+  [/^明细\s*\((\d+)\)$/, 'Details ($1)'],
+  [/^常规协同\s*\((\d+)\)$/, 'Activity ($1)'],
+  [/^接管与强制解锁审计\s*\((\d+)\)$/, 'Audit ($1)'],
+  [/^在岗活跃认领\s*(\d+)\s*项$/, '$1 active leases'],
+  [/^超时可接管\s*(\d+)\s*项$/, '$1 stale leases'],
+  [/^孤儿租约\s*(\d+)\s*项$/, '$1 orphaned leases'],
+  [/^最大日并行\s*(\d+)\s*项$/, 'Peak $1/day'],
+  [/^确认同步（更新\s*(\d+)\s*项）$/, 'Confirm Sync ($1 updates)'],
+  [/^Git 同步完成（更新\s*(\d+)\s*项）$/, 'Git sync done ($1 updated)'],
+  [/^可用项目合计：阻塞\s*(\d+)\s*项，逾期\s*(\d+)\s*项$/, 'Active totals: $1 blocked, $2 overdue'],
+  [/^项目：(\d+)\s*个（(\d+)\s*个可用，(\d+)\s*个不可用）$/, 'Projects: $1 total ($2 active, $3 unavailable)'],
+  [/^剩余\s*([\d.]+)\s*天当量\s*·\s*7\s*日速率\s*([^\s·]+)\s*·\s*预计\s*(.+)$/, '$1d remaining · 7d velocity $2 · Est. $3'],
+  [/^(\d{4}-\d{2}-\d{2})\s*至\s*(\d{4}-\d{2}-\d{2})$/, '$1 to $2'],
+  [/^已选节假日\s*\($/, 'Selected Holidays ('],
+  [/^已选调休补班日\s*\($/, 'Selected Makeup Days ('],
+  [/^天\)$/, 'd)'],
+  [/^(.+?)（共\s*(\d+)\s*项）$/, (_, prefix, count) => `${translatePhrase(prefix)} (${count})`],
+  [/^(.+?)\s+被阻塞$/, '$1 is blocked'],
+  [/^(.+?)\s+已逾期\s*(\d+)\s*天\(进度\s*(\d+)%\)$/, '$1 is $2d overdue ($3%)'],
+  [/^(.+?)\s+落后计划\s*(\d+)\s*个百分点$/, '$1 is $2% behind schedule'],
+  [/^(.+?)\s+受上游延期影响,预计晚\s*(\d+)\s*天$/, '$1 impacted by upstream delay (+$2d)'],
+  [/^里程碑\s+(.+?)\s+预计延期\s*(\d+)\s*天\(预计\s*([^)]+)\)$/, 'Milestone $1 est. +$2d late ($3)'],
+  [/^🤖\s*(.+?)\s*请求人类决策\s*\(([^)]+)\)$/, '🤖 $1 requested human decision ($2)'],
+  [/^(.+?)\s*执行中（(.+)）$/, (_, actor, inner) => `${actor} active (${translatePhrase(inner)})`],
+  [/^🔒\s*由\s*(.+?)\s*认领\s*·\s*(.+)$/, (_, actor, inner) => `🔒 Claimed by ${actor} · ${translatePhrase(inner)}`],
+  [/^⚠️\s*(.+?)\s*已超时\s*(\d+)m\s*·\s*可接管$/, '⚠️ $1 expired $2m · Takeover'],
+  [/^成员\s*(\d+)$/, 'Members $1'],
+  [/^在岗\s*AI\s*(\d+)$/, 'Active AI $1'],
+  [/^(\d+)\s*项持锁$/, '$1 active lease(s)'],
+  [/^(\d+)\s*进行\s*·\s*(\d+)\s*阻塞\s*·\s*(\d+)\s*待办$/, '$1 doing · $2 blocked · $3 todo'],
+  [/^(\d+)\s*个里程碑\s*·\s*(\d+)\s*项任务$/, '$1 milestones · $2 tasks'],
+  [/^(\d+)\s*个任务\s*·\s*(\d+)%$/, '$1 tasks · $2%'],
+  [/^较计划\s*([+-]?\d+)\s*个百分点$/, '$1% vs plan'],
+  [/^定位\s+(T-\d+)$/, 'Locate $1'],
+  [/^共\s*([\d.]+)\s*人日\s*·\s*7\s*日速率\s*([^\s·]+)\s*人日\/天\s*·\s*预计早\s*(\d+)\s*天\s*\(([^)]+)\)$/, '$1d total · 7d velocity $2d/day · Est. $3d early ($4)'],
+  [/^共\s*([\d.]+)\s*人日\s*·\s*7\s*日速率\s*([^\s·]+)\s*人日\/天\s*·\s*预计晚\s*(\d+)\s*天\s*\(([^)]+)\)$/, '$1d total · 7d velocity $2d/day · Est. $3d late ($4)'],
+  [/^共\s*([\d.]+)\s*人日\s*·\s*7\s*日速率\s*([^\s·]+)\s*人日\/天\s*·\s*预计按期\s*\(([^)]+)\)$/, '$1d total · 7d velocity $2d/day · On track ($3)'],
+  [/^共\s*([\d.]+)\s*人日\s*·\s*7\s*日速率\s*([^\s·]+)\s*人日\/天$/, '$1d total · 7d velocity $2d/day'],
+  [/^预计早\s*(\d+)\s*天\s*\(([^)]+)\)$/, 'Est. $1d early ($2)'],
+  [/^预计晚\s*(\d+)\s*天\s*\(([^)]+)\)$/, 'Est. $1d late ($2)'],
+  [/^预计按期\s*\(([^)]+)\)$/, 'On track ($1)'],
+  [/^🔒\s*(.+?)\s*执行中$/, '🔒 $1 active'],
+  [/^类型：(.+?)\s*·\s*剩余\s*(\d+)\s*分钟\s*·\s*代次$/, (_, kind, m) => `Kind: ${translatePhrase(kind)} · ${m}m left · Gen`],
+  [/^类型：(.+?)\s*·\s*已超时\s*(\d+)\s*分钟\s*·\s*代次$/, (_, kind, m) => `Kind: ${translatePhrase(kind)} · Expired ${m}m · Gen`],
+  [/^(.+?)\s*·\s*(\d+)\s*天后到期$/, '$1 · due in $2d'],
+  [/^(.+?)\s*·\s*今天到期$/, '$1 · due today'],
+  [/^(.+?)\s*·\s*已逾期\s*(\d+)\s*天$/, '$1 · $2d overdue'],
+  [/^当前计划\s*(.+?)，建议归档早期已完成里程碑以保持性能$/, 'Plan is $1 — consider archiving completed milestones'],
+  [/^近\s*(\d+)\s*天已完成$/, 'Done ($1d)'],
+];
+
+// Inline fragment replacements for mixed text nodes (e.g. "进度 75%", "交付 2026-12-10").
+const ZH_FRAGMENTS = [
+  ['待人类决策（HITL）', 'Pending Decisions (HITL)'],
+  ['MCP 实时回传载荷预览', 'MCP Live Response Payload Preview'],
+  ['最新心跳备注：', 'Latest Heartbeat Note: '],
+  ['高危审批', 'High-Risk Approval'],
+  ['高危变更', 'High Risk'],
+  ['高危', 'High Risk'],
+  ['普通风险', 'Normal'],
+  ['阻塞等待中', 'Blocking'],
+  ['阻塞等待', 'Blocking'],
+  ['阻塞中', 'Blocking'],
+  ['持锁中', 'Active Lease'],
+  ['非阻塞', 'Non-blocking'],
+  ['选型', 'Choice'],
+  ['审批', 'Approval'],
+  ['输入', 'Input'],
+  ['待裁决', 'Pending'],
+  ['待决策', 'Pending'],
+  ['待认领', 'Unclaimed'],
+  ['更新进度', 'Update Progress'],
+  ['续租/备注', 'Renew / Note'],
+  ['确认接管', 'Confirm Takeover'],
+  ['可提前开始', 'Can Start Early'],
+  ['可提前', 'Early Start'],
+  ['无 ≥3 并发冲突', 'No ≥3 WIP collisions'],
+  ['成员', 'Member'],
+  ['未完成分布', 'Open Breakdown'],
+  ['当前持锁', 'Active Leases'],
+  ['任务明细', 'Tasks'],
+  ['已批准', 'Approved'],
+  ['已答复', 'Answered'],
+  ['已驳回', 'Rejected'],
+  ['已结束', 'Closed'],
+  ['未开始', 'To Do'],
+  ['进行中', 'In Progress'],
+  ['已完成', 'Done'],
+  ['阻塞', 'Blocked'],
+  ['关键路径', 'Critical'],
+  ['完成进度', 'Progress'],
+  ['计划周期', 'Planned'],
+  ['实际周期', 'Actual'],
+  ['计划交付', 'Due'],
+  ['预计完工', 'Forecast'],
+  ['交付 ', 'Due '],
+  ['预计 ', 'Est. '],
+  ['已等待 ', 'Waiting '],
+  ['距截止 ', 'Due in '],
+  ['天后到期', 'd left'],
+  ['后到期', ' left'],
+  ['租约已超时 ', 'Lease expired '],
+  ['均已完成', 'all done'],
+  ['前置 ', 'Deps '],
+  ['开始', 'start'],
+  ['当前 ', 'Now '],
+  ['进度 ', 'Progress '],
+  ['执行中（', 'active ('],
+  ['）', ')'],
+  ['（', '('],
+  ['剩余 ', ''],
+  [' 分钟', 'm'],
+  [' 小时', 'h'],
+  [' 天', 'd'],
+  ['人日/天', 'd/day'],
+  ['人日', 'd'],
+  ['7 日速率', '7d velocity'],
+  ['共 ', 'Total '],
+  ['持锁人：', 'Holder: '],
+  ['任务：', 'Task: '],
+  ['里程碑：', 'Milestone: '],
+  ['负责人：', 'Owner: '],
+  ['备注：', 'Note: '],
+  ['原因：', 'Reason: '],
+  ['依赖 ', 'Deps '],
+  ['可接管', 'Takeover'],
+  ['租约超时', 'Lease Expired'],
+  ['活跃认领', 'Active Lease'],
+  ['个里程碑', ' milestones'],
+  ['项任务', ' tasks'],
+  ['天当量', 'd effort'],
+  ['统计日', 'As of'],
+];
+
+const originalTextCache = new WeakMap();
+const originalAttrCache = new WeakMap();
+const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'PRE', 'CODE', 'NOSCRIPT']);
+const TRANSLATABLE_ATTRS = ['title', 'placeholder', 'aria-label', 'data-empty-label'];
+
+let currentLocale = 'zh';
+let userPinnedLocale = false;
+let observer = null;
+let isApplying = false;
+let pendingFrame = false;
+const listeners = new Set();
+
+export function normalizeLocale(value) {
+  const raw = String(value || '').trim().toLowerCase();
+  if (raw === 'en' || raw.startsWith('en-')) return 'en';
+  if (raw === 'zh' || raw.startsWith('zh-')) return 'zh';
+  return '';
+}
+
+export function getLocale() {
+  return currentLocale;
+}
+
+export function translatePhrase(text) {
+  if (typeof text !== 'string' || !text) return text;
+  if (!/[\u4e00-\u9fff]/.test(text)) return text;
+  const leading = text.match(/^\s*/)?.[0] || '';
+  const trailing = text.match(/\s*$/)?.[0] || '';
+  const trimmed = text.trim();
+  if (!trimmed) return text;
+
+  const exact = ZH_EXACT.get(trimmed);
+  if (exact !== undefined) return leading + exact + trailing;
+
+  for (const [pattern, replacement] of ZH_PATTERNS) {
+    if (pattern.test(trimmed)) {
+      return leading + trimmed.replace(pattern, replacement) + trailing;
+    }
+  }
+
+  let out = trimmed;
+  let changed = false;
+  for (const [zh, en] of ZH_FRAGMENTS) {
+    if (out.includes(zh)) {
+      out = out.split(zh).join(en);
+      changed = true;
+    }
+  }
+  return changed ? leading + out + trailing : text;
+}
+
+export function t(zhText, enOverride) {
+  if (currentLocale !== 'en') return zhText;
+  if (typeof enOverride === 'string') return enOverride;
+  return translatePhrase(zhText);
+}
+
+function shouldSkipElement(el) {
+  if (!el || el.nodeType !== 1) return false;
+  if (SKIP_TAGS.has(el.tagName)) return true;
+  if (el.getAttribute?.('data-i18n-skip') === 'true') return true;
+  return false;
+}
+
+function applyToTextNode(node, locale) {
+  const val = node.nodeValue;
+  if (!val) return;
+  if (locale === 'en') {
+    if (/[\u4e00-\u9fff]/.test(val)) {
+      originalTextCache.set(node, val);
+      const translated = translatePhrase(val);
+      if (translated !== val) node.nodeValue = translated;
+    }
+  } else {
+    const orig = originalTextCache.get(node);
+    if (orig !== undefined && node.nodeValue !== orig) {
+      node.nodeValue = orig;
+    }
+  }
+}
+
+function applyToElementAttrs(el, locale) {
+  if (!el || typeof el.getAttribute !== 'function') return;
+  let map = originalAttrCache.get(el);
+  for (const attr of TRANSLATABLE_ATTRS) {
+    const val = el.getAttribute(attr);
+    if (val == null) continue;
+    if (locale === 'en') {
+      if (/[\u4e00-\u9fff]/.test(val)) {
+        if (!map) { map = {}; originalAttrCache.set(el, map); }
+        map[attr] = val;
+        const translated = translatePhrase(val);
+        if (translated !== val) el.setAttribute(attr, translated);
+      }
+    } else if (map && map[attr] !== undefined && val !== map[attr]) {
+      el.setAttribute(attr, map[attr]);
+    }
+  }
+}
+
+export function translateDomTree(root, locale = currentLocale) {
+  if (!root || typeof root !== 'object') return;
+  const wasApplying = isApplying;
+  isApplying = true;
+  try {
+    const walk = (node) => {
+      if (!node) return;
+      if (node.nodeType === 3) {
+        applyToTextNode(node, locale);
+        return;
+      }
+      if (node.nodeType === 1) {
+        if (shouldSkipElement(node)) return;
+        applyToElementAttrs(node, locale);
+        if (node.tagName === 'TEXTAREA') return;
+      }
+      const children = node.childNodes;
+      if (!children) return;
+      for (let i = 0; i < children.length; i++) walk(children[i]);
+    };
+    walk(root);
+  } finally {
+    isApplying = wasApplying;
+  }
+}
+
+export function applyDocumentLocale(locale = currentLocale) {
+  if (typeof document === 'undefined') return;
+  const docEl = document.documentElement;
+  if (docEl) docEl.lang = locale === 'en' ? 'en' : 'zh-CN';
+  if (document.body?.dataset) document.body.dataset.lang = locale;
+  if (typeof document.title === 'string') {
+    document.title = locale === 'en' ? 'Task Cockpit' : '任务时间线驾驶舱';
+  }
+  const btn = document.getElementById?.('langToggle');
+  if (btn) {
+    btn.textContent = locale === 'en' ? '中文' : 'EN';
+    btn.title = locale === 'en' ? 'Switch to Chinese (中文)' : 'Switch to English (EN)';
+    btn.setAttribute?.('aria-label', btn.title);
+    btn.setAttribute?.('aria-pressed', String(locale === 'en'));
+  }
+  if (document.body) translateDomTree(document.body, locale);
+}
+
+export function setLocale(nextLocale, { persist = false } = {}) {
+  const normalized = normalizeLocale(nextLocale) || 'zh';
+  const changed = normalized !== currentLocale;
+  currentLocale = normalized;
+  if (persist) {
+    userPinnedLocale = true;
+    if (typeof localStorage !== 'undefined') {
+      try { localStorage.setItem(LANG_STORAGE_KEY, normalized); } catch {}
+    }
+  }
+  applyDocumentLocale(normalized);
+  if (changed) {
+    for (const fn of listeners) {
+      try { fn(normalized); } catch {}
+    }
+  }
+  return normalized;
+}
+
+export function onLocaleChange(fn) {
+  if (typeof fn === 'function') listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
+export function applyServerLocaleHint(hint) {
+  if (userPinnedLocale) return currentLocale;
+  const normalized = normalizeLocale(hint);
+  if (!normalized || normalized === currentLocale) return currentLocale;
+  return setLocale(normalized, { persist: false });
+}
+
+export function initLocale({ search = globalThis.location?.search, navLang = globalThis.navigator?.language } = {}) {
+  let resolved = '';
+  try {
+    const q = new URLSearchParams(search || '').get('lang');
+    const fromQuery = normalizeLocale(q);
+    if (fromQuery) {
+      resolved = fromQuery;
+      userPinnedLocale = true;
+    }
+  } catch {}
+
+  if (!resolved && typeof localStorage !== 'undefined') {
+    try {
+      const saved = normalizeLocale(localStorage.getItem(LANG_STORAGE_KEY));
+      if (saved) {
+        resolved = saved;
+        userPinnedLocale = true;
+      }
+    } catch {}
+  }
+
+  // Only auto-detect browser language in real browser sessions (not Node/test mocks).
+  if (!resolved && typeof window !== 'undefined' && typeof document !== 'undefined' && navLang) {
+    const fromNav = normalizeLocale(navLang);
+    if (fromNav === 'en') resolved = 'en';
+  }
+
+  currentLocale = resolved || 'zh';
+  applyDocumentLocale(currentLocale);
+  return currentLocale;
+}
+
+export function installI18nObserver(root = typeof document !== 'undefined' ? document.body : null) {
+  if (!root || typeof MutationObserver !== 'function' || observer) return;
+  observer = new MutationObserver(() => {
+    if (isApplying || currentLocale !== 'en' || pendingFrame) return;
+    pendingFrame = true;
+    const flush = () => {
+      pendingFrame = false;
+      if (currentLocale === 'en') translateDomTree(root, 'en');
+    };
+    if (typeof queueMicrotask === 'function') queueMicrotask(flush);
+    else Promise.resolve().then(flush);
+  });
+  observer.observe(root, { childList: true, subtree: true, characterData: true });
+}
