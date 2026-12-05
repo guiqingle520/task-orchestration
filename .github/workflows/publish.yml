@@ -32,7 +32,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 24
-          registry-url: 'https://registry.npmjs.org'
 
       - name: Validate plan and run full test suite
         run: |
@@ -65,7 +64,7 @@ jobs:
       - name: Dry-run npm publish
         if: inputs.dry_run == true
         run: |
-          rm -f ~/.npmrc .npmrc
+          node -v && npm -v
           npm publish --dry-run --access public --registry=https://registry.npmjs.org
 
       - name: Publish to npm (NPM_TOKEN or OIDC Trusted Publishing)
@@ -74,11 +73,13 @@ jobs:
           HAS_TOKEN: ${{ secrets.NPM_TOKEN != '' }}
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
+          node -v && npm -v
           if [ "${HAS_TOKEN}" = "true" ]; then
             echo "Publishing via NPM_TOKEN with provenance..."
+            printf '//registry.npmjs.org/:_authToken=%s\n' "${NODE_AUTH_TOKEN}" > ~/.npmrc
             npm publish --provenance --access public --registry=https://registry.npmjs.org
           else
-            echo "NPM_TOKEN secret is not set; attempting npm OIDC Trusted Publishing..."
-            rm -f ~/.npmrc .npmrc
+            echo "Publishing via npm OIDC Trusted Publishing..."
+            unset NPM_CONFIG_USERCONFIG NODE_AUTH_TOKEN
             npm publish --provenance --access public --registry=https://registry.npmjs.org
           fi
