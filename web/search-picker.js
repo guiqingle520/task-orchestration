@@ -8,8 +8,8 @@ export function syncSearchPicker(select) {
   controllers.get(select)?.sync();
 }
 
-export function closeSearchPicker() {
-  openPicker?.close();
+export function closeSearchPicker(restoreFocus = false) {
+  openPicker?.close(restoreFocus);
 }
 
 export function enhanceSearchPicker(select, name) {
@@ -141,12 +141,12 @@ export function enhanceSearchPicker(select, name) {
   }
   function sync() {
     const entries = options();
-    const next = JSON.stringify([select.disabled, entries]);
+    const emptyLabel = select.dataset.emptyLabel || (select.multiple ? '选择任务' : `选择${name}`);
+    const next = JSON.stringify([select.disabled, emptyLabel, entries]);
     if (next === prior) return;
     prior = next;
     const chosen = entries.filter(entry => entry.selected);
     const single = select.multiple ? null : chosen[0];
-    const emptyLabel = select.dataset.emptyLabel || (select.multiple ? '选择任务' : `选择${name}`);
     const text = select.multiple
       ? (chosen.length === 0
         ? emptyLabel

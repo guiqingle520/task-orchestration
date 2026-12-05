@@ -67,6 +67,11 @@ npx task-cockpit --lang en
 
 If your repo already has `plan/plan.md`, run `npx task-cockpit` directly. You can switch between **EN / 中文** and **Dark / Light** mode at any time in the top bar.
 
+#### Keyboard shortcuts
+
+- Press `Ctrl+K` (`Cmd+K` on macOS) or `/` to open the command palette. Search for a task or milestone, or use `>` for commands, `#` for tasks, `@` for owners and `p:` for projects. Use the arrow keys and `Enter` to select and run a result.
+- Press `g` then `o` for Overview, `t` for Timeline, `d` for Delivery, `c` for Capacity, `r` for Reports, `p` for Portfolio or `m` for Team. Press `?` for the shortcut guide.
+
 ### 3. Connect AI Agents via MCP
 
 Task Cockpit ships a built-in stdio MCP server with **15 tools** for multi-agent planning, lease locking, HITL approvals, and archive lookup.

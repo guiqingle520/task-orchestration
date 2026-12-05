@@ -10,6 +10,9 @@ milestones:
   - id: M28
     name: 开源社区基建、国际化双语体验与 GitHub Pages 在线演示
     due: 2026-12-11
+  - id: M29
+    name: 全局命令面板与键盘优先工作流
+    due: 2026-12-10
 tasks:
   - id: T-120
     title: 实现里程碑归档核心引擎、ID 水位扫描、Sidecar 清理与 CLI
@@ -143,6 +146,50 @@ tasks:
     progress: 100
     actualStart: 2026-12-05
     actualEnd: 2026-12-05
+  - id: T-133
+    title: 实现命令注册、模糊检索、前缀过滤与最近使用记录
+    owner: codex
+    milestone: M29
+    start: 2026-12-07
+    end: 2026-12-07
+    deps: []
+    status: done
+    progress: 100
+    actualStart: 2026-12-05
+    actualEnd: 2026-12-05
+  - id: T-134
+    title: 接入驾驶舱命令、任务定位与时间机器写入保护
+    owner: codex
+    milestone: M29
+    start: 2026-12-08
+    end: 2026-12-08
+    deps: [T-133]
+    status: done
+    progress: 100
+    actualStart: 2026-12-05
+    actualEnd: 2026-12-05
+  - id: T-135
+    title: 实现双语双主题弹窗、键盘导航、视图快跳与快捷键速查
+    owner: codex
+    milestone: M29
+    start: 2026-12-08
+    end: 2026-12-09
+    deps: [T-133]
+    status: done
+    progress: 100
+    actualStart: 2026-12-05
+    actualEnd: 2026-12-05
+  - id: T-136
+    title: 覆盖命令面板回归测试、更新双语文档并验证演示场景
+    owner: codex
+    milestone: M29
+    start: 2026-12-10
+    end: 2026-12-10
+    deps: [T-134, T-135]
+    status: done
+    progress: 100
+    actualStart: 2026-12-05
+    actualEnd: 2026-12-05
 ---
 
 # 计划说明
@@ -164,3 +211,7 @@ tasks:
 变更记录:2026-12-04 antigravity 完成 M27（T-124 ~ T-126）：更新 README.md / README.zh-CN.md（补齐归档能力、15 个 MCP 工具表与 CLI 命令表）；统一暗黑主题重新拍摄并新增 docs/images/user-manual/13-capacity.png、29-hitl-decision.png、30-sync-git-preview.png、31-archive-wizard.png、32-archive-history.png；全面同步 docs/USER_MANUAL.md 操作指南与命令索引。
 变更记录:2026-12-05 规划者按用户确认的开源社区与 npm 增长方向新增里程碑 M28（T-127 ~ T-131，2026-12-11 交付），涵盖开源仓库基建与 GitHub Actions CI、零依赖中英双语 Web 驾驶舱与离线导出、双语 --demo 沙盒与 GitHub Pages 英文 Live Demo、英文截图与多客户端 MCP 接入 README 升级，以及 GitHub 仓库元数据完善。
 变更记录:2026-12-05 antigravity 完成 M28（T-127 ~ T-131）：新增 MIT LICENSE、CHANGELOG.md、CONTRIBUTING.md、GitHub Issue/PR 模板、跨平台 CI（.github/workflows/ci.yml）与 Pages 自动部署工作流（.github/workflows/pages.yml）；新增零依赖双语引擎 web/i18n.js、顶栏 EN/中文 切换及双语暗黑离线导出；支持 --demo --lang en|zh 双语沙盒、CLI 双语帮助与 scripts/build-live-demo.mjs；拍摄 3 张英文首屏截图（docs/images/en/）、升级双语 README（多客户端 MCP 接入指南与 Live Demo 入口）及 package.json 关键词；配置 GitHub 仓库 Description、12 个 Topics、Homepage 与 Pages workflow 并通过全量验证。
+
+变更记录:2026-12-05 规划者登记 M29（T-133 ~ T-136），以用户指定的 T-132 为编号水位。由 codex 承接，按 2026-12-07 至 2026-12-10 工作日预留实现与验收时间，重点验证弹窗焦点、时间机器与双语双主题。
+
+变更记录:2026-12-05 codex 完成 M29（T-133 ~ T-136）。交付零依赖全局命令面板、任务定位与前缀筛选、最近使用记录、七组视图快跳和双语快捷键速查。已验证弹窗焦点恢复、时间机器写入保护及中英文演示的暗黑和浅色显示。同步更新两份 README 与操作手册，全量 133 项测试通过。

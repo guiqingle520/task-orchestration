@@ -3,6 +3,7 @@ import { compute, previewPlanEdit, simulateDelays, toDay, fromDay } from './metr
 import { analyzeLoad, buildReport, buildReportSvg, comparePlans, computeBurndown, computeTimelineDiff } from './analysis.js';
 import { installM5Panels } from './m5-panels.js';
 import { installArchivePanel } from './archive-panel.js';
+import { installCommandPalette } from './command-palette.js';
 import { filterTasks, followUpTasks, milestoneDelay, normalizeQuery, readTaskLink, taskLinkUrl } from './m6.js';
 import { closeSearchPicker, enhanceSearchPicker, syncSearchPicker } from './search-picker.js';
 import { installPortfolio } from './portfolio-panel.js';
@@ -67,6 +68,8 @@ let scrollToDeliveries = !pendingTaskLink && globalThis.location?.hash === '#del
 let portfolioActive = false;
 let teamActive = false;
 let defaultProjectId = 'default';
+let registeredProjects = [];
+let commandPalette;
 let eventSource = null;
 let webhookChannelsDraft = [];
 let webhookProjects = [];
@@ -576,6 +579,7 @@ document.addEventListener('pointercancel', (event) => {
   if (event.pointerId === planGesture?.pointerId) resetPlanGesture();
 });
 document.addEventListener('keydown', (event) => {
+  if (event.defaultPrevented || event.isComposing || document.querySelector?.('dialog[open]')) return;
   if (event.key === 'Escape' && planGesture) {
     event.preventDefault();
     resetPlanGesture();
@@ -891,6 +895,7 @@ $('milestoneForm').addEventListener('submit', async (event) => {
 // 多项目工作区切换与注册 (T-22)
 function syncProjectOptions(registry) {
   defaultProjectId = registry.default || 'default';
+  registeredProjects = registry.projects;
   const select = $('projectSelect');
   const options = registry.projects.map(p => {
     const progress = typeof p.overall === 'number' ? `${Math.round(p.overall)}%` : '';
@@ -904,14 +909,14 @@ function syncProjectOptions(registry) {
   const current = selectedProjectId();
   if ($('setDefaultProjectBtn')) $('setDefaultProjectBtn').disabled = !registry.projects.length || current === defaultProjectId;
   if ($('removeProjectBtn')) $('removeProjectBtn').disabled = registry.projects.length <= 1;
+  commandPalette?.refresh();
 }
 
 async function refreshProjects() {
-  if (portfolioActive || teamActive) return;
   const sequence = ++projectsSequence;
   try {
     const res = await (await fetch('/api/projects')).json();
-    if (portfolioActive || teamActive || sequence !== projectsSequence || !Array.isArray(res.projects)) return;
+    if (sequence !== projectsSequence || !Array.isArray(res.projects)) return;
     syncDemoBanner(res.demoMode, res.demoLang);
     syncProjectOptions(res);
   } catch { /* 单项目回退 */ }
@@ -937,6 +942,7 @@ function setPlanAvailable(available) {
   if ($('burndownScope')) $('burndownScope').disabled = !available;
   m5Panels.setAvailable(isWritable ? last : null);
   archivePanel.setAvailable(isWritable ? last : null);
+  commandPalette?.refresh();
 }
 
 function clearPlan() {
@@ -1131,6 +1137,7 @@ async function loadHistoryFrame(index) {
     m,
     isHistory: true,
   };
+  commandPalette?.refresh();
   renderAll(false);
 }
 
@@ -1179,7 +1186,7 @@ async function switchProject(projectId) {
     const url = new URL(location.href);
     url.searchParams.set('project', projectId);
     url.searchParams.delete('task');
-    if (portfolioActive) {
+    if (portfolioActive || teamActive) {
       url.hash = '#overview';
       history.pushState(null, '', url);
       updateWorkspaceNav();
@@ -1655,12 +1662,7 @@ document.addEventListener('click', (e) => {
     if (act === 'today') scrollToTodayNext = true;
     if (act === 'expand') collapsed.clear();
     if (act === 'collapse') collapsed = new Set(ids);
-    if (act === 'collapse-done') {
-      for (const ms of last.data.milestones) {
-        const msTasks = last.data.tasks.filter((t) => t.milestone === ms.id);
-        if (msTasks.length > 0 && msTasks.every((t) => t.status === 'done')) collapsed.add(ms.id);
-      }
-    }
+    if (act === 'collapse-done') return setCompletedMilestonesCollapsed(true);
     if (act === 'toggle-time-machine') {
       if (isTimeMachine) exitTimeMachine();
       else void enterTimeMachine();
@@ -1793,9 +1795,10 @@ function updateWorkspaceNav() {
 
 async function refresh(opts) {
   const fromSse = Boolean(opts?.fromSse);
+  const forPalette = Boolean(opts?.forPalette);
   const sequence = ++refreshSequence;
-  if (portfolioActive) return portfolio.refresh($('today').value || todayLocal());
-  if (teamActive) return teamPanel.refresh($('today').value || todayLocal());
+  if (!forPalette && portfolioActive) return portfolio.refresh($('today').value || todayLocal());
+  if (!forPalette && teamActive) return teamPanel.refresh($('today').value || todayLocal());
   const projectId = selectedProjectId();
   let res;
   try { res = await (await fetch(apiUrl('/api/plan'))).json(); }
@@ -1843,7 +1846,7 @@ async function refresh(opts) {
   }
   lastNotifiedProjectId = last.projectId;
   prevTaskSnapshot = last.data.tasks;
-  void refreshClaims({ fromSse });
+  void refreshClaims({ fromSse, forPalette });
   void refreshDecisions({ fromSse });
   $('updated').textContent = '更新于 ' + new Date().toLocaleTimeString();
   const linked = pendingTaskLink;
@@ -1907,12 +1910,19 @@ function setTaskFilters(filters = {}, { persist = true } = {}) {
   if (persist) saveProjectFilters();
 }
 
-function getMergedOwners(data) {
+function getMergedOwners(data, { includePlanOwners = false } = {}) {
   const map = new Map();
   for (const task of data?.tasks || []) {
     if (task.owner && !map.has(task.owner)) {
       const kind = inferActorKind(task.owner);
       map.set(task.owner, { id: task.owner, label: task.owner, kind, defaultTtlMinutes: defaultClaimTtl(kind) });
+    }
+  }
+  if (includePlanOwners) {
+    const existing = new Set([...map.keys(), ...(claimsSnapshot?.roster || []).map(entry => entry.id)]
+      .map(id => id.toLowerCase()));
+    for (const { name, active } of claimsSnapshot?.planOwners || []) {
+      if (active && !existing.has(name.toLowerCase())) map.set(name, { id: name, label: name });
     }
   }
   for (const entry of claimsSnapshot?.roster || []) {
@@ -1996,7 +2006,7 @@ function updateTaskFilters(data) {
     if (el.innerHTML !== markup) el.innerHTML = markup;
     writeSelectValues(el, chosen);
   };
-  const owners = getMergedOwners(data);
+  const owners = getMergedOwners(data, { includePlanOwners: true });
   optionList('owner', owners.map(({ id, label }) => [id, label && label !== id ? `${id} · ${label}` : id]));
   optionList('milestone', data.milestones.map(({ id, name }) => [id, `${id} · ${name}`]));
   writeSelectValues($('filterStatus'), taskFilters.status);
@@ -2090,7 +2100,7 @@ async function copyTaskLink() {
 }
 
 async function refreshClaims(opts) {
-  if (!last || isTimeMachine || portfolioActive || teamActive) return;
+  if (!last || isTimeMachine || (!opts?.forPalette && (portfolioActive || teamActive))) return;
   const fromSse = Boolean(opts?.fromSse);
   const { projectId, epoch } = last;
   const seq = ++claimsSequence;
@@ -2101,6 +2111,7 @@ async function refreshClaims(opts) {
     if (!response.ok || !data || typeof data.claims !== 'object') throw new Error(data?.message || '无法读取认领状态');
     const prevClaimsForToast = (fromSse && lastNotifiedProjectId === projectId) ? prevClaimsSnapshot : null;
     claimsSnapshot = data;
+    commandPalette?.refresh();
     prevClaimsSnapshot = data.claims;
     claimsFetchFailed = false;
     if (fromSse && !(portfolioActive || teamActive) && prevClaimsForToast && Date.now() > suppressToastUntil) {
@@ -2500,6 +2511,17 @@ let collapsed = new Set(store.get('gantt.collapsed', []));
 let scrollToTodayNext = false;
 const saveCollapsed = () => store.set('gantt.collapsed', [...collapsed]);
 
+function setCompletedMilestonesCollapsed(collapse) {
+  if (!last) return;
+  for (const { id, taskCount, doneCount } of last.m.milestones) {
+    if (!taskCount || doneCount !== taskCount) continue;
+    if (collapse) collapsed.add(id);
+    else collapsed.delete(id);
+  }
+  saveCollapsed();
+  renderAll(false);
+}
+
 function showKanbanNotice(message = '', isError = false) {
   const el = $('kanbanNotice');
   if (!el) return;
@@ -2600,8 +2622,10 @@ function renderKanban(data, m, visibleTasks) {
     let bodyHtml;
     if (col.stacked && col.allTasks.length) {
       const top = col.allTasks[0];
+      const selectedIndex = col.allTasks.findIndex(task => task.id === selected);
+      const selectedCard = selectedIndex < 0 ? '' : renderKanbanCard(col.allTasks[selectedIndex], m, { seq: selectedIndex + 1 });
       const previewIds = col.allTasks.slice(0, 4).map((t) => t.id).join('、');
-      bodyHtml = `<div class="kanban-deck-wrap">
+      bodyHtml = `<div class="kanban-cards">${selectedCard}<div class="kanban-deck-wrap">
         <button type="button" class="kanban-deck st-${esc(col.status)}" data-kanban-deck="${esc(col.status)}">
           <span class="kanban-deck-front">
             <span class="kanban-deck-top">
@@ -2612,7 +2636,7 @@ function renderKanban(data, m, visibleTasks) {
             <span class="kanban-deck-sub">包含 ${esc(previewIds)}${col.total > 4 ? ' 等' : ''}</span>
           </span>
         </button>
-      </div>`;
+      </div></div>`;
     } else {
       bodyHtml = `<div class="kanban-cards">${col.allTasks.map((t, idx) => renderKanbanCard(t, m, { seq: idx + 1 })).join('') || '<p class="kanban-empty">暂无任务</p>'}</div>`;
     }
@@ -2668,16 +2692,16 @@ async function moveKanbanTask(taskId, targetStatus) {
   }
 }
 
-$('timelineModeSwitch')?.addEventListener('click', (e) => {
-  const btn = e.target?.closest?.('[data-timeline-mode]');
-  if (!btn) return;
-  const mode = btn.dataset?.timelineMode;
+function setTimelineMode(mode) {
   if (mode !== 'gantt' && mode !== 'kanban') return;
   timelineMode = mode;
   store.set('timeline.mode', mode);
   showKanbanNotice('');
   if (last) renderGantt(last.data, last.m);
   else renderCtrl();
+}
+$('timelineModeSwitch')?.addEventListener('click', (e) => {
+  setTimelineMode(e.target?.closest?.('[data-timeline-mode]')?.dataset.timelineMode);
 });
 
 $('kanban')?.addEventListener('click', (e) => {
@@ -3101,7 +3125,7 @@ $('detail')?.addEventListener('click', (e) => {
 });
 
 document.addEventListener?.('keydown', (e) => {
-  if (e.key !== 'Escape' || !selected) return;
+  if (e.key !== 'Escape' || !selected || e.defaultPrevented || e.isComposing) return;
   if (document.querySelector?.('dialog[open]')) return;
   if (typeof planGesture !== 'undefined' && planGesture) return;
   selected = null;
@@ -3842,6 +3866,52 @@ const ownerPanel = installOwnerPanel($, {
     await refreshClaims();
   },
 });
+const applyPaletteFilters = (filters) => {
+  ensureTimelineView();
+  setTaskFilters(filters);
+  applyTaskFilters();
+};
+const useTimeline = action => () => {
+  ensureTimelineView();
+  action();
+};
+commandPalette = installCommandPalette({
+  getContext: () => ({
+    projectId: last?.projectId,
+    tasks: last?.data.tasks || [],
+    milestones: last?.data.milestones || [],
+    owners: last ? getMergedOwners(last.data, { includePlanOwners: true }) : [],
+    projects: registeredProjects,
+    readOnly: isTimeMachine,
+    hasPlan: Boolean(last),
+  }),
+  actions: {
+    beforeOpen: isPalette => {
+      closeSearchPicker(true);
+      if (isPalette && !last && (portfolioActive || teamActive)) void refresh({ forPalette: true });
+    },
+    navigate: view => document.querySelector(`.workspace-nav a[data-view="${view}"]`)?.click(),
+    revealTask: revealTimelineItem,
+    filterOwner: owner => applyPaletteFilters({ ...taskFilters, owner: owner ? [owner] : [] }),
+    filterMilestone: milestone => applyPaletteFilters({ ...taskFilters, milestone: [milestone] }),
+    switchProject: id => void switchProject(id),
+    gantt: useTimeline(() => setTimelineMode('gantt')),
+    kanban: useTimeline(() => setTimelineMode('kanban')),
+    collapseDone: useTimeline(() => setCompletedMilestonesCollapsed(true)),
+    expandDone: useTimeline(() => setCompletedMilestonesCollapsed(false)),
+    focus: useTimeline(() => $('timelineFocusToggle').click()),
+    theme: () => $('themeToggle').click(),
+    language: () => $('langToggle').click(),
+    decisions: () => openDecisionDialog(),
+    syncGit: () => $('syncGit').click(),
+    archive: () => $('archiveBtn').click(),
+    calendar: () => $('configCapacityBtn').click(),
+    planner: useTimeline(() => $('plannerMode').click()),
+    newTask: useTimeline(() => openTaskModal(null, true)),
+    clearFilters: () => applyPaletteFilters({}),
+    risks: () => applyPaletteFilters({ ...taskFilters, status: [], riskOnly: true }),
+  },
+});
 setPlanAvailable(false);
 renderDecisionHud();
 refresh();
@@ -4007,10 +4077,11 @@ function openDecisionDialog(decisionId = null) {
   selectActiveDecision(decisionId);
   renderDecisionDialog();
   $('decisionDialog')?.showModal?.();
+  if (portfolioActive || teamActive) void refreshDecisions();
 }
 
 async function refreshDecisions(opts) {
-  if (!last || isTimeMachine || portfolioActive || teamActive) {
+  if (!last || isTimeMachine || ((portfolioActive || teamActive) && !$('decisionDialog')?.open)) {
     renderDecisionHud();
     return;
   }

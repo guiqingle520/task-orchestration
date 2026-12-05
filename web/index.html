@@ -39,6 +39,10 @@
     <header class="top workspace-top">
       <div class="workspace-crumb"><button type="button" id="railToggle" class="btn-sm rail-toggle" aria-expanded="true" aria-controls="workspaceRail" title="收起左侧栏"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.75" y="2.5" width="12.5" height="11" rx="2"/><path d="M5.75 2.5v11"/><path class="rail-chevron" d="M10.75 6.25 9 8l1.75 1.75"/></svg></button><span>工作区</span><span aria-hidden="true">›</span><strong id="project">当前项目</strong><span id="viewCrumbSep" aria-hidden="true">›</span><span id="viewCrumb">项目总览</span><strong id="portfolioCrumb" hidden>跨项目总览</strong><strong id="teamCrumb" hidden>团队与负载</strong></div>
       <div class="ctrl">
+        <button type="button" id="commandPaletteBtn" aria-label="打开命令面板" aria-haspopup="dialog" aria-controls="commandPaletteDialog" data-i18n-skip="true">
+          <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><circle cx="6.75" cy="6.75" r="4.25"/><path d="m10 10 3.1 3.1"/></svg>
+          <kbd id="commandPaletteKey" class="command-palette-key" aria-hidden="true">Ctrl K</kbd>
+        </button>
         <label class="date-control"><span>统计日</span><input type="date" id="today"></label>
         <button id="reset" title="恢复为真实今天">重置</button>
         <label class="planner-toggle" id="plannerToggle" title="开启后可新建/拆分任务、拖拽调整排期并记录变更原因"><input type="checkbox" id="plannerMode"> 规划模式</label>
@@ -293,6 +297,30 @@
     </main>
   </div>
 </div>
+
+<dialog id="commandPaletteDialog" class="command-dialog" aria-labelledby="commandPaletteTitle" data-i18n-skip="true">
+  <span id="commandPaletteTitle" class="command-palette-sr"></span>
+  <div class="command-palette-search">
+    <svg viewBox="0 0 16 16" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><circle cx="6.75" cy="6.75" r="4.25"/><path d="m10 10 3.1 3.1"/></svg>
+    <input id="commandPaletteInput" type="text" role="combobox" aria-expanded="true" aria-controls="commandPaletteResults" aria-autocomplete="list" autocomplete="off" spellcheck="false" autofocus>
+  </div>
+  <div id="commandPaletteResults" class="command-palette-results" role="listbox"></div>
+  <p id="commandPaletteEmpty" class="command-palette-empty" role="status" hidden></p>
+  <footer class="command-palette-footer">
+    <span><kbd class="command-palette-key">↑</kbd> <kbd class="command-palette-key">↓</kbd> <span id="commandPaletteMove"></span></span>
+    <span><kbd class="command-palette-key">Enter</kbd> <span id="commandPaletteRun"></span></span>
+    <span class="command-palette-prefixes"><span id="commandPalettePrefixesLabel"></span> <kbd class="command-palette-key">&gt;</kbd> <kbd class="command-palette-key">#</kbd> <kbd class="command-palette-key">@</kbd> <kbd class="command-palette-key">p:</kbd></span>
+    <button type="button" id="commandPaletteClose"><kbd class="command-palette-key">Esc</kbd> <span></span></button>
+  </footer>
+</dialog>
+
+<dialog id="shortcutsDialog" class="command-dialog" aria-labelledby="shortcutsTitle" data-i18n-skip="true">
+  <header class="command-shortcuts-head">
+    <h2 id="shortcutsTitle"></h2>
+    <button type="button" id="shortcutsClose" autofocus></button>
+  </header>
+  <div id="shortcutsContent" class="command-shortcuts-content"></div>
+</dialog>
 
 <dialog id="taskDialog" class="task-dialog">
   <form id="taskForm">
