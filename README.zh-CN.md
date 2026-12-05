@@ -29,6 +29,7 @@
 
 ## 核心亮点与实景预览
 
+- **命令面板与快捷键**。按 `Ctrl+K`（macOS 用 `Cmd+K`）或 `/` 搜索任务和里程碑。用 `>` 查命令、`#` 查任务、`@` 筛负责人、`p:` 切项目，方向键选择后按回车执行。依次按 `g` 和 `o / t / d / c / r / p / m` 可跳转视图，按 `?` 查看速查表。
 - **双主题 + 中英双语精密驾驶舱**：支持极客暗黑（默认）与冷白浅色一键切换，并支持顶栏 `EN / 中文` 零依赖双语切换（兼容 `?lang=en|zh`）；时间线顶部紧凑三层控制栏支持「折叠已完结阶段」，点击任意任务在右侧展开独立滚动的 **Inspector 结构化抽屉**。
 - **Human-in-the-Loop（HITL）决策队列**：Agent 遇到架构选型、高危变更或规格歧义时调用 `plan_request_decision` 挂起等待；驾驶舱顶栏 HUD 呼吸灯、今日行动置顶与 SSE Toast 实时提醒人类裁决，裁决后通过 `plan_get_decision` 立即唤醒 Agent。
 - **里程碑原子归档与历史回溯**：长期迭代后可通过顶栏「历史归档」弹窗或 `npx task-cockpit archive` 将早期已完成里程碑原子归档至 `plan/archive/`，保持活跃 `plan/plan.md` 轻量清晰；同时自动扫描历史 ID 水位防止新任务撞号，并通过 `plan_list_archives` / `plan_get_archive` 供 AI 只读回溯。

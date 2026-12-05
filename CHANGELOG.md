@@ -4,6 +4,18 @@ All notable changes to **Task Cockpit** (`task-cockpit`) are documented in this 
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.10.0] - 2026-12-05
+
+### Added
+- **Global Command Palette (`Ctrl+K` / `Cmd+K` & `/`) & Keyboard-First Workflow (M29)**:
+  - Zero-dependency `web/command-palette.js` with fuzzy search ranking (exact ID > title prefix > substring > fuzzy subsequence), prefix filters (`>` commands, `#` tasks, `@` owners, `p:` projects), persistent recent history (`localStorage`, max 5), backdrop-click dismiss, and safe text-node match highlighting.
+  - Linear-style two-key view navigation (`g o` Overview, `g t` Timeline, `g d` Delivery, `g c` Capacity, `g r` Reports, `g p` Portfolio, `g m` Team) and bilingual `?` Keyboard Shortcuts cheat sheet modal.
+  - Full Dark/Light theme styling, `zh-CN` / `en` live localization, Time Machine read-only write-command isolation, and IME/input-focus conflict guards.
+
+### Fixed
+- Synced enhanced `search-picker` empty labels (`All Owners` / `All Milestones`) when switching UI language between English and Chinese.
+- Stabilized cross-platform CI (`node --test` on Windows Node 18/20 and Windows 8.3 temp path normalization in MCP claim race tests).
+
 ## [1.9.0] - 2026-12-05
 
 ### Added

@@ -1182,6 +1182,198 @@
 .dashboard[data-theme="light"] #archiveDialog .archive-ms-item.is-eligible .archive-ms-reason {
   color: #059669;
 }
+
+.dashboard .workspace-top .ctrl #commandPaletteBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-inline: 8px;
+  border: 1px solid var(--b-strong);
+  border-radius: 100px;
+  background: var(--panel-2);
+  color: var(--m);
+  white-space: nowrap;
+}
+.dashboard .workspace-top .ctrl #commandPaletteBtn:hover {
+  border-color: var(--acc-hi);
+  color: var(--t);
+}
+
+.dashboard[data-theme="dark"] {
+  --command-edge: rgba(129, 140, 248, 0.36);
+  --command-shadow: 0 0 22px rgba(99, 102, 241, 0.12), 0 24px 65px rgba(0, 0, 0, 0.62);
+  --command-backdrop: rgba(4, 4, 10, 0.62);
+  --command-active: rgba(99, 102, 241, 0.23);
+  --command-match: #c7d2fe;
+}
+.dashboard[data-theme="light"] {
+  --command-edge: #dbe0ec;
+  --command-shadow: 0 18px 48px rgba(35, 44, 74, 0.16), 0 2px 8px rgba(35, 44, 74, 0.07);
+  --command-backdrop: rgba(36, 47, 78, 0.26);
+  --command-active: #eef0ff;
+  --command-match: #3730a3;
+}
+.dashboard dialog.command-dialog {
+  box-sizing: border-box;
+  width: min(640px, 92vw);
+  max-width: none;
+  max-height: min(82dvh, calc(100dvh - 16px));
+  padding: 0;
+  border: 1px solid var(--command-edge);
+  border-radius: 14px;
+  background: var(--panel);
+  color: var(--t);
+  box-shadow: var(--command-shadow);
+}
+.dashboard dialog.command-dialog::backdrop { background: var(--command-backdrop); }
+#commandPaletteDialog {
+  margin: min(12vh, 108px) auto auto;
+  overflow: auto;
+}
+#commandPaletteDialog[open] { display: flex; flex-direction: column; }
+.command-palette-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.command-palette-search {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 18px;
+  border-bottom: 1px solid var(--b);
+  color: var(--m);
+}
+.command-palette-search svg { flex: 0 0 auto; }
+.dashboard #commandPaletteInput {
+  min-width: 0;
+  width: 100%;
+  min-height: 52px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--t);
+  font: inherit;
+  font-size: 16px;
+}
+#commandPaletteInput::placeholder { color: var(--m); opacity: 1; }
+.command-palette-results {
+  min-height: 0;
+  max-height: 56vh;
+  padding: 5px 7px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 5px;
+}
+.command-palette-results:empty { padding: 0; }
+.command-palette-group + .command-palette-group { margin-top: 5px; }
+.command-palette-group-title {
+  padding: 6px 10px 3px;
+  color: var(--m);
+  font-size: 12px;
+  font-weight: 600;
+}
+.command-palette-option {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 41px;
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  font-size: 14px;
+  cursor: pointer;
+}
+.command-palette-option[aria-selected="true"] {
+  background: var(--command-active);
+  border-color: var(--command-edge);
+}
+.command-palette-option-body { display: grid; gap: 1px; overflow-wrap: anywhere; }
+.command-palette-option-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 1px 8px; }
+.command-palette-option-title { min-width: 0; }
+.command-palette-option-details,
+.command-palette-id,
+.command-palette-progress { color: var(--m); font-size: 12px; }
+.command-palette-progress { font-variant-numeric: tabular-nums; }
+.command-palette-option mark { background: transparent; color: var(--command-match); font-weight: 750; }
+.command-palette-option .task-status { white-space: nowrap; }
+.command-palette-key {
+  display: inline-block;
+  padding: 1px 4px;
+  border: 1px solid var(--b-strong);
+  border-radius: 4px;
+  background: var(--panel-2);
+  color: var(--m);
+  font: 11px/1.4 ui-monospace, monospace;
+  white-space: nowrap;
+}
+#commandPaletteBtn .command-palette-key { background: transparent; border-color: transparent; padding: 0; }
+.command-palette-empty { margin: 0; padding: 24px 18px; color: var(--m); font-size: 14px; }
+.command-palette-footer {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 8px 15px;
+  border-top: 1px solid var(--b);
+  color: var(--m);
+  background: var(--panel-2);
+  font-size: 12px;
+}
+.dashboard #commandPaletteClose,
+.dashboard #shortcutsClose {
+  margin-inline-start: auto;
+  padding: 3px 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--m);
+  font: inherit;
+  white-space: nowrap;
+}
+.dashboard #commandPaletteClose:hover,
+.dashboard #shortcutsClose:hover { color: var(--t); border-color: var(--b-strong); }
+.command-shortcuts-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--b);
+}
+.command-shortcuts-head h2 { margin: 0; font-size: 18px; }
+.command-shortcuts-content {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px 24px;
+  padding: 16px 18px 20px;
+}
+.command-shortcuts-column { display: grid; align-content: start; gap: 16px; }
+.command-shortcuts-group h3 { margin: 0 0 5px; font-size: 14px; }
+.command-shortcuts-list { margin: 0; }
+.command-shortcuts-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 5px 10px;
+  padding-block: 5px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+.command-shortcuts-row dt { display: flex; flex-wrap: wrap; gap: 3px; grid-column: 2; grid-row: 1; }
+.command-shortcuts-row dd { margin: 0; grid-column: 1; grid-row: 1; color: var(--m); }
+
+@media (max-width: 500px) {
+  .command-shortcuts-content { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .command-palette-search { padding-inline: 12px; gap: 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .command-dialog, .command-dialog * { scroll-behavior: auto; animation: none; transition: none; }
+}
 .dashboard[data-theme="light"] #archiveDialog .archive-preview-error {
   color: #dc2626;
 }
