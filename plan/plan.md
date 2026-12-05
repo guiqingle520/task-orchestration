@@ -13,6 +13,9 @@ milestones:
   - id: M29
     name: 全局命令面板与键盘优先工作流
     due: 2026-12-10
+  - id: M30
+    name: npm 自动发布工作流（GitHub Actions）
+    due: 2026-12-08
 tasks:
   - id: T-120
     title: 实现里程碑归档核心引擎、ID 水位扫描、Sidecar 清理与 CLI
@@ -190,6 +193,17 @@ tasks:
     progress: 100
     actualStart: 2026-12-05
     actualEnd: 2026-12-05
+  - id: T-137
+    title: 新增 .github/workflows/publish.yml 自动发布 npm 工作流并补充发版配置说明
+    owner: antigravity
+    milestone: M30
+    start: 2026-12-07
+    end: 2026-12-08
+    deps: []
+    status: done
+    progress: 100
+    actualStart: 2026-12-05
+    actualEnd: 2026-12-05
 ---
 
 # 计划说明
@@ -215,3 +229,5 @@ tasks:
 变更记录:2026-12-05 规划者登记 M29（T-133 ~ T-136），以用户指定的 T-132 为编号水位。由 codex 承接，按 2026-12-07 至 2026-12-10 工作日预留实现与验收时间，重点验证弹窗焦点、时间机器与双语双主题。
 
 变更记录:2026-12-05 codex 完成 M29（T-133 ~ T-136）。交付零依赖全局命令面板、任务定位与前缀筛选、最近使用记录、七组视图快跳和双语快捷键速查。已验证弹窗焦点恢复、时间机器写入保护及中英文演示的暗黑和浅色显示。同步更新两份 README 与操作手册，全量 133 项测试通过。
+变更记录:2026-12-05 规划者按用户要求新增里程碑 M30（T-137，2026-12-08 交付），补齐 .github/workflows/publish.yml 实现 GitHub Release / 手动触发自动发布 npmjs（支持 OIDC Trusted Publishing 与 NPM_TOKEN 双模式、版本一致性与幂等性校验）。
+变更记录:2026-12-05 antigravity 完成 M30（T-137）：新增 .github/workflows/publish.yml（release:published 与 workflow_dispatch 触发，内置 plan:check + npm test + 版本一致性/幂等性检查 + OIDC Trusted Publishing / NPM_TOKEN 双模式发布与 dry_run 支持），并在 CONTRIBUTING.md 补充配置指引。

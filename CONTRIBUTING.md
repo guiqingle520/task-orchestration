@@ -44,3 +44,13 @@ npm pack --dry-run
 - Include unit or integration tests in `tests/*.test.mjs` for new server, CLI, MCP, or UI behavior.
 - If you add or change user-facing CLI flags, MCP tools, or UI workflows, update `README.md` (and `README.zh-CN.md` if applicable).
 - For bug reports or feature ideas, please open a [GitHub Issue](https://github.com/guiqingle520/task-orchestration/issues) first so we can align on the design.
+
+## Automated npm Publishing
+
+Publishing to npm is automated via [`.github/workflows/publish.yml`](.github/workflows/publish.yml) on every published GitHub Release (`release: published`) or manual `workflow_dispatch`:
+
+1. **Recommended (OIDC Trusted Publishing — zero stored secrets)**:
+   - On npmjs.com → Package `task-cockpit` → **Settings → Publishing access → Trusted Publisher**, link GitHub repository `guiqingle520/task-orchestration` with workflow filename `publish.yml`.
+2. **Alternative (`NPM_TOKEN` secret)**:
+   - Create a Granular Access Token with publish permission on npmjs.com and add it as repository secret `NPM_TOKEN` in GitHub Settings → Secrets and variables → Actions.
+
