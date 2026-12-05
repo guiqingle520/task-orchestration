@@ -67,7 +67,7 @@ jobs:
           node -v && npm -v
           npm publish --dry-run --access public --registry=https://registry.npmjs.org
 
-      - name: Publish to npm (NPM_TOKEN or OIDC Trusted Publishing)
+      - name: Publish to npm (NPM_TOKEN direct or OIDC Staged Publishing)
         if: inputs.dry_run != true && steps.meta.outputs.already_published != 'true'
         env:
           HAS_TOKEN: ${{ secrets.NPM_TOKEN != '' }}
@@ -75,11 +75,12 @@ jobs:
         run: |
           node -v && npm -v
           if [ "${HAS_TOKEN}" = "true" ]; then
-            echo "Publishing via NPM_TOKEN with provenance..."
+            echo "Publishing directly via NPM_TOKEN with provenance..."
             printf '//registry.npmjs.org/:_authToken=%s\n' "${NODE_AUTH_TOKEN}" > ~/.npmrc
             npm publish --provenance --access public
           else
-            echo "Publishing via npm OIDC Trusted Publishing..."
+            echo "Staging release via npm OIDC Trusted Publishing (stage-only)..."
             unset NPM_CONFIG_USERCONFIG NODE_AUTH_TOKEN
-            npm publish --access public --loglevel verbose
+            npm stage publish --access public
+            echo "::notice::Package staged on npmjs. Approve with 2FA on npmjs.com (Staged Packages) to release live."
           fi

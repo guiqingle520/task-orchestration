@@ -49,8 +49,9 @@ npm pack --dry-run
 
 Publishing to npm is automated via [`.github/workflows/publish.yml`](.github/workflows/publish.yml) on every published GitHub Release (`release: published`) or manual `workflow_dispatch`:
 
-1. **Recommended (OIDC Trusted Publishing — zero stored secrets)**:
-   - On npmjs.com → Package `task-cockpit` → **Settings → Publishing access → Trusted Publisher**, link GitHub repository `guiqingle520/task-orchestration` with workflow filename `publish.yml`.
+1. **Recommended (OIDC Trusted Publishing — stage-only, zero stored secrets)**:
+   - On npmjs.com → Package `task-cockpit` → **Settings → Trusted Publisher → GitHub Actions**, link `guiqingle520` / `task-orchestration` with workflow filename `publish.yml` (leave Environment blank and leave `Allow npm publish` unchecked for stage-only security).
+   - GitHub Actions runs `npm stage publish --access public` automatically with Sigstore provenance; a maintainer then clicks **Approve** (2FA) under **Staged Packages** on npmjs.com to push the version live.
 2. **Alternative (`NPM_TOKEN` secret)**:
    - Create a Granular Access Token with publish permission on npmjs.com and add it as repository secret `NPM_TOKEN` in GitHub Settings → Secrets and variables → Actions.
 
