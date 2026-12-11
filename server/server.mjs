@@ -17,6 +17,7 @@ import { CapacityConfigError, normalizeCapacityConfig, readCapacityConfig, write
 import { createIntegrationService, IntegrationError } from './integrations.mjs';
 import { createFolderPicker, FolderPickerError } from './folder-picker.mjs';
 import { getClaimsSnapshot, mutateClaims, withClaimsSnapshot } from './claim-service.mjs';
+import { selectNextTask } from './scheduler.mjs';
 import { ClaimError, checkTaskWrite, claimsPath, completeClaim, readClaims, recordClaimEvent, writeClaims } from './claims.mjs';
 import { decisionsPath, listDecisionsSnapshot, requestDecision, resolveDecision } from './decisions.mjs';
 import { atomicReplaceFile, PlanLockError, revisionOf, withPlanLock } from './plan-lock.mjs';
@@ -557,6 +558,13 @@ createServer((req, res) => {
     if (req.method === 'POST') return withJsonBody(req, res, 256 * 1024, (input) => {
       try { json(res, 200, mutateClaims(project, input, dashboardToday())); }
       catch (err) { planErrorResponse(res, err, 500); }
+    });
+  }
+  if (url.pathname === '/api/claims/next' && req.method === 'POST') {
+    return withJsonBody(req, res, 64 * 1024, (input) => {
+      try {
+        json(res, 200, selectNextTask(project, workspaces, input, { today: dashboardToday(), configRoot }));
+      } catch (err) { planErrorResponse(res, err, 500); }
     });
   }
   if (url.pathname === '/api/decisions' && req.method === 'GET') {

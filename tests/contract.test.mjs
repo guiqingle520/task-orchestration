@@ -164,6 +164,34 @@ test('T-138: v1.10.0 MCP inputSchema baseline stays backward compatible', () => 
   }
 });
 
+test('T-139: plan_next_task inputSchema matches the V2.1 contract without touching the v1.10.0 baseline', () => {
+  const tool = MCP_TOOL_DEFINITIONS.find(({ name }) => name === 'plan_next_task');
+  assert.ok(tool, 'plan_next_task 必须注册到 MCP_TOOL_DEFINITIONS');
+  const schema = tool.inputSchema;
+  assert.equal(schema.type, 'object');
+  assert.equal(schema.additionalProperties, false);
+  assert.deepEqual(schema.required, ['actor']);
+  assert.deepEqual(Object.keys(schema.properties).sort(), [
+    'actor', 'actorKind', 'allowConflict', 'claim', 'confirmStaleTakeover', 'includeEarly',
+    'includeStaleClaims', 'limit', 'milestone', 'note', 'owner', 'projectId', 'startImmediately',
+    'today', 'ttlMinutes',
+  ]);
+  assert.equal(schema.properties.actor.type, 'string');
+  assert.deepEqual(schema.properties.limit, {
+    type: 'integer', minimum: 1, maximum: 10, description: '返回推荐候选上限，默认 3。',
+  });
+  assert.deepEqual(schema.properties.ttlMinutes, {
+    type: 'integer', minimum: 5, maximum: 1440, description: '仅 claim=true 生效，租约时长。',
+  });
+  assert.deepEqual(schema.properties.actorKind.enum, ['human', 'agent']);
+  for (const key of ['includeEarly', 'includeStaleClaims', 'confirmStaleTakeover', 'claim', 'allowConflict', 'startImmediately']) {
+    assert.equal(schema.properties[key].type, 'boolean', `${key} 必须为 boolean`);
+  }
+  const baseline = JSON.parse(readFileSync(BASELINE_PATH, 'utf8'));
+  assert.equal(Object.keys(baseline.tools).length, 15, 'v1.10.0 基线仍为 15 个既有工具，新增工具不改写基线');
+  assert.ok(!Object.prototype.hasOwnProperty.call(baseline.tools, 'plan_next_task'));
+});
+
 test('T-138: /api/meta is same-origin, dynamic, and core endpoints keep required top-level keys', async (t) => {
   const { root, port, base } = await startCockpit(t);
   const pkg = JSON.parse(readFileSync(resolve('package.json'), 'utf8'));
