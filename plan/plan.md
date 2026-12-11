@@ -236,10 +236,10 @@ tasks:
     start: 2026-12-14
     end: 2026-12-15
     deps: [T-138]
-    status: todo
-    progress: 0
-    actualStart: null
-    actualEnd: null
+    status: done
+    progress: 100
+    actualStart: 2026-12-11
+    actualEnd: 2026-12-11
   - id: T-141
     title: 实现只读 npx task-cockpit doctor 与非破坏性 init --client
     owner: 全栈工程师-青鸟

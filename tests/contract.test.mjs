@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { request as httpRequest } from 'node:http';
@@ -11,6 +12,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import {
   createMcpService, MCP_TOOL_DEFINITIONS, PACKAGE_VERSION, PROTOCOL_VERSION, SERVER_INFO,
 } from '../server/mcp.mjs';
+import { contextVersionFor, stableStringify } from '../server/task-context.mjs';
 
 const BASELINE_PATH = resolve('tests/__snapshots__/mcp-baseline.json');
 const EXEC_FIELDS = ['status', 'progress', 'actualStart', 'actualEnd'];
@@ -164,6 +166,53 @@ test('T-138: v1.10.0 MCP inputSchema baseline stays backward compatible', () => 
   }
 });
 
+test('T-140: task context schema and server-side input errors match the MCP contract', () => {
+  const service = createMcpService();
+  const name = 'plan_get_task_context';
+  const tools = service.handleMessage({ jsonrpc: '2.0', id: 1, method: 'tools/list' }).result.tools;
+  assert.deepEqual(tools.find((tool) => tool.name === name)?.inputSchema, {
+    type: 'object',
+    required: ['id'],
+    properties: {
+      projectId: { type: 'string', description: '项目 ID，默认使用工作区默认项目。' },
+      id: { type: 'string', description: '任务编号，如 T-138。' },
+      includeGit: { type: 'boolean', description: '是否附带当前分支、HEAD 短哈希及关联最近提交（最多 5 条），默认 true；对极低延迟循环可传 false 跳过 Git。' },
+      includeActivity: { type: 'boolean', description: '是否附带该任务最近的认领/审计事件（最多 10 条），默认 true。' },
+      includeSpecSummary: { type: 'boolean', description: '是否附带精简执行者权限规则摘要，默认 true。' },
+    },
+    additionalProperties: false,
+  });
+  for (const input of [{}, { id: '  ' }, { id: 1 }, { id: 'T-1', projectId: 1 }, { id: 'T-1', includeGit: 'false' }]) {
+    const result = mcpCall(service, name, input);
+    assert.equal(result.isError, true);
+    assert.equal(result.structuredContent.status, 400);
+    assert.equal(result.structuredContent.code, 'INVALID_INPUT');
+    assert.deepEqual(JSON.parse(result.content[0].text), result.structuredContent);
+  }
+  const result = mcpCall(service, name, JSON.parse('{"id":"T-1","today":"2026-12-11","__proto__":{},"constructor":null}'));
+  assert.equal(result.isError, true);
+  assert.equal(result.structuredContent.status, 400);
+  assert.equal(result.structuredContent.code, 'INVALID_INPUT');
+  assert.deepEqual(result.structuredContent.unknownFields, ['today', '__proto__', 'constructor']);
+  const missingProject = mcpCall(service, name, { id: 'T-1', projectId: 'missing-context-project' });
+  assert.equal(missingProject.structuredContent.code, 'PROJECT_NOT_FOUND');
+});
+
+test('T-140: context fingerprints serialize recursively in UTF-16 key order and ignore key insertion order', () => {
+  const task = { id: 'T-1', deps: ['T-2', 'T-3'], extra: { '2': 'two', '10': 'ten', 'é': true, a: false } };
+  const otherTask = { extra: { a: false, 'é': true, '10': 'ten', '2': 'two' }, deps: ['T-2', 'T-3'], id: 'T-1' };
+  const canonicalTask = '{"deps":["T-2","T-3"],"extra":{"10":"ten","2":"two","a":false,"é":true},"id":"T-1"}';
+  assert.equal(stableStringify(task), canonicalTask);
+  assert.equal(stableStringify(otherTask), canonicalTask);
+  const context = { revision: 'plan-revision', task, milestone: null, acceptance: 'Check', upstream: [], downstream: [], claim: null, decisions: { items: [] } };
+  const canonical = '{"acceptance":"Check","claim":null,"decisions":[],"downstream":[],"milestone":null,'
+    + `"revision":"plan-revision","task":${canonicalTask},"upstream":[]}`;
+  const expected = createHash('sha256').update(canonical).digest('hex').slice(0, 16);
+  assert.equal(contextVersionFor(context), expected);
+  assert.equal(contextVersionFor({ ...context, task: otherTask }), expected);
+  assert.notEqual(contextVersionFor({ ...context, task: { ...task, deps: [...task.deps].reverse() } }), expected);
+});
+
 test('T-138: /api/meta is same-origin, dynamic, and core endpoints keep required top-level keys', async (t) => {
   const { root, port, base } = await startCockpit(t);
   const pkg = JSON.parse(readFileSync(resolve('package.json'), 'utf8'));
@@ -224,6 +273,14 @@ test('T-138: /api/meta is same-origin, dynamic, and core endpoints keep required
   const detail = mcpCall(service, 'plan_get_task', { id: taskId }).structuredContent;
   hasKeys(detail, ['ok', 'projectId', 'revision', 'task', 'expected', 'acceptance', 'handoff'], 'plan_get_task');
   hasKeys(detail.expected, EXEC_FIELDS, 'plan_get_task.expected');
+  const context = mcpCall(service, 'plan_get_task_context', { id: taskId }).structuredContent;
+  hasKeys(context, ['ok', 'projectId', 'task', 'milestone', 'acceptance', 'upstream', 'downstream', 'claim',
+    'decisions', 'activity', 'specSummary', 'generatedAt', 'revision', 'contextVersion', 'git'], 'plan_get_task_context');
+  assert.deepEqual(context.task, detail.task);
+  assert.equal(context.revision, detail.revision);
+  assert.equal(context.acceptance, detail.acceptance);
+  hasKeys(context.decisions, ['items', 'pendingBlocking', 'nextAction'], 'plan_get_task_context.decisions');
+  hasKeys(context.git, ['available', 'branch', 'head', 'relatedCommits'], 'plan_get_task_context.git');
   const updatedResult = mcpCall(service, 'plan_update_task', {
     id: taskId,
     expected: detail.expected,
