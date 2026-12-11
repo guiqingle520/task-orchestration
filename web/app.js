@@ -2,6 +2,7 @@ import { bindProjectWizard } from './project-wizard.js';
 import { compute, previewPlanEdit, simulateDelays, toDay, fromDay } from './metrics.js';
 import { analyzeLoad, buildReport, buildReportSvg, comparePlans, computeBurndown, computeTimelineDiff } from './analysis.js';
 import { installM5Panels } from './m5-panels.js';
+import { createInspectorPanel, humanDecisionActor } from './inspector-panel.js';
 import { installArchivePanel } from './archive-panel.js';
 import { installCommandPalette } from './command-palette.js';
 import { filterTasks, followUpTasks, milestoneDelay, normalizeQuery, readTaskLink, taskLinkUrl } from './m6.js';
@@ -23,6 +24,7 @@ import {
   installI18nObserver,
   setLocale,
   translateDomTree,
+  t,
 } from './i18n.js';
 import {
   computeMemberWorkload,
@@ -978,6 +980,8 @@ function clearPlan() {
   planConfirmation = null;
   syncGitPending = null;
   selected = null;
+  inspectorPanel.resetHistory();
+  inspectorPanel.render();
   editingTask = taskEditBase = milestoneEditBase = null;
   todayActionOwners = [];
   if ($('claimsLiveEvents')) {
@@ -985,7 +989,7 @@ function clearPlan() {
     $('claimsLiveEvents').open = false;
   }
   for (const id of ['taskDialog', 'milestoneDialog', 'planEditDialog', 'handoffDialog', 'claimActionDialog', 'syncGitDialog', 'archiveDialog']) if ($(id)?.open) $(id).close();
-  for (const id of ['kpis', 'gctrl', 'timelineActions', 'timelineOptions', 'timelineRange', 'gantt', 'detail', 'milestones', 'risks', 'load', 'burndownSummary',
+  for (const id of ['kpis', 'gctrl', 'timelineActions', 'timelineOptions', 'timelineRange', 'gantt', 'milestones', 'risks', 'load', 'burndownSummary',
     'burndownChart', 'snapshots', 'simTask', 'simResult', 'snapshotResult', 'reportMessage', 'webhookStatus', 'planGestureMessage', 'followUpTasks', 'todayFollowList', 'todayReadyList',
     'claimsLiveBody', 'claimsLiveEventList', 'ownerRosterList', 'planOwnerList']) {
     if ($(id)) {
@@ -1036,6 +1040,8 @@ async function enterTimeMachine() {
       return;
     }
     isTimeMachine = true;
+    inspectorPanel.resetHistory();
+    inspectorPanel.render();
     ownerPanel.close();
     if ($('decisionDialog')?.open) $('decisionDialog').close?.();
     renderDecisionHud();
@@ -1066,6 +1072,7 @@ function exitTimeMachine(restore = true) {
   if (!isTimeMachine) return;
   stopPlay();
   isTimeMachine = false;
+  inspectorPanel.resetHistory();
   historyRequest++;
   historyFetch?.abort();
   historyFetch = null;
@@ -1083,6 +1090,7 @@ function exitTimeMachine(restore = true) {
     setPlanAvailable(true);
     renderDecisionHud();
     renderAll(false);
+    void refreshClaims();
     void refreshDecisions();
   }
 }
@@ -1568,38 +1576,16 @@ $('confirmSyncGit')?.addEventListener('click', async () => {
 
 // 点击联动:风险项 / 甘特行 / 条带 / 里程碑 都带 data-id,再次点击取消选中
 document.addEventListener('click', (e) => {
-  if (e.target.closest('[data-copy-task-link]')) {
-    void copyTaskLink();
-    return;
-  }
+  if (inspectorPanel.handleDocumentClick(e)) return;
   const followUp = e.target.closest('[data-follow-task]');
   if (followUp && last) {
     revealTimelineItem(followUp.dataset.followTask);
-    return;
-  }
-  const openDec = e.target.closest('[data-open-decision]');
-  if (openDec && last && !isTimeMachine) {
-    openDecisionDialog(openDec.dataset.openDecision);
     return;
   }
   const quickEdit = e.target.closest('[data-quick-edit]');
   if (quickEdit && last && !isTimeMachine) {
     const task = last.data.tasks.find((item) => item.id === quickEdit.dataset.quickEdit);
     if (task) openTaskModal(task, false);
-    return;
-  }
-  const handoff = e.target.closest('[data-handoff-task]');
-  if (handoff && last) {
-    openHandoffModal(handoff.dataset.handoffTask);
-    return;
-  }
-  const claimOpBtn = e.target.closest('[data-claim-op]');
-  if (claimOpBtn && last && !isTimeMachine) {
-    openClaimActionDialog(claimOpBtn.dataset.claimOp, claimOpBtn.dataset.claimTask);
-    return;
-  }
-  if (e.target.closest('[data-refresh-claims]') && last && !isTimeMachine) {
-    void refreshClaims();
     return;
   }
   if (e.target.closest('[data-cleanup-orphans]') && last && !isTimeMachine) {
@@ -1619,21 +1605,9 @@ document.addEventListener('click', (e) => {
     renderClaimEvents(claimsSnapshot);
     return;
   }
-  const stage = e.target.closest('[data-show-stage]');
-  if (stage && last) {
-    setTaskFilters({ milestone: stage.dataset.showStage });
-    revealTimelineItem(stage.dataset.showStage);
-    return;
-  }
   const link = e.target.closest('[data-unlink-from]');
   if (link && plannerMode && last) {
     openPlanConfirmation(last, { type: 'unlink', fromId: link.dataset.unlinkFrom, toId: link.dataset.unlinkTo });
-    return;
-  }
-  if (e.target.closest('[data-edit-task]')) {
-    const task = last?.data.tasks.find((item) => item.id === selected);
-    if (!task) return;
-    openTaskModal(task, false);
     return;
   }
   const sc = e.target.closest('[data-scale]');
@@ -1795,7 +1769,7 @@ function updateWorkspaceNav() {
 
 async function refresh(opts) {
   const fromSse = Boolean(opts?.fromSse);
-  const forPalette = Boolean(opts?.forPalette);
+  const forPalette = Boolean(opts?.forPalette || opts?.forInspector);
   const sequence = ++refreshSequence;
   if (!forPalette && portfolioActive) return portfolio.refresh($('today').value || todayLocal());
   if (!forPalette && teamActive) return teamPanel.refresh($('today').value || todayLocal());
@@ -1827,7 +1801,7 @@ async function refresh(opts) {
     m: compute(res.data, $('today').value || todayLocal()) };
   if (isTimeMachine) {
     liveBackup = refreshed;
-    return;
+    return refreshed;
   }
   const prevTasksForToast = (fromSse && lastNotifiedProjectId === refreshed.projectId) ? prevTaskSnapshot : null;
   last = refreshed;
@@ -1863,6 +1837,7 @@ async function refresh(opts) {
     if (location.hash === '#deliveries') $('deliveries').scrollIntoView?.({ block: 'start' });
   }
   refreshProjects();
+  return refreshed;
 }
 
 function renderAll(scroll) {
@@ -1887,7 +1862,7 @@ function renderAll(scroll) {
   renderTodayActions(data, m);
   renderGantt(data, m);
   renderFollowUp(data, m);
-  renderDetail(data, m);
+  inspectorPanel.render();
   renderBurndown(data, m);
   renderRisks(data, m);
   renderMilestones(m);
@@ -2018,7 +1993,7 @@ function applyTaskFilters() {
   const task = data.tasks.find(item => item.id === selected);
   if (task && !filterTasks([task], { ...taskFilters, today: m.today }).length) {
     selected = null;
-    renderDetail(data, m);
+    inspectorPanel.render();
   }
   renderGantt(data, m);
   renderFollowUp(data, m);
@@ -2082,20 +2057,14 @@ function showTaskLinkNotice(message) {
   notice.hidden = !message;
 }
 
-async function copyTaskLink() {
-  if (!last || isTimeMachine || !last.data.tasks.some(task => task.id === selected)) return;
-  const url = taskLinkUrl(location.href, last.projectId, selected);
-  const message = $('taskCopyMessage');
+async function copyTaskLink(taskId) {
+  if (!globalThis.location || !last) return null;
+  const url = taskLinkUrl(location.href, last.projectId, taskId);
   try {
     await navigator.clipboard.writeText(url);
-    message.textContent = '任务链接已复制。';
+    return { url, copied: true };
   } catch {
-    const field = $('taskLinkFallback');
-    field.value = url;
-    field.hidden = false;
-    field.focus();
-    field.select();
-    message.textContent = '无法访问剪贴板，请手动复制链接。';
+    return { url, copied: false };
   }
 }
 
@@ -2107,8 +2076,8 @@ async function refreshClaims(opts) {
   try {
     const response = await fetch(apiUrl('/api/claims', projectId));
     const data = await response.json();
-    if (!last || seq !== claimsSequence || epoch !== workspaceEpoch || last.projectId !== projectId) return;
-    if (!response.ok || !data || typeof data.claims !== 'object') throw new Error(data?.message || '无法读取认领状态');
+    if (!last || isTimeMachine || seq !== claimsSequence || epoch !== workspaceEpoch || last.projectId !== projectId) return;
+    if (!response.ok || !data?.claims || typeof data.claims !== 'object' || Array.isArray(data.claims)) throw new Error(data?.message || '无法读取认领状态');
     const prevClaimsForToast = (fromSse && lastNotifiedProjectId === projectId) ? prevClaimsSnapshot : null;
     claimsSnapshot = data;
     commandPalette?.refresh();
@@ -2127,16 +2096,16 @@ async function refreshClaims(opts) {
     updateTaskFilters(last.data);
     renderTodayActions(last.data, last.m);
     if (!planGesture) renderGantt(last.data, last.m);
-    renderDetail(last.data, last.m);
+    inspectorPanel.render();
     renderLoad(last.m);
     renderClaimsLiveCard(last.data, last.m);
     for (const id of ['filterOwner', 'todayActionOwner']) syncSearchPicker($(id));
     if ($('handoffDialog')?.open && handoffTaskId) syncHandoffDialogState(handoffTaskId, false);
   } catch {
-    if (!last || seq !== claimsSequence || epoch !== workspaceEpoch) return;
+    if (!last || isTimeMachine || seq !== claimsSequence || epoch !== workspaceEpoch) return;
     claimsFetchFailed = true;
     renderTodayActions(last.data, last.m);
-    renderDetail(last.data, last.m);
+    inspectorPanel.render();
     renderLoad(last.m);
     renderClaimsLiveCard(last.data, last.m);
   }
@@ -2721,7 +2690,7 @@ $('kanbanStackGrid')?.addEventListener('click', (e) => {
   if (!card || !last) return;
   e.stopPropagation?.();
   selected = card.dataset.kanbanCard;
-  renderDetail(last.data, last.m);
+  inspectorPanel.render();
   renderKanbanStackModal();
 });
 $('kanbanStackDetail')?.addEventListener('click', (e) => {
@@ -2988,148 +2957,11 @@ function renderGantt(data, m) {
   scrollToTodayNext = false;
 }
 
-function renderClaimTimes({ claimedAt, heartbeatAt, expiresAt }) {
-  return [['首次认领时间', claimedAt], ['最后心跳时间', heartbeatAt], ['到期时间', expiresAt]].map(([label, value]) => {
-    const time = new Date(value ?? '');
-    const text = Number.isFinite(time.getTime())
-      ? `<time datetime="${time.toISOString()}">${esc(time.toLocaleString())}</time>`
-      : '—';
-    return `<span>${label} ${text}</span>`;
-  }).join('');
-}
-
-function renderDetail(data, m) {
-  const el = $('detail');
-  const stage = $('timelineStage');
-  const t = data.tasks.find((x) => x.id === selected);
-  if (t) {
-    stage?.classList?.add?.('has-detail');
-    const i = m.info[t.id];
-    const claim = getTaskClaim(t.id);
-    const commits = (last.commits?.[t.id] || []).slice(-3);
-    const cmtsHtml = commits.length
-      ? `<div class="inspector-section"><div class="inspector-label">关联提交</div><ul class="inspector-commits">${commits.map((c) => `<li><code>${esc(c.hash)}</code> <span>${esc(c.subject)}</span> <small>${esc(c.date)}</small></li>`).join('')}</ul></div>`
-      : '';
-    const handoffBtn = `<button type="button" data-handoff-task="${esc(t.id)}">复制开工说明</button>`;
-    const claimDetailLine = isTimeMachine
-      ? `<div class="detail-claim-box"><span class="claim-chip history">历史回放，不显示实时认领</span></div>`
-      : claimsFetchFailed
-        ? `<div class="detail-claim-box"><span class="claim-chip unknown">认领状态未知</span> <button type="button" class="btn-sm" data-refresh-claims>重试读取</button></div>`
-        : t.status === 'done'
-          ? `<div class="detail-claim-box"><span class="empty">认领状态：任务已完成（无需认领锁）</span></div>`
-          : !claim
-            ? `<div class="detail-claim-box"><span class="claim-chip unclaimed">待认领</span> <span>当前无活跃执行锁</span> <button type="button" class="btn-sm" data-claim-op="claim" data-claim-task="${esc(t.id)}">认领任务</button></div>`
-            : claim.state === 'active'
-              ? `<div class="detail-claim-box"><span class="claim-chip active">🔒 ${esc(claim.actor)} 执行中</span>
-                <span>类型：${claim.actorKind === 'human' ? '人类负责人' : 'AI 智能体'} · 剩余 ${claim.remainingMinutes ?? claim.ttlMinutes} 分钟 · 代次 <code>${esc(claim.leaseId.slice(0, 8))}</code></span>
-                ${renderClaimTimes(claim)}
-                ${claim.note ? `<span class="detail-claim-note">最新心跳备注：${esc(claim.note)}</span>` : ''}
-                <div class="detail-claim-actions">
-                  <button type="button" class="btn-sm" data-claim-op="heartbeat" data-claim-task="${esc(t.id)}">发送心跳/备注</button>
-                  <button type="button" class="btn-sm" data-claim-op="release" data-claim-task="${esc(t.id)}">释放认领锁</button>
-                  <button type="button" class="btn-sm" data-claim-op="force_takeover" data-claim-task="${esc(t.id)}">强制接管</button>
-                  <button type="button" class="btn-sm" data-claim-op="force_release" data-claim-task="${esc(t.id)}">强制解锁</button>
-                </div></div>`
-              : `<div class="detail-claim-box"><span class="claim-chip stale">⚠️ ${esc(claim.actor)} 租约已超时 ${claim.overdueMinutes ?? 0} 分钟</span>
-                <span>原执行者可能仍在本地工作 · 代次 <code>${esc(claim.leaseId.slice(0, 8))}</code></span>
-                ${renderClaimTimes(claim)}
-                ${claim.note ? `<span class="detail-claim-note">最后心跳备注：${esc(claim.note)}</span>` : ''}
-                <div class="detail-claim-actions">
-                  <button type="button" class="btn-sm" data-claim-op="takeover" data-claim-task="${esc(t.id)}">确认接管任务</button>
-                  <button type="button" class="btn-sm" data-claim-op="heartbeat" data-claim-task="${esc(t.id)}">原持有人续租</button>
-                  <button type="button" class="btn-sm" data-claim-op="force_release" data-claim-task="${esc(t.id)}">强制解锁</button>
-                </div></div>`;
-    const editBtn = isTimeMachine
-      ? `<div class="inspector-actions">${handoffBtn}</div>`
-      : `<div class="inspector-actions">
-          <button type="button" data-edit-task>${plannerMode ? '规划/拆分任务' : '编辑任务'}</button>
-          ${handoffBtn}
-          ${m5Panels.issueMarkup(t.id)}
-          <button type="button" data-copy-task-link>复制任务链接</button>
-          <span id="taskCopyMessage" role="status"></span>
-          <input type="url" id="taskLinkFallback" class="task-link-fallback" aria-label="任务链接" readonly hidden>
-        </div>`;
-    const ownerInfo = formatOwnerAndActor(t, claim);
-    const depsHtml = t.deps.length
-      ? t.deps.map((d) => `<code class="inspector-dep">${esc(d)}</code>`).join(' ')
-      : '<span class="empty">无</span>';
-    const slipHtml = i.slip > 0 && t.status !== 'done'
-      ? `<span class="status-chip yellow">预计延期 ${i.slip} 天 (${fromDay(i.forecastEnd)})</span>`
-      : '';
-    renderMarkup(el, `<div class="inspector-card">
-      <div class="inspector-head">
-        <div class="inspector-id-row">
-          <span class="detail-label inspector-id">${esc(t.id)}</span>
-          <span class="task-status st-${esc(t.status)}">${STATUS[t.status]}</span>
-          ${i.critical ? '<span class="status-chip red">关键路径</span>' : ''}
-          ${slipHtml}
-        </div>
-        <button type="button" class="btn-sm inspector-close" data-close-detail aria-label="关闭任务详情" title="关闭 (Esc)">✕</button>
-      </div>
-      <h3 class="inspector-title">${esc(t.title)}</h3>
-      <div class="inspector-progress-box">
-        <div class="inspector-progress-head">
-          <span>完成进度 <strong>${t.progress}%</strong></span>
-          <span class="empty">应达 ${Math.round(i.expected)}%</span>
-        </div>
-        <div class="inspector-progress-bar st-${esc(t.status)}"><i style="width:${Math.max(0, Math.min(100, t.progress))}%"></i></div>
-      </div>
-      <div class="inspector-grid">
-        <div class="inspector-kv"><span>计划周期</span><strong>${t.start} ~ ${t.end}</strong></div>
-        <div class="inspector-kv"><span>实际周期</span><strong>${t.actualStart || '—'} ~ ${t.actualEnd || '—'}</strong></div>
-        <div class="inspector-kv"><span>负责人 / 执行</span><strong>${esc(ownerInfo)}</strong></div>
-        <div class="inspector-kv"><span>前置依赖</span><div class="inspector-deps">${depsHtml}</div></div>
-      </div>
-      ${cmtsHtml}
-      ${claimDetailLine}
-      ${editBtn}
-    </div>`);
-    return;
-  }
-  const ms = m.milestones.find((x) => x.id === selected);
-  stage?.classList?.toggle?.('has-detail', Boolean(ms));
-  if (ms) {
-    const pct = Math.round(ms.progress || 0);
-    renderMarkup(el, `<div class="inspector-card">
-      <div class="inspector-head">
-        <div class="inspector-id-row">
-          <span class="detail-label inspector-id">${esc(ms.id)}</span>
-          <span class="status-chip">里程碑</span>
-          ${delayBadge(ms)}
-        </div>
-        <button type="button" class="btn-sm inspector-close" data-close-detail aria-label="关闭里程碑详情" title="关闭 (Esc)">✕</button>
-      </div>
-      <h3 class="inspector-title">${esc(ms.name)}</h3>
-      <div class="inspector-progress-box">
-        <div class="inspector-progress-head">
-          <span>完成 ${ms.doneCount}/${ms.taskCount} 项</span>
-          <strong>${pct}%</strong>
-        </div>
-        <div class="inspector-progress-bar"><i style="width:${Math.max(0, Math.min(100, pct))}%"></i></div>
-      </div>
-      <div class="inspector-grid">
-        <div class="inspector-kv"><span>计划交付</span><strong>${ms.due}</strong></div>
-        <div class="inspector-kv"><span>预计完工</span><strong>${ms.forecast || ms.due}</strong></div>
-      </div>
-      ${ms.taskCount ? `<div class="inspector-actions"><button type="button" class="btn-sm stage-jump" data-show-stage="${esc(ms.id)}">筛选该阶段任务</button></div>` : ''}
-    </div>`);
-    return;
-  }
-  renderMarkup(el, '<span>选择任务、里程碑或风险，即可在此查看详情。</span>');
-}
-
-$('detail')?.addEventListener('click', (e) => {
-  if (!e.target?.closest?.('[data-close-detail]')) return;
-  selected = null;
-  if (last) renderAll(false);
-});
-
 document.addEventListener?.('keydown', (e) => {
   if (e.key !== 'Escape' || !selected || e.defaultPrevented || e.isComposing) return;
   if (document.querySelector?.('dialog[open]')) return;
-  if (typeof planGesture !== 'undefined' && planGesture) return;
-  selected = null;
-  if (last) renderAll(false);
+  if (planGesture) return;
+  closeInspector();
 });
 
 function renderRisks(data, m) {
@@ -3600,10 +3432,76 @@ const m5Panels = installM5Panels({
   apiUrl, refresh, downloadFile, esc,
   rerenderDetail() {
     if (!last) return;
-    renderDetail(last.data, last.m);
+    inspectorPanel.render();
     if ($('taskDialog')?.open && $('taskIssue') && editingTask && !isCreatingTask) $('taskIssue').innerHTML = m5Panels.issueMarkup(editingTask.id);
   },
 });
+function closeInspector() {
+  inspectorPanel.resetHistory();
+  selected = null;
+  if (last) renderAll(false);
+}
+
+let inspectorTeam = [];
+async function refreshInspectorTeam() {
+  try {
+    const response = await fetch('/api/team');
+    const { members } = await response.json();
+    if (response.ok && Array.isArray(members)) inspectorTeam = members;
+  } catch { /* The project roster and inferred actor kind are still available. */ }
+}
+
+async function postInspector(path, payload) {
+  if (!last || isTimeMachine || last.epoch !== workspaceEpoch) return { ok: false };
+  markLocalWrite();
+  const response = await fetch(apiUrl(path, last.projectId), {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload),
+  });
+  const result = await response.json().catch(() => ({}));
+  return { ...result, ok: response.ok && result.ok === true };
+}
+
+const inspectorPanel = createInspectorPanel({
+  container: $('detail'),
+  stageEl: $('timelineStage'),
+  getSnapshot() {
+    const visible = last && (!isTimeMachine || last.isHistory);
+    const task = visible ? last.data.tasks.find(({ id }) => id === selected) : null;
+    const claim = task && !claimsFetchFailed ? getTaskClaim(task.id) : null;
+    const roster = [...(claimsSnapshot?.roster || []), ...inspectorTeam];
+    return {
+      projectId: last?.projectId, epoch: workspaceEpoch, revision: last?.revision,
+      selected, task, milestone: visible ? last.m.milestones.find(({ id }) => id === selected) : null,
+      taskInfo: last?.m.info[selected], allTasks: visible ? last.data.tasks : [], commits: last?.commits?.[selected],
+      claim, claimsFetchFailed: claimsFetchFailed || !claimsSnapshot, decisions: decisionsSnapshot.decisions,
+      isTimeMachine, historyFrame: isTimeMachine ? last?.revision : null, plannerMode,
+      issueState: task && !isTimeMachine ? m5Panels.issueState(task.id) : null,
+      ownerLabel: task ? formatOwnerAndActor(task, claim) : '',
+      currentHumanActor: humanDecisionActor(getPreferredActor(), roster),
+    };
+  },
+  actions: {
+    onClose: closeInspector,
+    onJumpTask: revealTimelineItem,
+    onOpenTaskModal: (task) => openTaskModal(task, false),
+    onClaimOp: openClaimActionDialog,
+    onRefreshClaims: () => refreshClaims(),
+    onCopyHandoff: openHandoffModal,
+    onCopyTaskLink: copyTaskLink,
+    onShowStage(id) {
+      if (!last) return;
+      setTaskFilters({ milestone: id });
+      revealTimelineItem(id);
+    },
+    onOpenDecision: openDecisionDialog,
+    onUpdateTask: (payload) => postInspector('/api/task', payload),
+    onResolveDecision: (payload) => postInspector('/api/decisions/resolve', payload),
+    onRefreshPlan: () => refresh({ forInspector: true }),
+    onRefreshDecisions: () => refreshDecisions(),
+  },
+  i18n: { t, getLang: getLocale },
+});
+
 const archivePanel = installArchivePanel({
   getLive: () => !isTimeMachine && last?.epoch === workspaceEpoch ? last : null,
   apiUrl,
@@ -3621,7 +3519,11 @@ const portfolio = installPortfolio({
     }
   },
 });
-const teamPanel = installTeamPanel({ esc, onTeamSaved: () => void refreshProjects() });
+const teamPanel = installTeamPanel({ esc, onTeamSaved: () => {
+  void refreshProjects();
+  void refreshInspectorTeam();
+} });
+void refreshInspectorTeam();
 const timelineView = installTimelineView({ beforeOpen: closeSearchPicker });
 let railCollapsed = store.get('workspace.railCollapsed', false);
 function syncRailCollapsed() {
@@ -4091,11 +3993,12 @@ async function refreshDecisions(opts) {
   try {
     const response = await fetch(apiUrl('/api/decisions', projectId));
     const data = await response.json();
-    if (!last || seq !== decisionsSequence || epoch !== workspaceEpoch || last.projectId !== projectId) return;
+    if (!last || isTimeMachine || seq !== decisionsSequence || epoch !== workspaceEpoch || last.projectId !== projectId) return;
     if (!response.ok || !Array.isArray(data?.decisions)) {
       decisionsSnapshot = { decisions: [], summary: { pending: 0, resolved: 0, total: 0 } };
       renderDecisionHud();
       renderTodayActions(last.data, last.m);
+      inspectorPanel.render();
       return;
     }
     const prevForToast = (fromSse && lastNotifiedProjectId === projectId) ? prevDecisionsSnapshot : null;
@@ -4108,11 +4011,13 @@ async function refreshDecisions(opts) {
     }
     renderDecisionHud();
     renderTodayActions(last.data, last.m);
+    inspectorPanel.render();
     if ($('decisionDialog')?.open) renderDecisionDialog();
   } catch {
-    if (!last || seq !== decisionsSequence || epoch !== workspaceEpoch) return;
+    if (!last || isTimeMachine || seq !== decisionsSequence || epoch !== workspaceEpoch) return;
     decisionsSnapshot = { decisions: [], summary: { pending: 0, resolved: 0, total: 0 } };
     renderDecisionHud();
+    inspectorPanel.render();
   }
 }
 
