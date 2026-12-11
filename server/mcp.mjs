@@ -16,6 +16,7 @@ import { checkTaskWrite, completeClaim } from './claims.mjs';
 import { mutateClaims, withClaimsSnapshot } from './claim-service.mjs';
 import { selectNextTask } from './scheduler.mjs';
 import { getDecisionSnapshot, listDecisionsSnapshot, requestDecision } from './decisions.mjs';
+import { getTaskContext } from './task-context.mjs';
 import {
   ArchiveError,
   evaluateArchivableMilestones,
@@ -44,6 +45,13 @@ export const PROTOCOL_VERSION = '2024-11-05';
 const EXEC_FIELDS = ['status', 'progress', 'actualStart', 'actualEnd'];
 const VALID_STATUSES = ['todo', 'doing', 'blocked', 'done'];
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const TASK_CONTEXT_PROPERTIES = {
+  projectId: { type: 'string', description: '项目 ID，默认使用工作区默认项目。' },
+  id: { type: 'string', description: '任务编号，如 T-138。' },
+  includeGit: { type: 'boolean', description: '是否附带当前分支、HEAD 短哈希及关联最近提交（最多 5 条），默认 true；对极低延迟循环可传 false 跳过 Git。' },
+  includeActivity: { type: 'boolean', description: '是否附带该任务最近的认领/审计事件（最多 10 条），默认 true。' },
+  includeSpecSummary: { type: 'boolean', description: '是否附带精简执行者权限规则摘要，默认 true。' },
+};
 
 function localToday() {
   const now = new Date();
@@ -308,6 +316,11 @@ export const MCP_TOOL_DEFINITIONS = [
       additionalProperties: false,
     },
   },
+  {
+    name: 'plan_get_task_context',
+    description: '单次只读聚合任务开工所需的完整上下文交接包（任务详情、上下游依赖状态、里程碑进度、验收标准、关联 HITL 裁决、认领与活动日志、容错 Git 提交及稳定 contextVersion 指纹）。',
+    inputSchema: { type: 'object', required: ['id'], properties: TASK_CONTEXT_PROPERTIES, additionalProperties: false },
+  },
 ];
 
 const claimActions = new Map([['plan_claim_task', 'claim'], ['plan_heartbeat_task', 'heartbeat'], ['plan_release_task', 'release']]);
@@ -372,12 +385,23 @@ export function createMcpService(rootDir = DEFAULT_ROOT, options = {}) {
       }
     }
 
+    if (name === 'plan_get_task_context') {
+      const unknownFields = Object.keys(input).filter((key) => !Object.hasOwn(TASK_CONTEXT_PROPERTIES, key));
+      if (unknownFields.length) return toolErr(400, 'INVALID_INPUT', '任务上下文查询包含未知字段', { unknownFields });
+      if (typeof input.id !== 'string' || !input.id.trim()) return toolErr(400, 'INVALID_INPUT', '必须提供任务 ID');
+      for (const [key, value] of Object.entries(input)) {
+        if (typeof value !== TASK_CONTEXT_PROPERTIES[key].type) return toolErr(400, 'INVALID_INPUT', `${key} 类型无效`);
+      }
+    }
+
     let project;
     try {
       project = resolveProject(input.projectId);
     } catch (err) {
       return toolErr(404, 'PROJECT_NOT_FOUND', err.message || '项目不存在');
     }
+
+    if (name === 'plan_get_task_context') return toolOk(getTaskContext(project, { ...input, id: input.id.trim() }));
 
     if (claimActions.has(name)) return toolOk(mutateClaims(project, { ...input, action: claimActions.get(name) }, localToday()));
     if (name === 'plan_next_task') {

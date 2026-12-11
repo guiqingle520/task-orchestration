@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import fs, { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { createServer } from 'node:net';
@@ -12,6 +13,7 @@ import { evaluateClaims } from '../web/claims.js';
 import { claimsPath, readClaims } from '../server/claims.mjs';
 import { decisionsPath, writeDecisions } from '../server/decisions.mjs';
 import { createMcpService } from '../server/mcp.mjs';
+import { withPlanLock } from '../server/plan-lock.mjs';
 import {
   precheckActorConflicts, rankNextTasks, readCrossProjectSnapshot,
   resolveCanonicalActor, SCHEDULER_LIMITS, selectNextTask,
@@ -483,4 +485,47 @@ test('T-139: two spawned processes on multiple candidates never hold the same ta
   const config = readClaims(project.planPath);
   assert.deepEqual(Object.keys(config.claims).sort(), ['T-1', 'T-2']);
   assert.deepEqual(new Set(Object.values(config.claims).map((claim) => claim.actor)), new Set(['codex', 'claude']));
+});
+
+test('T-139: LOCK_BUSY maps to 409 with retryable:true on scheduler, MCP plan_next_task, and POST /api/claims/next', async (t) => {
+  const root = fixture(t);
+  const project = makeProject(root, 'default', [task('T-1', { owner: 'codex' })], { dir: root });
+  writeFileSync(join(root, 'plan', 'workspaces.json'), `${JSON.stringify({
+    default: 'default',
+    projects: [{ id: 'default', name: 'default', repoRoot: root, planPath: project.planPath }],
+  }, null, 2)}\n`, 'utf8');
+  const service = createMcpService(root);
+
+  withPlanLock(project.planPath, () => {
+    const mcpBusy = service.callTool('plan_next_task', { actor: 'codex', claim: true, today: TODAY });
+    assert.equal(mcpBusy.isError, true);
+    assert.equal(mcpBusy.structuredContent.ok, false);
+    assert.equal(mcpBusy.structuredContent.status, 409);
+    assert.equal(mcpBusy.structuredContent.code, 'LOCK_BUSY');
+    assert.equal(mcpBusy.structuredContent.retryable, true);
+  });
+
+  const base = await startCockpit(t, root);
+  const lockDir = `${project.planPath}.lock`;
+  const ownerFile = join(lockDir, 'owner.json');
+  fs.mkdirSync(lockDir, { mode: 0o700 });
+  writeFileSync(ownerFile, JSON.stringify({
+    holderId: randomUUID(),
+    pid: process.pid,
+    acquiredAt: new Date().toISOString(),
+  }), { flag: 'wx', mode: 0o600 });
+  try {
+    const httpBusy = await fetch(`${base}/api/claims/next?project=default`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ actor: 'codex', claim: true, today: TODAY }),
+    });
+    assert.equal(httpBusy.status, 409);
+    const body = await httpBusy.json();
+    assert.equal(body.ok, false);
+    assert.equal(body.code, 'LOCK_BUSY');
+    assert.equal(body.retryable, true);
+  } finally {
+    rmSync(lockDir, { recursive: true, force: true });
+  }
 });
