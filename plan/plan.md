@@ -16,6 +16,9 @@ milestones:
   - id: M30
     name: npm 自动发布工作流（GitHub Actions）
     due: 2026-12-08
+  - id: M31
+    name: 多智能体协同闭环、CLI 零门槛接入与 Inspector 就地闭环
+    due: 2026-12-16
 tasks:
   - id: T-120
     title: 实现里程碑归档核心引擎、ID 水位扫描、Sidecar 清理与 CLI
@@ -204,6 +207,61 @@ tasks:
     progress: 100
     actualStart: 2026-12-05
     actualEnd: 2026-12-05
+  - id: T-138
+    title: 实现 API/MCP 真实版本化、/api/meta 同源端点与完整契约快照测试
+    owner: 全栈工程师-新一
+    milestone: M31
+    start: 2026-12-11
+    end: 2026-12-12
+    deps: []
+    status: todo
+    progress: 0
+    actualStart: null
+    actualEnd: null
+  - id: T-139
+    title: 实现多 Agent 认领调度器 plan_next_task、跨项目软限制预检与同锁原子认领
+    owner: 全栈工程师-新一
+    milestone: M31
+    start: 2026-12-14
+    end: 2026-12-15
+    deps: [T-138]
+    status: todo
+    progress: 0
+    actualStart: null
+    actualEnd: null
+  - id: T-140
+    title: 实现任务上下文交接包 plan_get_task_context 与稳定 contextVersion 指纹
+    owner: 全栈工程师-阿华
+    milestone: M31
+    start: 2026-12-14
+    end: 2026-12-15
+    deps: [T-138]
+    status: todo
+    progress: 0
+    actualStart: null
+    actualEnd: null
+  - id: T-141
+    title: 实现只读 npx task-cockpit doctor 与非破坏性 init --client
+    owner: 全栈工程师-青鸟
+    milestone: M31
+    start: 2026-12-14
+    end: 2026-12-15
+    deps: [T-138]
+    status: todo
+    progress: 0
+    actualStart: null
+    actualEnd: null
+  - id: T-142
+    title: 抽离 web/inspector-panel.js 实现就地执行编辑、依赖跳转与就地 HITL 审批并同步双语文档
+    owner: 全栈工程师-阿华
+    milestone: M31
+    start: 2026-12-11
+    end: 2026-12-16
+    deps: []
+    status: todo
+    progress: 0
+    actualStart: null
+    actualEnd: null
 ---
 
 # 计划说明
@@ -231,3 +289,4 @@ tasks:
 变更记录:2026-12-05 codex 完成 M29（T-133 ~ T-136）。交付零依赖全局命令面板、任务定位与前缀筛选、最近使用记录、七组视图快跳和双语快捷键速查。已验证弹窗焦点恢复、时间机器写入保护及中英文演示的暗黑和浅色显示。同步更新两份 README 与操作手册，全量 133 项测试通过。
 变更记录:2026-12-05 规划者按用户要求新增里程碑 M30（T-137，2026-12-08 交付），补齐 .github/workflows/publish.yml 实现 GitHub Release / 手动触发自动发布 npmjs（支持 OIDC Trusted Publishing 与 NPM_TOKEN 双模式、版本一致性与幂等性校验）。
 变更记录:2026-12-05 antigravity 完成 M30（T-137）：新增 .github/workflows/publish.yml（release:published 与 workflow_dispatch 触发，内置 plan:check + npm test + 版本一致性/幂等性检查 + OIDC Trusted Publishing / NPM_TOKEN 双模式发布与 dry_run 支持），并在 CONTRIBUTING.md 补充配置指引。
+变更记录:2026-12-11 planner 按用户确认的 V2.1 设计规范新增里程碑 M31（T-138 ~ T-142，2026-12-16 交付），涵盖 API/MCP 版本化与契约测试、多智能体认领调度器、任务上下文交接包、CLI doctor/init --client 与 Inspector 就地闭环，由全栈工程师-新一、全栈工程师-阿华、全栈工程师-青鸟并行承接。
