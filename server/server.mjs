@@ -36,21 +36,21 @@ import { compute, findNewDependencyConflicts } from '../web/metrics.js';
 import { buildReport, computeCapacityMetrics, computeTimelineDiff } from '../web/analysis.js';
 import { MCP_TOOL_DEFINITIONS, PACKAGE_VERSION, PROTOCOL_VERSION, SERVER_INFO } from './mcp.mjs';
 
-// 模块级能力表：O(1) 返回，不在请求路径上做 fs 探测。
-const META_FEATURES = Object.freeze({
-  claims: true,
-  hitl: true,
-  archives: true,
-  nextTaskScheduler: true,
-  taskContextPack: true,
-  inspectorInlineEdit: true,
-});
-
 const root = join(fileURLToPath(new URL('..', import.meta.url)));
 const configRoot = process.env.TASK_COCKPIT_HOME || root;
 const demoMode = process.env.TASK_COCKPIT_DEMO === '1';
 const demoLang = demoMode ? (process.env.TASK_COCKPIT_DEMO_LANG === 'en' ? 'en' : 'zh') : '';
 const webDir = join(root, 'web');
+// 模块级能力表：启动时求值一次并冻结，请求路径 O(1) 返回、零 fs 探测。
+const META_TOOL_NAMES = new Set(MCP_TOOL_DEFINITIONS.map((t) => t.name));
+const META_FEATURES = Object.freeze({
+  claims: true,
+  hitl: true,
+  archives: true,
+  nextTaskScheduler: META_TOOL_NAMES.has('plan_next_task'),
+  taskContextPack: META_TOOL_NAMES.has('plan_get_task_context'),
+  inspectorInlineEdit: existsSync(join(webDir, 'inspector-panel.js')),
+});
 const port = Number(process.env.PORT || 5173);
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8' };
 const clients = new Map();

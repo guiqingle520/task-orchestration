@@ -42,7 +42,10 @@ function assertSchemaCompatible(base, current, toolName, path = '') {
   assert.ok(current && typeof current === 'object', `${at}: 当前 schema 缺失`);
   assert.deepEqual(typeSet(base.type), typeSet(current.type), `${at}: type 不得改变`);
   for (const field of base.required || []) {
-    assert.ok((current.required || []).includes(field), `${at}: required 不得新增 ${field}`);
+    assert.ok((current.required || []).includes(field), `${at}: required 不得删除 ${field}`);
+  }
+  for (const field of current.required || []) {
+    assert.ok((base.required || []).includes(field), `${at}: required 不得新增 ${field}`);
   }
   if (base.additionalProperties === false) {
     assert.equal(current.additionalProperties, false, `${at}: additionalProperties:false 不得放宽`);
@@ -138,9 +141,15 @@ test('T-138: v1.10.0 MCP inputSchema baseline stays backward compatible', () => 
   const baseNames = Object.keys(baseline.tools);
   assert.equal(baseNames.length, 15, 'v1.10.0 基线应覆盖 15 个既有工具');
 
-  // 显式 UPDATE_CONTRACT=1 才允许刷新快照，普通测试永不自动改写基线。
+  // 显式 UPDATE_CONTRACT=1 才允许刷新快照，普通测试永不自动改写基线；仅刷新既有基线工具键，避免后续新增工具覆盖 15 个 v1.10.0 基线。
   if (process.env.UPDATE_CONTRACT === '1') {
-    const refreshed = stable({ baseline: baseline.baseline, tools: Object.fromEntries(current) });
+    const refreshedTools = Object.fromEntries(
+      baseNames.map((name) => {
+        assert.ok(current.has(name), `基线工具 ${name} 不得删除`);
+        return [name, current.get(name)];
+      }),
+    );
+    const refreshed = stable({ baseline: baseline.baseline, tools: refreshedTools });
     writeFileSync(BASELINE_PATH, `${JSON.stringify(refreshed, null, 2)}\n`, 'utf8');
   }
   const activeBaseline = JSON.parse(readFileSync(BASELINE_PATH, 'utf8'));
@@ -172,6 +181,19 @@ test('T-138: /api/meta is same-origin, dynamic, and core endpoints keep required
   assert.equal(meta.mcp.toolCount, MCP_TOOL_DEFINITIONS.length);
   assert.deepEqual(meta.mcp.tools, MCP_TOOL_DEFINITIONS.map((tool) => tool.name));
   assert.deepEqual(Object.keys(meta.features).sort(), [...META_FEATURE_KEYS].sort());
+  for (const key of META_FEATURE_KEYS) {
+    assert.equal(typeof meta.features[key], 'boolean', `meta.features.${key} 必须是 boolean`);
+  }
+  assert.equal(
+    meta.features.nextTaskScheduler,
+    MCP_TOOL_DEFINITIONS.some((tool) => tool.name === 'plan_next_task'),
+    'meta.features.nextTaskScheduler 必须与已注册工具一致',
+  );
+  assert.equal(
+    meta.features.taskContextPack,
+    MCP_TOOL_DEFINITIONS.some((tool) => tool.name === 'plan_get_task_context'),
+    'meta.features.taskContextPack 必须与已注册工具一致',
+  );
 
   // fetch 无法覆写 Host，必须用 http.request 实测两种 403 分支。
   const badHost = await rawMeta(port, { host: `evil.example:${port}` });
@@ -202,6 +224,16 @@ test('T-138: /api/meta is same-origin, dynamic, and core endpoints keep required
   const detail = mcpCall(service, 'plan_get_task', { id: taskId }).structuredContent;
   hasKeys(detail, ['ok', 'projectId', 'revision', 'task', 'expected', 'acceptance', 'handoff'], 'plan_get_task');
   hasKeys(detail.expected, EXEC_FIELDS, 'plan_get_task.expected');
+  const updatedResult = mcpCall(service, 'plan_update_task', {
+    id: taskId,
+    expected: detail.expected,
+    status: detail.task.status,
+    progress: detail.task.progress,
+  });
+  assert.notEqual(updatedResult.isError, true, '隔离计划上的 plan_update_task 应成功执行');
+  const updated = updatedResult.structuredContent;
+  hasKeys(updated, ['ok', 'projectId', 'revision', 'task', 'expected'], 'plan_update_task');
+  hasKeys(updated.expected, EXEC_FIELDS, 'plan_update_task.expected');
   const validation = mcpCall(service, 'plan_validate').structuredContent;
   hasKeys(validation, ['ok', 'projectId', 'valid', 'errors', 'revision', 'milestoneCount', 'taskCount'], 'plan_validate');
 });
