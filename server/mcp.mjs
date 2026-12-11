@@ -26,8 +26,20 @@ import { atomicReplaceFile, PlanLockError, revisionOf } from './plan-lock.mjs';
 import { evaluateClaims } from '../web/claims.js';
 
 const DEFAULT_ROOT = join(fileURLToPath(new URL('..', import.meta.url)));
-const SERVER_INFO = { name: 'task-orchestration', version: '1.0.0' };
-const PROTOCOL_VERSION = '2024-11-05';
+
+// 单一版本事实源：bin / /api/meta / doctor 全部复用此处导出的常量。
+function readPackageVersion() {
+  try {
+    const version = JSON.parse(readFileSync(join(DEFAULT_ROOT, 'package.json'), 'utf8')).version;
+    return typeof version === 'string' && version ? version : '0.0.0';
+  } catch {
+    return '0.0.0';
+  }
+}
+
+export const PACKAGE_VERSION = readPackageVersion();
+export const SERVER_INFO = Object.freeze({ name: 'task-orchestration', version: PACKAGE_VERSION });
+export const PROTOCOL_VERSION = '2024-11-05';
 const EXEC_FIELDS = ['status', 'progress', 'actualStart', 'actualEnd'];
 const VALID_STATUSES = ['todo', 'doing', 'blocked', 'done'];
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;

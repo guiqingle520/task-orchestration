@@ -34,6 +34,17 @@ import {
 import { claimState } from '../web/claims.js';
 import { compute, findNewDependencyConflicts } from '../web/metrics.js';
 import { buildReport, computeCapacityMetrics, computeTimelineDiff } from '../web/analysis.js';
+import { MCP_TOOL_DEFINITIONS, PACKAGE_VERSION, PROTOCOL_VERSION, SERVER_INFO } from './mcp.mjs';
+
+// 模块级能力表：O(1) 返回，不在请求路径上做 fs 探测。
+const META_FEATURES = Object.freeze({
+  claims: true,
+  hitl: true,
+  archives: true,
+  nextTaskScheduler: true,
+  taskContextPack: true,
+  inspectorInlineEdit: true,
+});
 
 const root = join(fileURLToPath(new URL('..', import.meta.url)));
 const configRoot = process.env.TASK_COCKPIT_HOME || root;
@@ -263,7 +274,9 @@ function updateTask(body, { planPath, raw, data, revision, config, now }) {
   if (!task) throw new Error('任务不存在');
   const claim = checkTaskWrite(config, task, body, now);
   const fields = ['status', 'progress', 'actualStart', 'actualEnd'];
-  if (!body.expected || fields.some((key) => task[key] !== body.expected[key])) return { conflict: true, message: '任务已被其他操作修改，请刷新后重试' };
+  // 409 加法式携带当前执行字段快照与计划版本，对齐 MCP CONFLICT 形态，供 Inspector 做差异展示。
+  const current = Object.fromEntries(fields.map((key) => [key, task[key]]));
+  if (!body.expected || fields.some((key) => task[key] !== body.expected[key])) return { conflict: true, message: '任务已被其他操作修改，请刷新后重试', current, revision };
   if (!['todo', 'doing', 'blocked', 'done'].includes(body.status) || !Number.isInteger(body.progress) || body.progress < 0 || body.progress > 100) throw new Error('状态或进度无效');
   if ((body.status === 'todo' && body.progress !== 0) || (body.status === 'done' && body.progress !== 100)) throw new Error('未开始任务进度必须为 0，已完成任务必须为 100');
   const today = dashboardToday();
@@ -275,7 +288,7 @@ function updateTask(body, { planPath, raw, data, revision, config, now }) {
   if (errors.length) throw new Error(errors.join('; '));
   const output = updatePlanMarkdown(raw, [task]);
   if (!verifyTaskUpdates(output, [task])) throw new Error('无法安全写回任务进度，计划未修改');
-  if (output !== raw && !atomicReplaceFile(planPath, output, revision)) return { conflict: true, message: '任务已被其他操作修改，请刷新后重试' };
+  if (output !== raw && !atomicReplaceFile(planPath, output, revision)) return { conflict: true, message: '任务已被其他操作修改，请刷新后重试', current, revision };
   const completion = task.status === 'done' ? completeClaim(planPath, config, claim, now) : {};
   return { ok: true, task, ...completion };
 }
@@ -399,6 +412,22 @@ createServer((req, res) => {
   const host = req.headers.host || '';
   if (!new RegExp(`^(?:localhost|127\\.0\\.0\\.1):${port}$`, 'i').test(host) || (req.headers.origin && req.headers.origin !== `http://${host}`)) return json(res, 403, { message: '仅允许本机同源访问' });
   const url = new URL(req.url, 'http://x');
+  // 元信息端点位于同源校验之后、?project= 解析之前，不依赖任何项目参数。
+  if (url.pathname === '/api/meta' && req.method === 'GET') {
+    return json(res, 200, {
+      name: 'task-cockpit',
+      version: PACKAGE_VERSION,
+      apiVersion: '1',
+      mcp: {
+        serverName: SERVER_INFO.name,
+        protocolVersion: PROTOCOL_VERSION,
+        toolCount: MCP_TOOL_DEFINITIONS.length,
+        tools: MCP_TOOL_DEFINITIONS.map(({ name }) => name),
+      },
+      demoMode,
+      features: META_FEATURES,
+    });
+  }
   if (url.pathname === '/api/portfolio' && req.method === 'GET') {
     const today = url.searchParams.get('today') ?? dashboardToday();
     if (!validPortfolioDate(today)) return json(res, 400, { message: '统计日必须是有效的 YYYY-MM-DD 日期' });

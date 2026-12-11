@@ -214,10 +214,10 @@ tasks:
     start: 2026-12-11
     end: 2026-12-12
     deps: []
-    status: todo
-    progress: 0
-    actualStart: null
-    actualEnd: null
+    status: done
+    progress: 100
+    actualStart: 2026-12-11
+    actualEnd: 2026-12-11
   - id: T-139
     title: 实现多 Agent 认领调度器 plan_next_task、跨项目软限制预检与同锁原子认领
     owner: 全栈工程师-新一

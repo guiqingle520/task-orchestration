@@ -10,18 +10,10 @@ import { checkAndFixPlanFile } from '../scripts/validate-plan.mjs';
 import { initPlanFile, minimalPlanExample } from '../server/init-plan.mjs';
 import { cleanupDemoSandbox, createDemoSandbox } from '../server/demo.mjs';
 import { createWorkspaces, registerWorkspace } from '../server/workspaces.mjs';
-import { startStdioServer } from '../server/mcp.mjs';
+import { PACKAGE_VERSION, startStdioServer } from '../server/mcp.mjs';
 
 const PACKAGE_ROOT = join(fileURLToPath(new URL('..', import.meta.url)));
 const DEFAULT_HOME = process.env.TASK_COCKPIT_HOME || join(homedir(), '.task-cockpit');
-
-function readPackageVersion() {
-  try {
-    return JSON.parse(readFileSync(join(PACKAGE_ROOT, 'package.json'), 'utf8')).version || '1.0.0';
-  } catch {
-    return '1.0.0';
-  }
-}
 
 function getArg(args, flag) {
   const idx = args.indexOf(flag);
@@ -30,7 +22,7 @@ function getArg(args, flag) {
 
 function printHelp(lang = 'zh') {
   if (String(lang || '').toLowerCase().startsWith('en')) {
-    console.log(`task-cockpit v${readPackageVersion()} — Zero-dependency local mission control & MCP server
+    console.log(`task-cockpit v${PACKAGE_VERSION} — Zero-dependency local mission control & MCP server
 
 Usage:
   npx task-cockpit [start] [--port 5173] [--lang en|zh] [--no-open]   Start cockpit & register current directory
@@ -53,7 +45,7 @@ init options:
 `);
     return;
   }
-  console.log(`task-cockpit v${readPackageVersion()} — AI 智能体与开发者的任务时间线驾驶舱
+  console.log(`task-cockpit v${PACKAGE_VERSION} — AI 智能体与开发者的任务时间线驾驶舱
 
 用法:
   npx task-cockpit [start] [--port 5173] [--lang zh|en] [--no-open]   启动驾驶舱并自动接入当前目录
@@ -196,7 +188,7 @@ async function runCli() {
   const first = args[0] || 'start';
 
   if (first === '-v' || first === '--version' || first === 'version') {
-    console.log(readPackageVersion());
+    console.log(PACKAGE_VERSION);
     return;
   }
   if (first === '-h' || first === '--help' || first === 'help') {
