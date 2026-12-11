@@ -258,9 +258,9 @@ tasks:
     start: 2026-12-11
     end: 2026-12-16
     deps: []
-    status: todo
-    progress: 0
-    actualStart: null
+    status: doing
+    progress: 90
+    actualStart: 2026-12-11
     actualEnd: null
 ---
 
