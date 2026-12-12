@@ -280,10 +280,10 @@ tasks:
     start: 2026-12-14
     end: 2026-12-15
     deps: []
-    status: doing
-    progress: 10
+    status: done
+    progress: 100
     actualStart: 2026-12-12
-    actualEnd: null
+    actualEnd: 2026-12-12
   - id: T-145
     title: 修复 Inspector 重试基准与显示不一致并补回归
     owner: codex-inspector

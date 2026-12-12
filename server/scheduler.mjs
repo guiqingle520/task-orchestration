@@ -28,7 +28,6 @@ const INPUT_KEYS = new Set([
   'actorKind', 'ttlMinutes', 'note', 'today',
 ]);
 const EMPTY_TEAM = Object.freeze({ version: 1, members: [] });
-const EMPTY_DECISIONS = Object.freeze({ version: 1, nextSeq: 1, decisions: [], auditLog: [] });
 
 const keyOf = (value) => String(value || '').trim().toLowerCase();
 
@@ -115,11 +114,12 @@ export function precheckActorConflicts({
   const dailyLimit = member?.dailyLimit ?? (kind === 'agent' ? 1 : 2);
   const resumeOwnedClaim = candidateTask?.resumeOwnedClaim === true;
   const candidateId = candidateTask?.task?.id || candidateTask?.id;
+  const isCandidate = (pid, taskId) => pid === projectId && taskId === candidateId;
 
   const loadSet = [];
   const consider = (claim, pid) => {
     if (!claim || claim.state !== 'active') return;
-    if (claim.taskId === candidateId) return;
+    if (isCandidate(pid, claim.taskId)) return;
     if (keyOf(claim.actor) !== key && canonicalKey(claim.actor, teamConfig) !== key) return;
     loadSet.push({
       projectId: pid, taskId: claim.taskId, actor: claim.actor,
@@ -138,7 +138,7 @@ export function precheckActorConflicts({
   const scheduleTasks = [];
   const collect = (tasks, claims, pid) => {
     for (const task of tasks || []) {
-      if (task.status === 'done' || task.id === candidateId) continue;
+      if (task.status === 'done' || isCandidate(pid, task.id)) continue;
       const activeClaim = claims?.[task.id];
       const claimedByMe = activeClaim?.state === 'active' && canonicalKey(activeClaim.actor, teamConfig) === key;
       const ownedByMe = canonicalKey(task.owner, teamConfig) === key;
@@ -398,9 +398,8 @@ export function selectNextTask(project, workspaces, input, { today: defaultToday
 
   try {
     return withClaimsSnapshot(project, (snap) => {
-      let decisions;
-      try { decisions = readDecisions(snap.planPath); }
-      catch { decisions = EMPTY_DECISIONS; }
+      // readDecisions 只在侧车缺失时返回空队列，读取失败时保留类型化错误。
+      const decisions = readDecisions(snap.planPath);
       const claims = evaluateClaims(snap.config, snap.data, snap.now).claims;
       const metrics = compute(snap.data, opts.today);
       const ranked = rankNextTasks({
@@ -439,12 +438,13 @@ export function selectNextTask(project, workspaces, input, { today: defaultToday
         };
       }
 
-      if (precheck.globalLimitReached && !first.resumeOwnedClaim && opts.allowConflict !== true) {
+      const blocksNewClaim = precheck.globalLimitReached && !first.resumeOwnedClaim;
+      if (blocksNewClaim && !opts.allowConflict) {
         throw new ClaimError(409, 'SCHEDULER_CONFLICT', '该执行人已达每日并行上限，请先续做或释放已有任务；确认可覆盖时传 allowConflict=true。', {
           candidates, conflictPrecheck: precheck, activeClaims: precheck.activeClaims, retryable: false,
         });
       }
-      const overrodeConflict = precheck.globalLimitReached && opts.allowConflict === true;
+      const overrodeConflict = blocksNewClaim && opts.allowConflict;
       if (first.staleTakeover && opts.confirmStaleTakeover !== true) {
         throw new ClaimError(409, 'CLAIM_STALE_CONFIRM_REQUIRED', '选中的任务为他人超时租约，请显式确认接管。', {
           taskId: first.task.id, claim: serializeCandidate(first).claim, retryable: false,
@@ -462,7 +462,10 @@ export function selectNextTask(project, workspaces, input, { today: defaultToday
         ...(opts.ttlMinutes !== undefined ? { ttlMinutes: opts.ttlMinutes } : {}),
         ...(opts.note !== undefined ? { note: opts.note } : {}),
       };
-      const applied = applyClaimInSnapshot(snap, claimInput, opts.today);
+      const { canonicalId, dailyLimit, activeClaimCount } = precheck;
+      const applied = applyClaimInSnapshot(snap, claimInput, opts.today, {
+        conflictOverride: overrodeConflict ? { canonicalId, dailyLimit, activeClaimCount } : undefined,
+      });
       return {
         ...base,
         claimed: true,
