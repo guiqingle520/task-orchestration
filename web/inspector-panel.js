@@ -71,6 +71,7 @@ export function createInspectorPanel({ container, stageEl, getSnapshot, actions,
   let scope;
   let view;
   let timeline;
+  let lastSelected;
   let viewVersion = 0;
   let lastMarkup;
   let destroyed = false;
@@ -92,6 +93,10 @@ export function createInspectorPanel({ container, stageEl, getSnapshot, actions,
       resetHistory();
     }
     const nextView = JSON.stringify([state.isTimeMachine, state.historyFrame, state.selected]);
+    if (lastSelected !== state.selected) {
+      lastSelected = state.selected;
+      saved.clear();
+    }
     const nextTimeline = JSON.stringify([state.isTimeMachine, state.historyFrame]);
     if (nextTimeline !== timeline) {
       timeline = nextTimeline;

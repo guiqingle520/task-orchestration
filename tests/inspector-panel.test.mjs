@@ -236,6 +236,18 @@ test('Inspector returns keyboard focus to the editor after its trigger is disabl
   assert.deepEqual(focused, ['title']);
 });
 
+test('Inspector clears the saved confirmation when the selection changes', async () => {
+  const editor = fixture({ allTasks: [task(), task('T-2')] });
+  editor.preset(50);
+  await editor.progress('save');
+  assert.match(editor.html(), /进度已保存。/);
+  editor.state.selected = 'T-2';
+  editor.panel.render();
+  editor.state.selected = 'T-1';
+  editor.panel.render();
+  assert.doesNotMatch(editor.html(), /进度已保存。/);
+});
+
 test('Inspector differentiates optimistic and lease conflicts and retries the latest authoritative plan', async () => {
   const payloads = [];
   let nextResult = { ok: false, conflict: true, current: expected(80), revision: 'rev2' };
