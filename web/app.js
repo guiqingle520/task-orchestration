@@ -2971,7 +2971,7 @@ document.addEventListener?.('keydown', (e) => {
 function renderRisks(data, m) {
   const tasks = new Map(data.tasks.map((task) => [task.id, task]));
   $('riskCount').textContent = `${m.risks.length} 项`;
-  $('risks').innerHTML = m.risks.length
+  renderMarkup($('risks'), m.risks.length
     ? m.risks.map((r) => {
       const task = tasks.get(r.id);
       const [label, tone] = task?.status === 'blocked' ? ['阻塞', 'red'] : m.info[r.id]?.overdue ? ['逾期', 'yellow'] : ['延期风险', 'yellow'];
@@ -2981,12 +2981,12 @@ function renderRisks(data, m) {
       return `<li><button type="button" class="risk-item ${selected === r.id ? 'sel' : ''}" data-id="${esc(r.id)}" aria-pressed="${selected === r.id}">
         <span class="status-chip ${tone}">${label}</span><span><strong>${esc(title)}</strong><small>${esc(r.id)} · ${esc(reason)}</small></span><span aria-hidden="true">›</span></button></li>`;
     }).join('')
-    : '<li class="empty">暂无需要关注的风险</li>';
+    : '<li class="empty">暂无需要关注的风险</li>');
 }
 
 function delayBadge(ms) {
   const delay = milestoneDelay(ms);
-  return delay ? `<span class="status-chip red milestone-delay">${delay.label} ${delay.days} 天</span>` : '';
+  return delay ? `<span class="status-chip red milestone-delay">${t(`${delay.label} ${delay.days} 天`)}</span>` : '';
 }
 
 function renderMilestones(m) {

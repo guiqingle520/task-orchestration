@@ -43,7 +43,7 @@ async function gitContext(project) {
   const git = async (args, missingExitCodes = [], input) => {
     try {
       const command = run('git', ['--no-pager', '--no-replace-objects', '--literal-pathspecs', ...args], {
-        cwd: root, encoding: input === undefined ? 'utf8' : 'buffer', env, timeout: 5000, maxBuffer: 4 * 1024 * 1024, windowsHide: true,
+        cwd: root, encoding: input === undefined ? 'utf8' : 'buffer', env, timeout: 10000, maxBuffer: 4 * 1024 * 1024, windowsHide: true,
       });
       const stdin = command.child.stdin;
       stdin.on('error', () => {}); // Git can close stdin before a failed command exits.

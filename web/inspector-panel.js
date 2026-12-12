@@ -7,12 +7,6 @@ const TASK_ID = /^T-\d+$/;
 const STATUS = { todo: '未开始', doing: '进行中', blocked: '阻塞', done: '已完成' };
 const DECISION_STATUS = { pending: '待裁决', approved: '已批准', answered: '已答复', rejected: '已驳回' };
 const PRESETS = [0, 25, 50, 75, 100];
-const ERROR_MESSAGES = {
-  TASK_LOCKED_BY_CLAIM: '任务正在执行，请提供当前认领信息或等待释放',
-  CLAIM_CONFLICT: '执行人与当前认领不匹配',
-  LEASE_SUPERSEDED: '租约代次已变化，请刷新后重试',
-  INVALID_INPUT: '请求参数无效',
-};
 const EXECUTION_FIELDS = ['status', 'progress', 'actualStart', 'actualEnd'];
 const CLAIM_CONFLICTS = new Set(['TASK_LOCKED_BY_CLAIM', 'LEASE_SUPERSEDED', 'CLAIM_CONFLICT']);
 const MAX_HISTORY = 8;
@@ -70,6 +64,7 @@ export function createInspectorPanel({ container, stageEl, getSnapshot, actions,
   const { t, getLang } = i18n;
   const label = (key, fields = {}) => esc(t(key).replace(/\{(\w+)\}/g, (_, name) => fields[name] ?? ''));
   const drafts = new Map();
+  const saved = new Map();
   const decisionEdits = new Map();
   const syncing = new Set();
   const history = [];
@@ -91,6 +86,7 @@ export function createInspectorPanel({ container, stageEl, getSnapshot, actions,
     if (scope !== nextScope) {
       scope = nextScope;
       drafts.clear();
+      saved.clear();
       decisionEdits.clear();
       syncing.clear();
       resetHistory();
@@ -233,7 +229,7 @@ export function createInspectorPanel({ container, stageEl, getSnapshot, actions,
     const lock = !canEdit || busy;
     return `<section class="inspector-editor" data-inline-editor aria-label="${label('就地编辑执行进度')}">
       <h4>${label('就地编辑执行进度')}</h4>
-      ${hint}${feedback}${draft?.message ? notice('warning', esc(draft.message)) : ''}
+      ${hint}${feedback}${saved.get(task.id) ? notice('info', label('进度已保存。')) : ''}${draft?.message ? notice('warning', esc(draft.message)) : ''}
       <div class="inspector-control-row" role="group" aria-label="${label('任务状态')}">
         ${Object.entries(STATUS).map(([status, name]) => `<button type="button" class="btn-sm" data-inline-status="${status}"
           data-inspector-focus="status-${status}" aria-pressed="${values.status === status}"${disabled(lock)}>${label(name)}</button>`).join('')}
@@ -320,7 +316,7 @@ ${esc(note ?? '')}</textarea></label>
         </div>
         ${closeButton('关闭任务详情')}
       </div>
-      <h3 class="inspector-title" tabindex="-1">${esc(task.title)}</h3>
+      <h3 class="inspector-title" tabindex="-1" data-inspector-focus="title">${esc(task.title)}</h3>
       ${isTimeMachine ? `<span class="claim-chip history">${label('历史回放快照（不显示实时认领与实时决策）')}</span>` : ''}
       <div class="inspector-progress-box">
         <div class="inspector-progress-head"><span>${label('完成进度')} <strong>${percent(task.progress)}%</strong></span>
@@ -357,7 +353,7 @@ ${esc(note ?? '')}</textarea></label>
           ${delay ? `<span class="status-chip red milestone-delay">${label(delay.label)} ${label('{days} 天', { days: delay.days })}</span>` : ''}
         </div>${closeButton('关闭里程碑详情')}
       </div>
-      <h3 class="inspector-title">${esc(ms.name)}</h3>
+      <h3 class="inspector-title" tabindex="-1" data-inspector-focus="title">${esc(ms.name)}</h3>
       <div class="inspector-progress-box">
         <div class="inspector-progress-head"><span>${label('完成 {done}/{total} 项', { done: ms.doneCount, total: ms.taskCount })}</span><strong>${progress}%</strong></div>
         <div class="inspector-progress-bar"><i style="width:${progress}%"></i></div>
@@ -405,6 +401,7 @@ ${esc(note ?? '')}</textarea></label>
   function editProgress(state, patch) {
     if (!canInlineEditTask(state)) return;
     const { task } = state;
+    saved.delete(task.id);
     const draft = drafts.get(task.id) || { expected: execution(task) };
     if (draft.busy || syncing.has(task.id)) return;
     draft.values = deriveInlineTaskPatch(draft.values || task, patch);
@@ -467,6 +464,7 @@ ${esc(note ?? '')}</textarea></label>
     if (!id || state.isTimeMachine || draft?.busy || syncing.has(id) || (!draft && type !== 'sync')) return;
     if (type === 'reset') {
       drafts.delete(id);
+      saved.delete(id);
       render();
       return;
     }
@@ -522,17 +520,23 @@ ${esc(note ?? '')}</textarea></label>
       snapshot();
       if (!sameScope()) return;
       if (CLAIM_CONFLICTS.has(result.code)) {
+        saved.delete(id);
         draft.conflict = { type: 'claim' };
         render();
         await actions.onRefreshClaims();
       } else if (result.conflict) {
+        saved.delete(id);
         draft.conflict = {
           type: 'plan', current: validExecution(result.current) ? execution(result.current) : null,
         };
       } else if (result.ok) {
+        saved.set(id, true);
         try { await actions.onRefreshPlan(); }
         finally { if (sameScope()) drafts.delete(id); }
-      } else draft.message = t(ERROR_MESSAGES[result.code] || result.message || '进度保存失败。');
+      } else {
+        saved.delete(id);
+        draft.message = t(result.message || '进度保存失败。');
+      }
     } catch {
       if (draft) draft.message = t(reading ? '无法读取最新计划，草稿已保留。' : '进度保存失败。');
     } finally {
@@ -588,7 +592,7 @@ ${esc(note ?? '')}</textarea></label>
         render();
         await (actions.onRefreshDecisions || actions.onRefreshPlan)();
       } else {
-        edit.message = t(ERROR_MESSAGES[result.code] || result.message || '裁决提交失败。');
+        edit.message = t(result.message || '裁决提交失败。');
         edit.warning = true;
       }
     } catch {

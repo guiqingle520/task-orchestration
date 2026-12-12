@@ -153,6 +153,7 @@ test('Inspector uses the current lease at submission and fails closed when claim
     editor.preset(50);
     await editor.progress('save');
     assert.deepEqual(editor.updates.at(-1), { id: 'T-1', expected: expected(), status: 'doing', progress: 50, ...fields });
+    assert.match(editor.html(), /role="status"[^>]*>进度已保存。/);
   }
   assert.equal(canInlineEditTask({ task: task(), claim: { ...claim('active', 'human'), leaseId: '' } }), false);
   assert.equal(canInlineEditTask({ task: task(), claim: claim('active', 'agent') }), false);
@@ -227,6 +228,12 @@ test('Inspector returns keyboard focus to the editor after its trigger is disabl
   container.innerHTML = '';
   editor.panel.render();
   assert.deepEqual(focused, ['progress']);
+  focused.length = 0;
+  container.ownerDocument = { activeElement: { tagName: 'H3', dataset: { inspectorFocus: 'title' } } };
+  container.querySelectorAll = () => [{ dataset: { inspectorFocus: 'title' }, disabled: false, focus: () => focused.push('title') }];
+  container.innerHTML = '';
+  editor.panel.render();
+  assert.deepEqual(focused, ['title']);
 });
 
 test('Inspector differentiates optimistic and lease conflicts and retries the latest authoritative plan', async () => {

@@ -32,6 +32,11 @@ test('i18n translates exact labels, dynamic patterns, and preserves English/code
     'Owner: alice · ⚠️ Lease expired 12m ago · Takeover available');
   assert.equal(translatePhrase('任务正在执行，请提供当前认领信息或等待释放'),
     'This task has an active claim. Supply the lease or wait for release.');
+  assert.equal(translatePhrase('租约已失效或被接管，请重新读取任务'), 'The lease expired or was taken over. Reload the task.');
+  assert.equal(translatePhrase('已延期 11 天'), '11d overdue');
+  assert.equal(translatePhrase('延期完成 4 天'), 'Completed 4d late');
+  assert.equal(translatePhrase('M1 · 预计延期 30 天(预计 2026-12-31)'), 'M1 · Est. +30d late (2026-12-31)');
+  assert.equal(translatePhrase('决策项 DEC-1 已完成裁决 (approved)'), 'Decision DEC-1 is already resolved (approved)');
 });
 
 test('translateDomTree round-trips zh -> en -> zh without mutating code blocks', () => {
