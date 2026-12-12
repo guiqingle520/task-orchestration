@@ -4,6 +4,26 @@ All notable changes to **Task Cockpit** (`task-cockpit`) are documented in this 
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.11.0] - 2026-12-12
+
+### Added
+- **Multi-Agent Collaboration Loop, Zero-Friction CLI Onboarding & Inspector Inline Closure (M31)**:
+  - **API/MCP versioning & contract tests (T-138)**: real package/API version source, same-origin `GET /api/meta` (package version, API version, demo state, MCP protocol, 17-tool catalog and six startup capability flags), and full contract snapshot tests.
+  - **Multi-agent claim scheduler (T-139)**: `plan_next_task` shares the scheduler with `POST /api/claims/next` — deterministic next-task recommendation (self-continuation, dependency readiness, owner affinity, critical path, due date), best-effort cross-project conflict precheck, and same-lock atomic claiming with stale-takeover confirmation.
+  - **Task context handoff pack (T-140)**: `plan_get_task_context` returns a stable `contextVersion` fingerprint plus task, prerequisite, acceptance and plan-source context for agent handoff.
+  - **Zero-friction CLI (T-141)**: read-only `npx task-cockpit doctor [--json] [--strict]` diagnostics and non-destructive `npx task-cockpit init --client <name>` MCP client setup (preview by default, `--apply` for safe writes).
+  - **Inspector inline closure (T-142)**: extracted `web/inspector-panel.js` for in-place status/progress editing, dependency jump-and-back, and inline HITL approval, with draft preservation and bilingual docs.
+
+### Fixed
+- MCP project binding and Codex TOML safe writes, including local-launcher registry parity (T-143).
+- Cross-project claim lease counting, human-approval read-failure protection, and over-limit override audit (T-144).
+- Inspector retry baseline and display consistency (T-145).
+- Inspector draft loss on read failure, save/restore focus, selection state, and milestone/lease/error-code bilingual gaps (T-147, T-149).
+- **EN-mode i18n gaps (T-150)**: fully localized Today Actions / Follow-Up empty states and active-item date strings, owner-filter button, milestone risk empty state and pagination, archive dialog header/detail/batch/table labels, handoff dialog subtitle/status/toast, and HITL decision empty states — eliminating mixed Chinese/English output from the word-level fallback.
+
+### Changed
+- MCP tool catalog grows to **17 tools**; independent regression suite grows to **207 tests**.
+
 ## [1.10.0] - 2026-12-05
 
 ### Added

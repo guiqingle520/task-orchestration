@@ -1,0 +1,460 @@
+{
+  "baseline": "v1.10.0",
+  "tools": {
+    "plan_claim_task": {
+      "additionalProperties": false,
+      "properties": {
+        "actor": {
+          "type": "string"
+        },
+        "actorKind": {
+          "enum": [
+            "human",
+            "agent"
+          ],
+          "type": "string"
+        },
+        "expectedLeaseId": {
+          "type": "string"
+        },
+        "force": {
+          "type": "boolean"
+        },
+        "id": {
+          "type": "string"
+        },
+        "note": {
+          "type": "string"
+        },
+        "projectId": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "startImmediately": {
+          "type": "boolean"
+        },
+        "takeoverStale": {
+          "type": "boolean"
+        },
+        "ttlMinutes": {
+          "maximum": 1440,
+          "minimum": 5,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "actor"
+      ],
+      "type": "object"
+    },
+    "plan_get_archive": {
+      "additionalProperties": false,
+      "properties": {
+        "archiveId": {
+          "description": "归档批次号，如 2026-12_M1-M10。",
+          "type": "string"
+        },
+        "milestoneId": {
+          "description": "按已归档的里程碑 ID 查找所属批次，如 M1。",
+          "type": "string"
+        },
+        "name": {
+          "description": "归档文件名，如 2026-12_M1-M10.md。",
+          "type": "string"
+        },
+        "projectId": {
+          "description": "项目 ID，默认使用工作区默认项目。",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "plan_get_decision": {
+      "additionalProperties": false,
+      "properties": {
+        "decisionId": {
+          "description": "决策编号，如 DEC-1。",
+          "type": "string"
+        },
+        "projectId": {
+          "description": "项目 ID，默认使用工作区默认项目。",
+          "type": "string"
+        },
+        "taskId": {
+          "description": "按关联任务编号查询最新决策，如 T-6。",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "plan_get_overview": {
+      "additionalProperties": false,
+      "properties": {
+        "milestone": {
+          "description": "按里程碑 ID 筛选。",
+          "type": "string"
+        },
+        "owner": {
+          "description": "按负责人筛选。",
+          "type": "string"
+        },
+        "projectId": {
+          "description": "项目 ID，默认使用工作区默认项目。",
+          "type": "string"
+        },
+        "query": {
+          "description": "按任务 ID 或标题关键字筛选。",
+          "type": "string"
+        },
+        "status": {
+          "description": "按状态筛选。",
+          "enum": [
+            "todo",
+            "doing",
+            "blocked",
+            "done"
+          ],
+          "type": "string"
+        },
+        "today": {
+          "description": "可选统计日 YYYY-MM-DD，默认本机今天。",
+          "type": "string"
+        },
+        "unclaimedOnly": {
+          "description": "仅列出当前没有活跃认领的任务。",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "plan_get_task": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "description": "任务编号，如 T-60。",
+          "type": "string"
+        },
+        "projectId": {
+          "description": "项目 ID，默认使用工作区默认项目。",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "plan_heartbeat_task": {
+      "additionalProperties": false,
+      "properties": {
+        "actor": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "leaseId": {
+          "type": "string"
+        },
+        "note": {
+          "type": "string"
+        },
+        "projectId": {
+          "type": "string"
+        },
+        "ttlMinutes": {
+          "maximum": 1440,
+          "minimum": 5,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "actor",
+        "leaseId"
+      ],
+      "type": "object"
+    },
+    "plan_init": {
+      "additionalProperties": false,
+      "properties": {
+        "due": {
+          "description": "首个里程碑交付日 YYYY-MM-DD。",
+          "type": "string"
+        },
+        "milestone": {
+          "type": "string"
+        },
+        "owner": {
+          "type": "string"
+        },
+        "project": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "plan_list_archives": {
+      "additionalProperties": false,
+      "properties": {
+        "projectId": {
+          "description": "项目 ID，默认使用工作区默认项目。",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "plan_list_decisions": {
+      "additionalProperties": false,
+      "properties": {
+        "projectId": {
+          "description": "项目 ID，默认使用工作区默认项目。",
+          "type": "string"
+        },
+        "status": {
+          "description": "按状态筛选，默认 all。",
+          "enum": [
+            "pending",
+            "resolved",
+            "all"
+          ],
+          "type": "string"
+        },
+        "taskId": {
+          "description": "按关联任务编号筛选。",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "plan_list_projects": {
+      "additionalProperties": false,
+      "properties": {
+        "today": {
+          "description": "可选统计日 YYYY-MM-DD，默认本机今天。",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "plan_release_task": {
+      "additionalProperties": false,
+      "properties": {
+        "actor": {
+          "type": "string"
+        },
+        "force": {
+          "type": "boolean"
+        },
+        "id": {
+          "type": "string"
+        },
+        "leaseId": {
+          "type": "string"
+        },
+        "projectId": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "plan_request_decision": {
+      "additionalProperties": false,
+      "properties": {
+        "actor": {
+          "description": "发起请求的智能体或成员标识。",
+          "type": "string"
+        },
+        "blocking": {
+          "description": "是否阻塞当前任务推进，默认 true。",
+          "type": "boolean"
+        },
+        "context": {
+          "description": "背景上下文、权衡对比或影响说明。",
+          "type": "string"
+        },
+        "filesTouched": {
+          "description": "涉及的文件路径列表。",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "kind": {
+          "description": "决策类型：choice（多选一）/ approval（审批）/ input（文字答复）。",
+          "enum": [
+            "choice",
+            "approval",
+            "input"
+          ],
+          "type": "string"
+        },
+        "options": {
+          "description": "可选方案列表（choice 类型必填）。",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "desc": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "label"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "projectId": {
+          "description": "项目 ID，默认使用工作区默认项目。",
+          "type": "string"
+        },
+        "question": {
+          "description": "需要人类裁决的具体问题。",
+          "type": "string"
+        },
+        "risk": {
+          "description": "风险等级：normal 或 high。",
+          "enum": [
+            "normal",
+            "high"
+          ],
+          "type": "string"
+        },
+        "taskId": {
+          "description": "关联任务 ID（如 T-6）。",
+          "type": "string"
+        }
+      },
+      "required": [
+        "actor",
+        "question"
+      ],
+      "type": "object"
+    },
+    "plan_spec": {
+      "additionalProperties": false,
+      "properties": {},
+      "type": "object"
+    },
+    "plan_update_task": {
+      "additionalProperties": false,
+      "properties": {
+        "actor": {
+          "description": "任务有活跃认领时须提供当前执行人。",
+          "type": "string"
+        },
+        "actualEnd": {
+          "description": "可选实际结束日期 YYYY-MM-DD（未传时自动维护）。",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "actualStart": {
+          "description": "可选实际开始日期 YYYY-MM-DD（未传时自动维护）。",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "expected": {
+          "additionalProperties": false,
+          "description": "通过 plan_get_task 读取的当前执行字段快照，用于并发冲突检查。",
+          "properties": {
+            "actualEnd": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "actualStart": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "progress": {
+              "type": "number"
+            },
+            "status": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "status",
+            "progress",
+            "actualStart",
+            "actualEnd"
+          ],
+          "type": "object"
+        },
+        "id": {
+          "description": "任务编号，如 T-60。",
+          "type": "string"
+        },
+        "leaseId": {
+          "description": "认领返回的租约代次，写回时携带以防旧实例覆盖。",
+          "type": "string"
+        },
+        "progress": {
+          "description": "目标进度（todo 必须为 0，done 必须为 100）。",
+          "maximum": 100,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "projectId": {
+          "description": "项目 ID，默认使用工作区默认项目。",
+          "type": "string"
+        },
+        "status": {
+          "description": "目标状态。",
+          "enum": [
+            "todo",
+            "doing",
+            "blocked",
+            "done"
+          ],
+          "type": "string"
+        },
+        "today": {
+          "description": "可选当天日期 YYYY-MM-DD，用于自动填充 actualStart/actualEnd。",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "expected",
+        "status",
+        "progress"
+      ],
+      "type": "object"
+    },
+    "plan_validate": {
+      "additionalProperties": false,
+      "properties": {
+        "projectId": {
+          "description": "项目 ID，默认使用工作区默认项目。",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    }
+  }
+}

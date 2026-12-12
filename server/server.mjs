@@ -17,6 +17,7 @@ import { CapacityConfigError, normalizeCapacityConfig, readCapacityConfig, write
 import { createIntegrationService, IntegrationError } from './integrations.mjs';
 import { createFolderPicker, FolderPickerError } from './folder-picker.mjs';
 import { getClaimsSnapshot, mutateClaims, withClaimsSnapshot } from './claim-service.mjs';
+import { selectNextTask } from './scheduler.mjs';
 import { ClaimError, checkTaskWrite, claimsPath, completeClaim, readClaims, recordClaimEvent, writeClaims } from './claims.mjs';
 import { decisionsPath, listDecisionsSnapshot, requestDecision, resolveDecision } from './decisions.mjs';
 import { atomicReplaceFile, PlanLockError, revisionOf, withPlanLock } from './plan-lock.mjs';
@@ -34,12 +35,23 @@ import {
 import { claimState } from '../web/claims.js';
 import { compute, findNewDependencyConflicts } from '../web/metrics.js';
 import { buildReport, computeCapacityMetrics, computeTimelineDiff } from '../web/analysis.js';
+import { MCP_TOOL_DEFINITIONS, PACKAGE_VERSION, PROTOCOL_VERSION, SERVER_INFO } from './mcp.mjs';
 
 const root = join(fileURLToPath(new URL('..', import.meta.url)));
 const configRoot = process.env.TASK_COCKPIT_HOME || root;
 const demoMode = process.env.TASK_COCKPIT_DEMO === '1';
 const demoLang = demoMode ? (process.env.TASK_COCKPIT_DEMO_LANG === 'en' ? 'en' : 'zh') : '';
 const webDir = join(root, 'web');
+// 模块级能力表：启动时求值一次并冻结，请求路径 O(1) 返回、零 fs 探测。
+const META_TOOL_NAMES = new Set(MCP_TOOL_DEFINITIONS.map((t) => t.name));
+const META_FEATURES = Object.freeze({
+  claims: true,
+  hitl: true,
+  archives: true,
+  nextTaskScheduler: META_TOOL_NAMES.has('plan_next_task'),
+  taskContextPack: META_TOOL_NAMES.has('plan_get_task_context'),
+  inspectorInlineEdit: existsSync(join(webDir, 'inspector-panel.js')),
+});
 const port = Number(process.env.PORT || 5173);
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8' };
 const clients = new Map();
@@ -263,7 +275,10 @@ function updateTask(body, { planPath, raw, data, revision, config, now }) {
   if (!task) throw new Error('任务不存在');
   const claim = checkTaskWrite(config, task, body, now);
   const fields = ['status', 'progress', 'actualStart', 'actualEnd'];
-  if (!body.expected || fields.some((key) => task[key] !== body.expected[key])) return { conflict: true, message: '任务已被其他操作修改，请刷新后重试' };
+  const execution = (item) => Object.fromEntries(fields.map((key) => [key, item[key]]));
+  const conflict = { conflict: true, message: '任务已被其他操作修改，请刷新后重试' };
+  // 409 加法式携带当前执行字段快照与计划版本，对齐 MCP CONFLICT 形态，供 Inspector 做差异展示。
+  if (!body.expected || fields.some((key) => task[key] !== body.expected[key])) return { ...conflict, current: execution(task), revision };
   if (!['todo', 'doing', 'blocked', 'done'].includes(body.status) || !Number.isInteger(body.progress) || body.progress < 0 || body.progress > 100) throw new Error('状态或进度无效');
   if ((body.status === 'todo' && body.progress !== 0) || (body.status === 'done' && body.progress !== 100)) throw new Error('未开始任务进度必须为 0，已完成任务必须为 100');
   const today = dashboardToday();
@@ -275,7 +290,12 @@ function updateTask(body, { planPath, raw, data, revision, config, now }) {
   if (errors.length) throw new Error(errors.join('; '));
   const output = updatePlanMarkdown(raw, [task]);
   if (!verifyTaskUpdates(output, [task])) throw new Error('无法安全写回任务进度，计划未修改');
-  if (output !== raw && !atomicReplaceFile(planPath, output, revision)) return { conflict: true, message: '任务已被其他操作修改，请刷新后重试' };
+  if (output !== raw && !atomicReplaceFile(planPath, output, revision)) {
+    const latest = readPlanSnapshot({ planPath });
+    const current = latest.data?.tasks.find((item) => item.id === body.id);
+    if (!current || validate(latest.data).length) return conflict;
+    return { ...conflict, current: execution(current), revision: latest.revision };
+  }
   const completion = task.status === 'done' ? completeClaim(planPath, config, claim, now) : {};
   return { ok: true, task, ...completion };
 }
@@ -399,6 +419,22 @@ createServer((req, res) => {
   const host = req.headers.host || '';
   if (!new RegExp(`^(?:localhost|127\\.0\\.0\\.1):${port}$`, 'i').test(host) || (req.headers.origin && req.headers.origin !== `http://${host}`)) return json(res, 403, { message: '仅允许本机同源访问' });
   const url = new URL(req.url, 'http://x');
+  // 元信息端点位于同源校验之后、?project= 解析之前，不依赖任何项目参数。
+  if (url.pathname === '/api/meta' && req.method === 'GET') {
+    return json(res, 200, {
+      name: 'task-cockpit',
+      version: PACKAGE_VERSION,
+      apiVersion: '1',
+      mcp: {
+        serverName: SERVER_INFO.name,
+        protocolVersion: PROTOCOL_VERSION,
+        toolCount: MCP_TOOL_DEFINITIONS.length,
+        tools: MCP_TOOL_DEFINITIONS.map(({ name }) => name),
+      },
+      demoMode,
+      features: META_FEATURES,
+    });
+  }
   if (url.pathname === '/api/portfolio' && req.method === 'GET') {
     const today = url.searchParams.get('today') ?? dashboardToday();
     if (!validPortfolioDate(today)) return json(res, 400, { message: '统计日必须是有效的 YYYY-MM-DD 日期' });
@@ -528,6 +564,13 @@ createServer((req, res) => {
     if (req.method === 'POST') return withJsonBody(req, res, 256 * 1024, (input) => {
       try { json(res, 200, mutateClaims(project, input, dashboardToday())); }
       catch (err) { planErrorResponse(res, err, 500); }
+    });
+  }
+  if (url.pathname === '/api/claims/next' && req.method === 'POST') {
+    return withJsonBody(req, res, 64 * 1024, (input) => {
+      try {
+        json(res, 200, selectNextTask(project, workspaces, input, { today: dashboardToday(), configRoot }));
+      } catch (err) { planErrorResponse(res, err, 500); }
     });
   }
   if (url.pathname === '/api/decisions' && req.method === 'GET') {

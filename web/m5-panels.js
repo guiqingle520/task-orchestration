@@ -18,6 +18,16 @@ import {
 
 const capacityFields = ['storyPoints', 'estimateHours', 'actualHours'];
 const providerBase = { github: 'https://api.github.com', gitlab: 'https://gitlab.com/api/v4' };
+
+export function issueHttpsUrl(value) {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && !url.username && !url.password ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
 export function installM5Panels({ getLive, apiUrl, refresh, downloadFile, rerenderDetail, esc }) {
   const $ = (id) => document.getElementById(id);
   const bind = (id, type, listener) => $(id)?.addEventListener(type, listener);
@@ -715,20 +725,23 @@ export function installM5Panels({ getLive, apiUrl, refresh, downloadFile, rerend
     if (!$('integrationDialog').open) { issueEdit = null; $('integrationToken').value = ''; }
   });
 
-  function issueMarkup(id) {
-    if (!active(view) || !view.integration?.enabled) return '';
+  function issueState(id) {
+    if (!active(view) || !view.integration?.enabled) return { enabled: false, issue: null };
     const issue = view.integration.issueMap?.[id];
-    let badge = '';
-    if (issue) {
-      try {
-        const url = new URL(issue.url);
-        if (url.protocol === 'https:' && !url.username && !url.password) {
-          badge = `<a class="issue-badge" href="${esc(url.href)}" target="_blank" rel="noopener noreferrer">#${esc(issue.number)} (${esc(issue.state)})</a>`;
-        }
-      } catch { /* no link for an invalid URL */ }
-    }
+    return {
+      enabled: true,
+      issue: issue ? { url: issueHttpsUrl(issue.url), number: issue.number, state: issue.state } : null,
+    };
+  }
+
+  function issueMarkup(id) {
+    const { enabled, issue } = issueState(id);
+    if (!enabled) return '';
+    const badge = issue?.url
+      ? `<a class="issue-badge" href="${esc(issue.url)}" target="_blank" rel="noopener noreferrer">#${esc(issue.number)} (${esc(issue.state)})</a>`
+      : '';
     return `<span class="m5-task-issue">${badge}<button type="button" class="btn-sm" data-issue-task="${esc(id)}">同步此任务 Issue</button></span>`;
   }
 
-  return { syncLive, setAvailable, issueMarkup };
+  return { syncLive, setAvailable, issueMarkup, issueState };
 }

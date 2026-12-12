@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // 零依赖标准 stdio MCP 服务：提供计划查询、校验与带并发冲突检查的任务进度写回工具。
-import { existsSync, readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { basename, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseFrontMatter, validate } from '../scripts/validate-plan.mjs';
 import { updatePlanMarkdown, verifyTaskUpdates } from '../scripts/sync-git-progress.mjs';
@@ -14,7 +14,9 @@ import { filterTasks, followUpTasks } from '../web/m6.js';
 import { buildTaskHandoff, readyTasks } from '../web/task-handoff.js';
 import { checkTaskWrite, completeClaim } from './claims.mjs';
 import { mutateClaims, withClaimsSnapshot } from './claim-service.mjs';
+import { selectNextTask } from './scheduler.mjs';
 import { getDecisionSnapshot, listDecisionsSnapshot, requestDecision } from './decisions.mjs';
+import { getTaskContext } from './task-context.mjs';
 import {
   ArchiveError,
   evaluateArchivableMilestones,
@@ -26,11 +28,30 @@ import { atomicReplaceFile, PlanLockError, revisionOf } from './plan-lock.mjs';
 import { evaluateClaims } from '../web/claims.js';
 
 const DEFAULT_ROOT = join(fileURLToPath(new URL('..', import.meta.url)));
-const SERVER_INFO = { name: 'task-orchestration', version: '1.0.0' };
-const PROTOCOL_VERSION = '2024-11-05';
+
+// 单一版本事实源：bin / /api/meta / doctor 全部复用此处导出的常量。
+function readPackageVersion() {
+  try {
+    const version = JSON.parse(readFileSync(join(DEFAULT_ROOT, 'package.json'), 'utf8')).version;
+    return typeof version === 'string' && version ? version : '0.0.0';
+  } catch {
+    return '0.0.0';
+  }
+}
+
+export const PACKAGE_VERSION = readPackageVersion();
+export const SERVER_INFO = Object.freeze({ name: 'task-orchestration', version: PACKAGE_VERSION });
+export const PROTOCOL_VERSION = '2024-11-05';
 const EXEC_FIELDS = ['status', 'progress', 'actualStart', 'actualEnd'];
 const VALID_STATUSES = ['todo', 'doing', 'blocked', 'done'];
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const TASK_CONTEXT_PROPERTIES = {
+  projectId: { type: 'string', description: '项目 ID，默认使用工作区默认项目。' },
+  id: { type: 'string', description: '任务编号，如 T-138。' },
+  includeGit: { type: 'boolean', description: '是否附带当前分支、HEAD 短哈希及关联最近提交（最多 5 条），默认 true；对极低延迟循环可传 false 跳过 Git。' },
+  includeActivity: { type: 'boolean', description: '是否附带该任务最近的认领/审计事件（最多 10 条），默认 true。' },
+  includeSpecSummary: { type: 'boolean', description: '是否附带精简执行者权限规则摘要，默认 true。' },
+};
 
 function localToday() {
   const now = new Date();
@@ -166,6 +187,32 @@ export const MCP_TOOL_DEFINITIONS = [
   claimTool('plan_release_task', '释放认领。正常释放时提供执行人和租约代次，强制释放时提供原因。',
     ['id'], { ...forceFields, leaseId: { type: 'string' } }),
   {
+    name: 'plan_next_task',
+    description: '按自持续做、依赖就绪、归属匹配、关键路径与截止日期等确定性规则推荐下一项任务，执行跨项目冲突预检，并支持在同一计划锁内原子认领。',
+    inputSchema: {
+      type: 'object',
+      required: ['actor'],
+      properties: {
+        projectId: { type: 'string', description: '项目 ID，默认使用工作区默认项目。' },
+        actor: { type: 'string', description: '拟执行任务的人类或智能体标识，用于自持续做识别、归属加权、跨项目冲突预检与认领。' },
+        owner: { type: 'string', description: '可选，仅筛选指定 task.owner 的任务。' },
+        milestone: { type: 'string', description: '可选，仅筛选指定里程碑的任务。' },
+        includeEarly: { type: 'boolean', description: '是否包含前置依赖已完成但计划开始日晚于 today 的可提前开工任务，默认 true。' },
+        includeStaleClaims: { type: 'boolean', description: '是否将他人租约已超时的未完成任务纳入候选（排在普通 todo 之后），默认 false。' },
+        confirmStaleTakeover: { type: 'boolean', description: '仅 claim=true 且选中他人超时租约任务时生效：须显式传 true 确认接管，否则返回 409 CLAIM_STALE_CONFIRM_REQUIRED，默认 false。' },
+        limit: { type: 'integer', minimum: 1, maximum: 10, description: '返回推荐候选上限，默认 3。' },
+        claim: { type: 'boolean', description: '默认 false（只读推荐）；为 true 时在同一次计划锁内原子认领首个无阻断冲突的候选任务。' },
+        allowConflict: { type: 'boolean', description: '仅 claim=true 生效：存在跨项目超载 block 预警时是否仍覆盖认领，默认 false。' },
+        startImmediately: { type: 'boolean', description: '仅 claim=true 生效：认领后立即将 todo 置为 doing（10%），默认 false。' },
+        actorKind: { type: 'string', enum: ['human', 'agent'], description: '仅 claim=true 生效，覆盖推断的执行者类型。' },
+        ttlMinutes: { type: 'integer', minimum: 5, maximum: 1440, description: '仅 claim=true 生效，租约时长。' },
+        note: { type: 'string', description: '仅 claim=true 生效，认领备注。' },
+        today: { type: 'string', description: '可选统计日 YYYY-MM-DD，默认本机今天。' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
     name: 'plan_request_decision',
     description: '向人类发起结构化决策请求。默认返回 WAIT_FOR_HUMAN；blocking 为 false 时返回 RESUME_TASK。',
     inputSchema: {
@@ -269,6 +316,11 @@ export const MCP_TOOL_DEFINITIONS = [
       additionalProperties: false,
     },
   },
+  {
+    name: 'plan_get_task_context',
+    description: '单次只读聚合任务开工所需的完整上下文交接包（任务详情、上下游依赖状态、里程碑进度、验收标准、关联 HITL 裁决、认领与活动日志、容错 Git 提交及稳定 contextVersion 指纹）。',
+    inputSchema: { type: 'object', required: ['id'], properties: TASK_CONTEXT_PROPERTIES, additionalProperties: false },
+  },
 ];
 
 const claimActions = new Map([['plan_claim_task', 'claim'], ['plan_heartbeat_task', 'heartbeat'], ['plan_release_task', 'release']]);
@@ -279,13 +331,41 @@ function compactClaim(claim) {
   return { state, actor, leaseId, expiresAt, note };
 }
 
+function projectAtRoot(project, root) {
+  return typeof project.repoRoot === 'string' && isAbsolute(project.repoRoot) && !relative(root, project.repoRoot);
+}
+
+function bindWorkspaceRoot(workspaces, repoRoot) {
+  const planPath = join(repoRoot, 'plan', 'plan.md');
+
+  function read() {
+    const registry = workspaces.read();
+    const matches = registry.projects.filter((project) => projectAtRoot(project, repoRoot));
+    const registered = matches.find((project) => project.planPath === planPath) || matches[0];
+    if (registered) return { ...registry, default: registered.id };
+
+    // Expose an unregistered root for this MCP process without changing the registry on disk.
+    const ids = new Set(registry.projects.map((project) => project.id));
+    let id = 'default';
+    for (let suffix = 2; ids.has(id); suffix++) id = `default-${suffix}`;
+    const project = { id, name: basename(repoRoot) || '默认项目', repoRoot, planPath };
+    return { ...registry, default: id, projects: [...registry.projects, project] };
+  }
+
+  return { read, get: (id, registry = read()) => workspaces.get(id, registry) };
+}
+
 export function createMcpService(rootDir = DEFAULT_ROOT, options = {}) {
   const root = resolve(rootDir);
-  const defaultRepoRoot = resolve(options.defaultRepoRoot || process.env.TASK_COCKPIT_PROJECT_ROOT || root);
-  const workspaces = createWorkspaces(DEFAULT_ROOT, {
-    configRoot: options.configRoot || process.env.TASK_COCKPIT_HOME || root,
+  const selectedRoot = options.selectedRepoRoot && resolve(options.selectedRepoRoot);
+  const selectedRepoRoot = selectedRoot && existsSync(selectedRoot) ? realpathSync(selectedRoot) : selectedRoot;
+  const defaultRepoRoot = selectedRepoRoot || resolve(options.defaultRepoRoot || process.env.TASK_COCKPIT_PROJECT_ROOT || root);
+  const configRoot = options.configRoot || process.env.TASK_COCKPIT_HOME || root;
+  const registry = createWorkspaces(DEFAULT_ROOT, {
+    configRoot,
     defaultRepoRoot,
   });
+  const workspaces = selectedRepoRoot ? bindWorkspaceRoot(registry, selectedRepoRoot) : registry;
 
   function resolveProject(projectId) {
     return workspaces.get(projectId || '');
@@ -313,7 +393,7 @@ export function createMcpService(rootDir = DEFAULT_ROOT, options = {}) {
       const { planCreated, planPath, data } = created;
       if (!planCreated) return toolErr(409, 'PLAN_ALREADY_EXISTS', '当前目录已存在 plan/plan.md', { planPath });
       try {
-        const { projectId } = registerWorkspace(workspaces, defaultRepoRoot);
+        const { projectId } = registerWorkspace(registry, defaultRepoRoot);
         return toolOk({ ok: true, projectId, planPath, project: data.project, data });
       } catch (err) {
         return toolOk({ ok: true, projectId: null, planPath, project: data.project, data, warning: err.message });
@@ -332,6 +412,15 @@ export function createMcpService(rootDir = DEFAULT_ROOT, options = {}) {
       }
     }
 
+    if (name === 'plan_get_task_context') {
+      const unknownFields = Object.keys(input).filter((key) => !Object.hasOwn(TASK_CONTEXT_PROPERTIES, key));
+      if (unknownFields.length) return toolErr(400, 'INVALID_INPUT', '任务上下文查询包含未知字段', { unknownFields });
+      if (typeof input.id !== 'string' || !input.id.trim()) return toolErr(400, 'INVALID_INPUT', '必须提供任务 ID');
+      for (const [key, value] of Object.entries(input)) {
+        if (typeof value !== TASK_CONTEXT_PROPERTIES[key].type) return toolErr(400, 'INVALID_INPUT', `${key} 类型无效`);
+      }
+    }
+
     let project;
     try {
       project = resolveProject(input.projectId);
@@ -339,8 +428,21 @@ export function createMcpService(rootDir = DEFAULT_ROOT, options = {}) {
       return toolErr(404, 'PROJECT_NOT_FOUND', err.message || '项目不存在');
     }
 
+    if (name === 'plan_get_task_context') return toolOk(getTaskContext(project, { ...input, id: input.id.trim() }));
+
     if (claimActions.has(name)) return toolOk(mutateClaims(project, { ...input, action: claimActions.get(name) }, localToday()));
-    if (name === 'plan_request_decision') return toolOk(requestDecision(project, input));
+    if (name === 'plan_next_task') {
+      return toolOk(selectNextTask(project, workspaces, input, { today: input.today || localToday(), configRoot }));
+    }
+    if (name === 'plan_request_decision') {
+      // The decision sidecar can otherwise be created even if the selected plan is missing.
+      if (selectedRepoRoot && projectAtRoot(project, selectedRepoRoot)) {
+        const snap = readPlanSnapshot(project);
+        const errors = snap.error || validate(snap.data);
+        if (errors.length) return toolErr(400, 'PLAN_INVALID', errors.join('；'), { errors });
+      }
+      return toolOk(requestDecision(project, input));
+    }
     if (name === 'plan_get_decision') return toolOk(getDecisionSnapshot(project, input));
     if (name === 'plan_list_decisions') return toolOk({ ok: true, ...listDecisionsSnapshot(project, input) });
     if (name === 'plan_list_archives') {
@@ -621,13 +723,29 @@ export function startStdioServer(rootDir = DEFAULT_ROOT, options) {
   });
 }
 
+export function startMcpCommand(args, {
+  fallbackRoot = DEFAULT_ROOT,
+  configRootFor = (root) => root,
+  defaultRepoRoot,
+} = {}) {
+  const rootIndex = args.findIndex((arg) => arg === '--root' || arg.startsWith('--root='));
+  const rootFlag = args[rootIndex];
+  const rootArg = rootFlag === '--root' ? args[rootIndex + 1] : rootFlag?.slice('--root='.length);
+  if (rootFlag && (!rootArg?.trim() || (rootFlag === '--root' && rootArg.startsWith('-')))) {
+    console.error('--root requires a project directory');
+    process.exitCode = 1;
+    return;
+  }
+
+  const selectedRepoRoot = rootArg || (args.includes('--project-cwd') ? process.cwd() : process.env.TASK_ORCHESTRATION_ROOT);
+  const root = resolve(selectedRepoRoot || fallbackRoot);
+  const configRoot = process.env.TASK_COCKPIT_HOME || configRootFor(root);
+  startStdioServer(root, { configRoot, defaultRepoRoot, selectedRepoRoot });
+}
+
 const isMain = process.argv[1] && (
   process.platform === 'win32'
     ? resolve(process.argv[1]).toLowerCase() === fileURLToPath(import.meta.url).toLowerCase()
     : resolve(process.argv[1]) === fileURLToPath(import.meta.url)
 );
-if (isMain) {
-  const rootIdx = process.argv.indexOf('--root');
-  const cliRoot = rootIdx >= 0 && process.argv[rootIdx + 1] ? process.argv[rootIdx + 1] : '';
-  startStdioServer(cliRoot || process.env.TASK_ORCHESTRATION_ROOT || DEFAULT_ROOT);
-}
+if (isMain) startMcpCommand(process.argv.slice(2));

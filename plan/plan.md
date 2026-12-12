@@ -16,6 +16,9 @@ milestones:
   - id: M30
     name: npm 自动发布工作流（GitHub Actions）
     due: 2026-12-08
+  - id: M31
+    name: 多智能体协同闭环、CLI 零门槛接入与 Inspector 就地闭环
+    due: 2026-12-16
 tasks:
   - id: T-120
     title: 实现里程碑归档核心引擎、ID 水位扫描、Sidecar 清理与 CLI
@@ -204,6 +207,149 @@ tasks:
     progress: 100
     actualStart: 2026-12-05
     actualEnd: 2026-12-05
+  - id: T-138
+    title: 实现 API/MCP 真实版本化、/api/meta 同源端点与完整契约快照测试
+    owner: 全栈工程师-新一
+    milestone: M31
+    start: 2026-12-11
+    end: 2026-12-12
+    deps: []
+    status: done
+    progress: 100
+    actualStart: 2026-12-11
+    actualEnd: 2026-12-11
+  - id: T-139
+    title: 实现多 Agent 认领调度器 plan_next_task、跨项目软限制预检与同锁原子认领
+    owner: 全栈工程师-新一
+    milestone: M31
+    start: 2026-12-14
+    end: 2026-12-15
+    deps: [T-138]
+    status: done
+    progress: 100
+    actualStart: 2026-12-11
+    actualEnd: 2026-12-11
+  - id: T-140
+    title: 实现任务上下文交接包 plan_get_task_context 与稳定 contextVersion 指纹
+    owner: 全栈工程师-阿华
+    milestone: M31
+    start: 2026-12-14
+    end: 2026-12-15
+    deps: [T-138]
+    status: done
+    progress: 100
+    actualStart: 2026-12-11
+    actualEnd: 2026-12-11
+  - id: T-141
+    title: 实现只读 npx task-cockpit doctor 与非破坏性 init --client
+    owner: 全栈工程师-青鸟
+    milestone: M31
+    start: 2026-12-14
+    end: 2026-12-15
+    deps: [T-138]
+    status: done
+    progress: 100
+    actualStart: 2026-12-12
+    actualEnd: 2026-12-12
+  - id: T-142
+    title: 抽离 web/inspector-panel.js 实现就地执行编辑、依赖跳转与就地 HITL 审批并同步双语文档
+    owner: 全栈工程师-阿华
+    milestone: M31
+    start: 2026-12-11
+    end: 2026-12-16
+    deps: []
+    status: done
+    progress: 100
+    actualStart: 2026-12-11
+    actualEnd: 2026-12-12
+  - id: T-143
+    title: 修复 MCP 项目定位与 Codex TOML 安全写入并补回归
+    owner: codex-cli
+    milestone: M31
+    start: 2026-12-14
+    end: 2026-12-15
+    deps: []
+    status: done
+    progress: 100
+    actualStart: 2026-12-12
+    actualEnd: 2026-12-12
+  - id: T-144
+    title: 修复跨项目认领计数、人工审批读取失败保护与超限审计并补回归
+    owner: codex-scheduler
+    milestone: M31
+    start: 2026-12-14
+    end: 2026-12-15
+    deps: []
+    status: done
+    progress: 100
+    actualStart: 2026-12-12
+    actualEnd: 2026-12-12
+  - id: T-145
+    title: 修复 Inspector 重试基准与显示不一致并补回归
+    owner: codex-inspector
+    milestone: M31
+    start: 2026-12-14
+    end: 2026-12-15
+    deps: []
+    status: done
+    progress: 100
+    actualStart: 2026-12-12
+    actualEnd: 2026-12-12
+  - id: T-146
+    title: 合流六项修复并完成独立 QA 与代码复审
+    owner: codex
+    milestone: M31
+    start: 2026-12-15
+    end: 2026-12-16
+    deps: [T-143, T-144, T-145]
+    status: done
+    progress: 100
+    actualStart: 2026-12-12
+    actualEnd: 2026-12-12
+  - id: T-147
+    title: 关闭 M31 体验走查遗留的草稿丢失、焦点回退、选中态与双语缺口并补回归
+    owner: codex
+    milestone: M31
+    start: 2026-12-12
+    end: 2026-12-16
+    deps: []
+    status: done
+    progress: 100
+    actualStart: 2026-12-12
+    actualEnd: 2026-12-12
+  - id: T-148
+    title: 独立回归验收 T-147 修复与 M31 全量能力
+    owner: 测试工程师-铁蛋
+    milestone: M31
+    start: 2026-12-12
+    end: 2026-12-16
+    deps: [T-147]
+    status: done
+    progress: 100
+    actualStart: 2026-12-12
+    actualEnd: 2026-12-12
+  - id: T-149
+    title: 修复 T-148 验收发现的保存焦点丢失、英文里程碑与风险文案及错误码翻译并补回归
+    owner: codex
+    milestone: M31
+    start: 2026-12-12
+    end: 2026-12-16
+    deps: [T-148]
+    status: done
+    progress: 100
+    actualStart: 2026-12-12
+    actualEnd: 2026-12-12
+  - id: T-150
+    title: 补齐英文模式今日行动/跟进/风险/分页/归档/交接/HITL 文案国际化映射并补回归
+    owner: codex
+    milestone: M31
+    start: 2026-12-12
+    end: 2026-12-12
+    deps: []
+    status: done
+    progress: 100
+    actualStart: 2026-12-12
+    actualEnd: 2026-12-12
 ---
 
 # 计划说明
@@ -231,3 +377,24 @@ tasks:
 变更记录:2026-12-05 codex 完成 M29（T-133 ~ T-136）。交付零依赖全局命令面板、任务定位与前缀筛选、最近使用记录、七组视图快跳和双语快捷键速查。已验证弹窗焦点恢复、时间机器写入保护及中英文演示的暗黑和浅色显示。同步更新两份 README 与操作手册，全量 133 项测试通过。
 变更记录:2026-12-05 规划者按用户要求新增里程碑 M30（T-137，2026-12-08 交付），补齐 .github/workflows/publish.yml 实现 GitHub Release / 手动触发自动发布 npmjs（支持 OIDC Trusted Publishing 与 NPM_TOKEN 双模式、版本一致性与幂等性校验）。
 变更记录:2026-12-05 antigravity 完成 M30（T-137）：新增 .github/workflows/publish.yml（release:published 与 workflow_dispatch 触发，内置 plan:check + npm test + 版本一致性/幂等性检查 + OIDC Trusted Publishing / NPM_TOKEN 双模式发布与 dry_run 支持），并在 CONTRIBUTING.md 补充配置指引。
+变更记录:2026-12-11 planner 按用户确认的 V2.1 设计规范新增里程碑 M31（T-138 ~ T-142，2026-12-16 交付），涵盖 API/MCP 版本化与契约测试、多智能体认领调度器、任务上下文交接包、CLI doctor/init --client 与 Inspector 就地闭环，由全栈工程师-新一、全栈工程师-阿华、全栈工程师-青鸟并行承接。
+
+变更记录:2026-12-12 完成 T-141 合流与 T-142 本地联调，验证两类 409、依赖跳转与人工决策，并同步双语文档。
+
+变更记录:2026-12-12 按独立验收新增 T-143 至 T-146，三组修复并行，合流后重新安排独立 QA 和代码复审，延续 M31 原计划交付日期。负责人按 Orca 分工登记。
+
+变更记录:2026-12-12 独立复审发现本地 MCP 启动在默认用户注册表下仍可能选错计划，重新打开 T-143 补齐此路径。
+
+变更记录:2026-12-12 完成 T-146 独立 QA 与代码复审（候选 a69448d，均 GO）：注册表 P1 关闭，其余五项修复保持通过，全量 201 项测试通过；同步补齐 README/AGENTS/M31_DESIGN 文档缺口。
+
+变更记录:2026-12-12 项目负责人承接后复核 UE/UI 走查遗留项并新增 T-147：修复同项目读取失败清空两类草稿（稳定工作区身份 + 计划不可用重试入口）、保存/还原后焦点掉出 Inspector、选中态被全局按钮规则覆盖及里程碑延期/租约文案与错误码英文漏翻；新增 3 组回归用例，双主题浏览器复核通过。
+
+变更记录:2026-12-12 新增 T-148（负责人 测试工程师-铁蛋），对 T-147 增量与 M31 全量能力做独立回归验收。
+
+变更记录:2026-12-12 按 T-148 验收结论新增 T-149：修复保存成功后焦点掉出 Inspector（标题参与焦点恢复）、EN 里程碑徽章与风险条目仍显示中文、保存成功缺少 role=status 提示、错误码映射与服务端实际文案不一致，并将 history Git 超时放宽到 10s；新增/扩展回归用例。
+
+变更记录:2026-12-12 完成 T-148 独立回归验收（候选 03bed22）：T-149 两项 P1 与 P2 提示/错误码均通过，M31 契约与全量 204 项测试无退化，判定 GO；并按复测建议清除切换任务后滞留的「进度已保存。」提示。
+
+变更记录:2026-12-12 规划者按电脑控制独立回归结论新增 T-150（M31 收尾，负责人 codex，沿用修复任务惯例）：英文模式下今日行动/跟进列表空态、负责人筛选按钮、里程碑风险空态与分页、归档对话框头部与标签、交接对话框副标题/状态/提示、HITL 决策空态存在中英混杂，根因为 web/i18n.js 的 ZH_EXACT/ZH_PATTERNS 遗漏动态复合串、词级兜底产生混排。修复为纯增量补充映射，不改渲染函数；交接包正文（agent 面向、与中文计划一致）不在本次范围；补英文模式回归用例。验收：plan:check 与 npm test 全通过，英文模式上述区域无中英混杂。
+
+变更记录:2026-12-12 完成 T-150：向 web/i18n.js 增补 21 条 ZH_EXACT 整串、5 条 ZH_PATTERNS 复合串（负责人筛选/分页/归档头部·批次·只读快照）及 2 条日期片段（今天到期/已逾期），不改渲染函数；新增 2 组回归用例（整串/复合串清洁度 + DOM 往返）。浏览器英文模式复验：今日行动空态与活动项日期串、负责人按钮、分页 Prev/Next、归档头部/详情/批次/表头均无中英混杂（任务标题等计划数据保留中文）。全量 207 项测试通过，plan:check 通过。
