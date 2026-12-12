@@ -10,7 +10,7 @@ import { checkAndFixPlanFile } from '../scripts/validate-plan.mjs';
 import { initPlanFile, minimalPlanExample } from '../server/init-plan.mjs';
 import { cleanupDemoSandbox, createDemoSandbox } from '../server/demo.mjs';
 import { createWorkspaces, registerWorkspace } from '../server/workspaces.mjs';
-import { MCP_TOOL_DEFINITIONS, PACKAGE_VERSION, startStdioServer } from '../server/mcp.mjs';
+import { MCP_TOOL_DEFINITIONS, PACKAGE_VERSION, startMcpCommand } from '../server/mcp.mjs';
 import { formatDoctorReport, formatInitClientResult, runDoctor, runInitClient } from '../server/cli-doctor.mjs';
 
 const PACKAGE_ROOT = join(fileURLToPath(new URL('..', import.meta.url)));
@@ -49,7 +49,7 @@ Usage:
   npx task-cockpit sync [--plan plan/plan.md]                         Sync task progress from Git commit history
   npx task-cockpit archive [--milestones M1,M2] [--apply]             Dry-run or archive completed milestones
   npx task-cockpit spec [--template|--minimal]                        Print PLAN_SPEC.md, template, or minimal example
-  npx task-cockpit mcp [--root <dir>]                                 Start stdio MCP server (${MCP_TOOL_DEFINITIONS.length} tools)
+  npx task-cockpit mcp [--root <dir> | --project-cwd]                 Start stdio MCP server (${MCP_TOOL_DEFINITIONS.length} tools)
 
 init options:
   --project <name>     Project name (defaults to folder name)
@@ -92,7 +92,7 @@ doctor options (strictly read-only):
   npx task-cockpit sync [--plan plan/plan.md]          根据 Git 提交历史同步任务进度
   npx task-cockpit archive [--milestones M1,M2] [--apply] 归档已完成里程碑并瘦身 plan.md
   npx task-cockpit spec [--template|--minimal]         输出 plan.md 规范、模板或最小示例（供 AI 读取）
-  npx task-cockpit mcp [--root <dir>]                  启动标准 stdio MCP 服务（${MCP_TOOL_DEFINITIONS.length} 个工具）
+  npx task-cockpit mcp [--root <dir> | --project-cwd]  启动标准 stdio MCP 服务（${MCP_TOOL_DEFINITIONS.length} 个工具）
 
 init 选项:
   --project <name>     项目名称（默认取当前文件夹名）
@@ -370,10 +370,12 @@ async function runCli() {
   }
 
   if (first === 'mcp') {
-    const cliRoot = getArg(args, '--root') || process.env.TASK_ORCHESTRATION_ROOT || process.cwd();
-    const isInsidePkg = resolve(cliRoot) === resolve(PACKAGE_ROOT);
-    const configRoot = process.env.TASK_COCKPIT_HOME || (isInsidePkg ? PACKAGE_ROOT : DEFAULT_HOME);
-    startStdioServer(cliRoot, { configRoot, defaultRepoRoot: resolve(cliRoot) });
+    const cwd = process.cwd();
+    startMcpCommand(args.slice(1), {
+      fallbackRoot: cwd,
+      configRootFor: (root) => root === resolve(PACKAGE_ROOT) ? PACKAGE_ROOT : DEFAULT_HOME,
+      defaultRepoRoot: cwd,
+    });
     return;
   }
 

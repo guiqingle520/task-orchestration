@@ -317,6 +317,7 @@ export function scanTomlForMcpServer(rawContent, serverNames = [MCP_SERVER_NAME]
   let pos = 0;
   let line = 1;
   let currentTable = [];
+  let closedParentLine = null;
 
   const isBareKeyChar = (ch) => /[A-Za-z0-9_-]/.test(ch);
 
@@ -432,6 +433,16 @@ export function scanTomlForMcpServer(rawContent, serverNames = [MCP_SERVER_NAME]
       while (pos < len && text[pos] !== '\n') {
         if (text[pos] === '\\' && pos + 1 < len) {
           const next = text[pos + 1];
+          const width = next === 'u' ? 4 : next === 'U' ? 8 : 0;
+          const hex = text.slice(pos + 2, pos + 2 + width);
+          if (width && hex.length === width && /^[\da-f]+$/i.test(hex)) {
+            const code = Number.parseInt(hex, 16);
+            if (code <= 0x10ffff) {
+              value += String.fromCodePoint(code);
+              pos += width + 2;
+              continue;
+            }
+          }
           if (next === '"' || next === '\\') value += next;
           else if (next === 'n') value += '\n';
           else if (next === 't') value += '\t';
@@ -612,6 +623,7 @@ export function scanTomlForMcpServer(rawContent, serverNames = [MCP_SERVER_NAME]
       if (segs && closed) {
         pos += isArrayTable ? 2 : 1;
         currentTable = segs;
+        if (isArrayTable && segs.length === 1 && segs[0] === 'mcp_servers') closedParentLine ??= stmtLine;
         if (segs.length >= 2 && segs[0] === 'mcp_servers' && targets.has(segs[1])) {
           recordMatch(stmtLine, isArrayTable ? 'array-table' : 'table', segs[1]);
         }
@@ -634,6 +646,8 @@ export function scanTomlForMcpServer(rawContent, serverNames = [MCP_SERVER_NAME]
           recordMatch(stmtLine, form, fullPath[1]);
         }
         const inspectInline = fullPath.length === 1 && fullPath[0] === 'mcp_servers';
+        // A TOML key assignment (including an inline table) cannot be extended by appending a table header.
+        if (inspectInline) closedParentLine ??= stmtLine;
         skipValue(inspectInline);
         continue;
       }
@@ -645,6 +659,7 @@ export function scanTomlForMcpServer(rawContent, serverNames = [MCP_SERVER_NAME]
   return {
     found: matches.length > 0,
     matches,
+    closedParentLine,
   };
 }
 
@@ -670,7 +685,7 @@ export function buildMcpCommandSpec({
   packageRoot = DEFAULT_PACKAGE_ROOT,
 } = {}) {
   const includeRoot = scope === 'user' || Boolean(explicitRoot);
-  const rootArgs = includeRoot ? ['--root', resolve(repoRoot)] : [];
+  const rootArgs = includeRoot ? ['--root', resolve(repoRoot)] : ['--project-cwd'];
 
   if (local) {
     return {
@@ -1040,6 +1055,20 @@ export function runInitClient(options = {}) {
       rawText = readFileSync(targetPath, 'utf8');
       hasBom = rawText.startsWith('\uFEFF');
       const scan = scanTomlForMcpServer(rawText, [spec.serverName]);
+      if (scan.closedParentLine !== null) {
+        return {
+          ...baseResult,
+          cliCommand: null,
+          dryRun: true,
+          degradedReason: 'toml-closed-parent',
+          alreadyConfigured: scan.found,
+          refusedOverwrite: scan.found && force,
+          conflictLines: [...new Set([scan.closedParentLine, ...scan.matches.map(({ line }) => line)])],
+          message: isEn
+            ? 'Convert the existing mcp_servers definition to regular TOML tables manually, preserving its entries, then merge the snippet below. The file was left untouched.'
+            : '请手动将现有 mcp_servers 定义转换为普通 TOML 表，保留已有条目，再合并下方片段。原文件未修改。',
+        };
+      }
       if (scan.found) {
         const conflictLines = scan.matches.map((m) => m.line);
         const lineSummary = conflictLines.join(', ');

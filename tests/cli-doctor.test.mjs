@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, lstatSync, symlinkSync } from 'node:fs';
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -20,6 +20,7 @@ import {
   SUPPORTED_CLIENTS,
 } from '../server/cli-doctor.mjs';
 import { MCP_TOOL_DEFINITIONS, PACKAGE_VERSION } from '../server/mcp.mjs';
+import { revisionOf } from '../server/plan-lock.mjs';
 
 const CLI_PATH = resolve('bin/task-cockpit.mjs');
 const PACKAGE_ROOT = resolve('.');
@@ -103,6 +104,23 @@ function runCli(args, { cwd, env = {} } = {}) {
       ...env,
     },
   });
+}
+
+function runMcp(command, args, options, calls) {
+  const requests = [{ method: 'initialize', params: { protocolVersion: '2024-11-05' } },
+    ...calls.map(([name, input]) => ({ method: 'tools/call', params: { name, arguments: input } }))];
+  const result = spawnSync(command, args, {
+    ...options,
+    encoding: 'utf8',
+    timeout: 10000,
+    input: requests.map((request, id) => JSON.stringify({ jsonrpc: '2.0', id, ...request })).join('\n') + '\n',
+  });
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr);
+  const replies = result.stdout.trim().split('\n').map((line) => JSON.parse(line));
+  assert.deepEqual(replies.map(({ id }) => id), requests.map((_, id) => id));
+  assert.equal(replies[0].result.serverInfo.name, 'task-orchestration');
+  return replies.slice(1).map(({ result: reply }) => reply.structuredContent);
 }
 
 test('T-141: MCP_CLIENT_SPECS freezes all 5 clients with expected scopes, keys, and schemaLastVerified', () => {
@@ -551,17 +569,17 @@ test('T-141: portable paths omit --root on project scope, cross-platform Windows
   const base = await mkdtemp(join(tmpdir(), 'cockpit-portable-'));
   t.after(() => rm(base, { recursive: true, force: true }));
 
-  // Project scope without explicit --root: omit --root completely
+  // Project scope binds the launch directory without embedding its path.
   const posixProj = buildMcpCommandSpec({ scope: 'project', repoRoot: base, platform: 'linux' });
   assert.equal(posixProj.command, 'npx');
-  assert.deepEqual(posixProj.args, ['-y', 'task-cockpit', 'mcp']);
+  assert.deepEqual(posixProj.args, ['-y', 'task-cockpit', 'mcp', '--project-cwd']);
   assert.equal(posixProj.args.includes('--root'), false);
   assert.equal(posixProj.args.includes('.'), false);
 
   // Windows platform generates cmd /c npx
   const winProj = buildMcpCommandSpec({ scope: 'project', repoRoot: base, platform: 'win32' });
   assert.equal(winProj.command, 'cmd');
-  assert.deepEqual(winProj.args, ['/c', 'npx', '-y', 'task-cockpit', 'mcp']);
+  assert.deepEqual(winProj.args, ['/c', 'npx', '-y', 'task-cockpit', 'mcp', '--project-cwd']);
 
   // User scope includes resolved --root
   const winUser = buildMcpCommandSpec({ scope: 'user', repoRoot: base, platform: 'win32' });
@@ -577,7 +595,7 @@ test('T-141: portable paths omit --root on project scope, cross-platform Windows
     packageRoot: PACKAGE_ROOT,
   });
   assert.equal(localSpec.command, '/usr/local/bin/node');
-  assert.deepEqual(localSpec.args, [resolve(PACKAGE_ROOT, 'server', 'mcp.mjs')]);
+  assert.deepEqual(localSpec.args, [resolve(PACKAGE_ROOT, 'server', 'mcp.mjs'), '--project-cwd']);
 
   // Explicit absolute --root with --scope project emits .gitignore reminder
   const explicitAbs = runInitClient({
@@ -609,7 +627,7 @@ test('T-141: portable paths omit --root on project scope, cross-platform Windows
       'task-orchestration': {
         type: 'stdio',
         command: 'npx',
-        args: ['-y', 'task-cockpit', 'mcp'],
+        args: ['-y', 'task-cockpit', 'mcp', '--project-cwd'],
       },
     },
   });
@@ -649,7 +667,7 @@ test('T-141: JSON --apply preserves BOM, creates .bak-* backup, supports --no-ba
   assert.ok(parsedFirst.mcpServers['other-tool'], 'existing sibling server must be preserved');
   assert.deepEqual(parsedFirst.mcpServers['task-orchestration'], {
     command: 'npx',
-    args: ['-y', 'task-cockpit', 'mcp'],
+    args: ['-y', 'task-cockpit', 'mcp', '--project-cwd'],
   });
 
   // 2. Idempotent re-run without --force preserves config and creates no new backup
@@ -689,7 +707,7 @@ test('T-141: JSON --apply preserves BOM, creates .bak-* backup, supports --no-ba
   assert.ok(afterForce.startsWith('\uFEFF'));
   assert.deepEqual(JSON.parse(afterForce.slice(1)).mcpServers['task-orchestration'], {
     command: 'cmd',
-    args: ['/c', 'npx', '-y', 'task-cockpit', 'mcp'],
+    args: ['/c', 'npx', '-y', 'task-cockpit', 'mcp', '--project-cwd'],
   });
 
   // 4. Windsurf user scope creates nested parent dirs ~/.codeium/windsurf/mcp_config.json
@@ -948,4 +966,162 @@ test('T-141: CLI --help documents doctor and init --client in both zh and en', (
   assert.match(zhHelp, /init --client/);
   assert.match(enHelp, /doctor/);
   assert.match(enHelp, /init --client/);
+});
+
+test('T-143: generated local MCP config starts stdio on the project with an empty or populated registry', async (t) => {
+  const base = await realpath(await mkdtemp(join(tmpdir(), 'cockpit-mcp-generated-')));
+  t.after(() => rm(base, { recursive: true, force: true }));
+  const cwd = join(base, 'target project');
+  const cockpitHome = join(base, 'cockpit-home');
+  const prior = join(base, 'prior project');
+  const planPath = join(cwd, 'plan', 'plan.md');
+  const priorPath = join(prior, 'plan', 'plan.md');
+  const priorPlan = VALID_PLAN.replace('doctor-fixture', 'prior project');
+  const env = { ...process.env, HOME: base, USERPROFILE: base, TASK_COCKPIT_HOME: cockpitHome,
+    TASK_ORCHESTRATION_ROOT: '', TASK_COCKPIT_PROJECT_ROOT: prior };
+  await mkdir(join(cwd, 'plan'), { recursive: true });
+  await mkdir(join(prior, 'plan'), { recursive: true });
+  await writeFile(planPath, VALID_PLAN);
+  await writeFile(priorPath, priorPlan);
+
+  const init = runCli(['init', '--client', 'claude', '--scope', 'project', '--local', '--apply'], { cwd, env });
+  assert.equal(init.status, 0, init.stderr);
+  const config = await readFile(join(cwd, '.mcp.json'), 'utf8');
+  const { command, args } = JSON.parse(config).mcpServers['task-orchestration'];
+  assert.ok(!config.includes(JSON.stringify(cwd).slice(1, -1)), 'keep the launch project portable');
+  const generated = () => runMcp(command, args, { cwd, env }, [['plan_validate']])[0];
+  assert.deepEqual(generated(), {
+    ok: true, projectId: 'default', valid: true, errors: [],
+    revision: revisionOf(VALID_PLAN), milestoneCount: 1, taskCount: 1,
+  });
+  assert.equal(existsSync(cockpitHome), false);
+
+  const registryPath = join(cockpitHome, 'plan', 'workspaces.json');
+  const registry = JSON.stringify({ default: 'prior', projects: [
+    { id: 'prior', name: 'Prior', repoRoot: prior, planPath: priorPath },
+    { id: 'target', name: 'Target', repoRoot: cwd, planPath },
+  ] });
+  await mkdir(join(cockpitHome, 'plan'), { recursive: true });
+  await writeFile(registryPath, registry);
+  const [selected, explicit, listing, archives] = runMcp(command, args, { cwd, env }, [
+    ['plan_validate'], ['plan_validate', { projectId: 'prior' }], ['plan_list_projects'], ['plan_list_archives'],
+  ]);
+  assert.equal(selected.projectId, 'target');
+  assert.equal(selected.revision, revisionOf(VALID_PLAN));
+  assert.equal(explicit.revision, revisionOf(priorPlan));
+  assert.equal(listing.default, 'target');
+  assert.equal(archives.archiveDir, join(cwd, 'plan', 'archive'));
+  assert.equal(await readFile(registryPath, 'utf8'), registry);
+  assert.deepEqual(await readdir(join(cwd, 'plan')), ['plan.md']);
+  assert.deepEqual(await readdir(join(cockpitHome, 'plan')), ['workspaces.json']);
+});
+
+test('T-143: explicit MCP roots bind registered and unregistered plans in both launchers, preserving explicit IDs and bare behavior', async (t) => {
+  const base = await realpath(await mkdtemp(join(tmpdir(), 'cockpit-mcp-roots-')));
+  t.after(() => rm(base, { recursive: true, force: true }));
+  const cockpitHome = join(base, 'cockpit-home');
+  const fixture = async (name, file = 'plan.md') => {
+    const repoRoot = join(base, name);
+    const planPath = join(repoRoot, 'plan', file);
+    const raw = VALID_PLAN.replace('doctor-fixture', name);
+    await mkdir(join(repoRoot, 'plan'), { recursive: true });
+    await writeFile(planPath, raw);
+    return { name, repoRoot, planPath, raw };
+  };
+  const prior = await fixture('Default project');
+  const registered = await fixture('Registered project', 'custom.md');
+  const target = await fixture('Unregistered project');
+  const registryPath = join(cockpitHome, 'plan', 'workspaces.json');
+  await mkdir(join(cockpitHome, 'plan'), { recursive: true });
+  const registry = JSON.stringify({ default: 'default', projects: [
+    { id: 'default', name: prior.name, repoRoot: prior.repoRoot, planPath: prior.planPath },
+    { id: 'registered', name: registered.name, repoRoot: registered.repoRoot, planPath: registered.planPath },
+  ] });
+  await writeFile(registryPath, registry);
+  const env = { ...process.env, HOME: base, USERPROFILE: base, TASK_COCKPIT_HOME: cockpitHome,
+    TASK_ORCHESTRATION_ROOT: '', TASK_COCKPIT_PROJECT_ROOT: prior.repoRoot };
+  const options = { cwd: target.repoRoot, env };
+  const cli = [CLI_PATH, 'mcp'];
+  const direct = [resolve('server/mcp.mjs')];
+  const validate = ['plan_validate'];
+  const explicitDefault = ['plan_validate', { projectId: 'default' }];
+  const call = (launcher, args, calls = [validate]) => runMcp(process.execPath, [...launcher, ...args], options, calls);
+  const before = await listTree(base);
+
+  for (const launcher of [cli, direct]) {
+    const [bare] = call(launcher, []);
+    assert.equal(bare.revision, revisionOf(prior.raw));
+
+    const [registeredResult] = call(launcher, [`--root=${registered.repoRoot}`]);
+    assert.equal(registeredResult.projectId, 'registered');
+    assert.equal(registeredResult.revision, revisionOf(registered.raw));
+
+    const [selected, explicit, listing] = call(launcher, ['--root', target.repoRoot], [
+      validate, explicitDefault, ['plan_list_projects'],
+    ]);
+    assert.equal(selected.valid, true);
+    assert.equal(selected.revision, revisionOf(target.raw));
+    assert.notEqual(selected.projectId, 'default');
+    assert.equal(explicit.revision, revisionOf(prior.raw));
+    assert.equal(listing.default, selected.projectId);
+    assert.deepEqual(listing.projects.map(({ id }) => id).sort(), ['default', 'registered', selected.projectId].sort());
+
+    const missingRootArg = spawnSync(process.execPath, [...launcher, '--root'], { ...options, encoding: 'utf8', timeout: 10000 });
+    assert.equal(missingRootArg.status, 1, missingRootArg.stderr);
+    assert.match(missingRootArg.stderr, /--root requires a project directory/);
+  }
+
+  assert.equal(call(cli, ['--project-cwd'])[0].revision, revisionOf(target.raw));
+  const envSelected = { ...options, env: { ...env, TASK_ORCHESTRATION_ROOT: registered.repoRoot } };
+  const [selectedByEnv] = runMcp(process.execPath, cli, envSelected, [validate]);
+  assert.equal(selectedByEnv.revision, revisionOf(registered.raw));
+
+  for (const plan of ['invalid plan', null]) {
+    if (plan) await writeFile(target.planPath, plan);
+    else await rm(target.planPath);
+    const [selected, explicit, decision] = call(cli, ['--root', target.repoRoot], [
+      validate, explicitDefault, ['plan_request_decision', { actor: 'codex', question: 'Proceed?' }],
+    ]);
+    assert.equal(selected.valid, false);
+    assert.notEqual(selected.projectId, 'default');
+    assert.equal(explicit.revision, revisionOf(prior.raw));
+    assert.equal(decision.ok, false);
+  }
+  await writeFile(target.planPath, target.raw);
+  assert.equal(await readFile(registryPath, 'utf8'), registry);
+  assert.equal(await readFile(prior.planPath, 'utf8'), prior.raw);
+  assert.deepEqual(await listTree(base), before);
+});
+
+test('T-143: real Codex init preserves closed TOML parents and still appends under open tables', async (t) => {
+  const base = await mkdtemp(join(tmpdir(), 'cockpit-closed-toml-'));
+  t.after(() => rm(base, { recursive: true, force: true }));
+  const codexHome = join(base, '.codex');
+  await mkdir(codexHome);
+  const path = join(codexHome, 'config.toml');
+  const env = { HOME: base, USERPROFILE: base, CODEX_HOME: codexHome };
+  const apply = (...extra) => runCli(['init', '--client', 'codex', '--apply', '--lang', 'en', ...extra], { cwd: base, env });
+
+  for (const content of [
+    'mcp_servers = { other = { command = "node" } }',
+    '\uFEFF# existing servers\r\n"mcp_servers" = { "task-orchestration-extra" = { command = "node" } }\r\n',
+    "'mcp_servers' = {} # empty inline table",
+    '"mcp_\\u0073ervers" = { other.command = "node" }\n',
+    'mcp_servers = []\n',
+    '[[mcp_servers]]\ncommand = "node"\n',
+  ]) {
+    const bytes = Buffer.from(content);
+    await writeFile(path, bytes);
+    const result = apply('--force');
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /convert .*mcp_servers.* manually/i);
+    assert.deepEqual(await readFile(path), bytes);
+    assert.deepEqual(await readdir(codexHome), ['config.toml']);
+  }
+
+  const openTable = '[mcp_servers]\nother = { command = "node" }\n[profiles.dev]\nmcp_servers = {}\n';
+  await writeFile(path, openTable);
+  const result = apply('--no-backup');
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok((await readFile(path, 'utf8')).startsWith(`${openTable}\n[mcp_servers.task-orchestration]\n`));
 });

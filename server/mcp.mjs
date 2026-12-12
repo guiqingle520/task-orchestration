@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // 零依赖标准 stdio MCP 服务：提供计划查询、校验与带并发冲突检查的任务进度写回工具。
-import { existsSync, readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { basename, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseFrontMatter, validate } from '../scripts/validate-plan.mjs';
 import { updatePlanMarkdown, verifyTaskUpdates } from '../scripts/sync-git-progress.mjs';
@@ -331,14 +331,41 @@ function compactClaim(claim) {
   return { state, actor, leaseId, expiresAt, note };
 }
 
+function projectAtRoot(project, root) {
+  return typeof project.repoRoot === 'string' && isAbsolute(project.repoRoot) && !relative(root, project.repoRoot);
+}
+
+function bindWorkspaceRoot(workspaces, repoRoot) {
+  const planPath = join(repoRoot, 'plan', 'plan.md');
+
+  function read() {
+    const registry = workspaces.read();
+    const matches = registry.projects.filter((project) => projectAtRoot(project, repoRoot));
+    const registered = matches.find((project) => project.planPath === planPath) || matches[0];
+    if (registered) return { ...registry, default: registered.id };
+
+    // Expose an unregistered root for this MCP process without changing the registry on disk.
+    const ids = new Set(registry.projects.map((project) => project.id));
+    let id = 'default';
+    for (let suffix = 2; ids.has(id); suffix++) id = `default-${suffix}`;
+    const project = { id, name: basename(repoRoot) || '默认项目', repoRoot, planPath };
+    return { ...registry, default: id, projects: [...registry.projects, project] };
+  }
+
+  return { read, get: (id, registry = read()) => workspaces.get(id, registry) };
+}
+
 export function createMcpService(rootDir = DEFAULT_ROOT, options = {}) {
   const root = resolve(rootDir);
-  const defaultRepoRoot = resolve(options.defaultRepoRoot || process.env.TASK_COCKPIT_PROJECT_ROOT || root);
+  const selectedRoot = options.selectedRepoRoot && resolve(options.selectedRepoRoot);
+  const selectedRepoRoot = selectedRoot && existsSync(selectedRoot) ? realpathSync(selectedRoot) : selectedRoot;
+  const defaultRepoRoot = selectedRepoRoot || resolve(options.defaultRepoRoot || process.env.TASK_COCKPIT_PROJECT_ROOT || root);
   const configRoot = options.configRoot || process.env.TASK_COCKPIT_HOME || root;
-  const workspaces = createWorkspaces(DEFAULT_ROOT, {
+  const registry = createWorkspaces(DEFAULT_ROOT, {
     configRoot,
     defaultRepoRoot,
   });
+  const workspaces = selectedRepoRoot ? bindWorkspaceRoot(registry, selectedRepoRoot) : registry;
 
   function resolveProject(projectId) {
     return workspaces.get(projectId || '');
@@ -366,7 +393,7 @@ export function createMcpService(rootDir = DEFAULT_ROOT, options = {}) {
       const { planCreated, planPath, data } = created;
       if (!planCreated) return toolErr(409, 'PLAN_ALREADY_EXISTS', '当前目录已存在 plan/plan.md', { planPath });
       try {
-        const { projectId } = registerWorkspace(workspaces, defaultRepoRoot);
+        const { projectId } = registerWorkspace(registry, defaultRepoRoot);
         return toolOk({ ok: true, projectId, planPath, project: data.project, data });
       } catch (err) {
         return toolOk({ ok: true, projectId: null, planPath, project: data.project, data, warning: err.message });
@@ -407,7 +434,15 @@ export function createMcpService(rootDir = DEFAULT_ROOT, options = {}) {
     if (name === 'plan_next_task') {
       return toolOk(selectNextTask(project, workspaces, input, { today: input.today || localToday(), configRoot }));
     }
-    if (name === 'plan_request_decision') return toolOk(requestDecision(project, input));
+    if (name === 'plan_request_decision') {
+      // The decision sidecar can otherwise be created even if the selected plan is missing.
+      if (selectedRepoRoot && projectAtRoot(project, selectedRepoRoot)) {
+        const snap = readPlanSnapshot(project);
+        const errors = snap.error || validate(snap.data);
+        if (errors.length) return toolErr(400, 'PLAN_INVALID', errors.join('；'), { errors });
+      }
+      return toolOk(requestDecision(project, input));
+    }
     if (name === 'plan_get_decision') return toolOk(getDecisionSnapshot(project, input));
     if (name === 'plan_list_decisions') return toolOk({ ok: true, ...listDecisionsSnapshot(project, input) });
     if (name === 'plan_list_archives') {
@@ -688,13 +723,29 @@ export function startStdioServer(rootDir = DEFAULT_ROOT, options) {
   });
 }
 
+export function startMcpCommand(args, {
+  fallbackRoot = DEFAULT_ROOT,
+  configRootFor = (root) => root,
+  defaultRepoRoot,
+} = {}) {
+  const rootIndex = args.findIndex((arg) => arg === '--root' || arg.startsWith('--root='));
+  const rootFlag = args[rootIndex];
+  const rootArg = rootFlag === '--root' ? args[rootIndex + 1] : rootFlag?.slice('--root='.length);
+  if (rootFlag && (!rootArg?.trim() || (rootFlag === '--root' && rootArg.startsWith('-')))) {
+    console.error('--root requires a project directory');
+    process.exitCode = 1;
+    return;
+  }
+
+  const selectedRepoRoot = rootArg || (args.includes('--project-cwd') ? process.cwd() : process.env.TASK_ORCHESTRATION_ROOT);
+  const root = resolve(selectedRepoRoot || fallbackRoot);
+  const configRoot = process.env.TASK_COCKPIT_HOME || configRootFor(root);
+  startStdioServer(root, { configRoot, defaultRepoRoot, selectedRepoRoot });
+}
+
 const isMain = process.argv[1] && (
   process.platform === 'win32'
     ? resolve(process.argv[1]).toLowerCase() === fileURLToPath(import.meta.url).toLowerCase()
     : resolve(process.argv[1]) === fileURLToPath(import.meta.url)
 );
-if (isMain) {
-  const rootIdx = process.argv.indexOf('--root');
-  const cliRoot = rootIdx >= 0 && process.argv[rootIdx + 1] ? process.argv[rootIdx + 1] : '';
-  startStdioServer(cliRoot || process.env.TASK_ORCHESTRATION_ROOT || DEFAULT_ROOT);
-}
+if (isMain) startMcpCommand(process.argv.slice(2));
