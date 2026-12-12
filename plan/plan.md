@@ -247,9 +247,9 @@ tasks:
     start: 2026-12-14
     end: 2026-12-15
     deps: [T-138]
-    status: todo
-    progress: 0
-    actualStart: null
+    status: doing
+    progress: 10
+    actualStart: 2026-12-12
     actualEnd: null
   - id: T-142
     title: 抽离 web/inspector-panel.js 实现就地执行编辑、依赖跳转与就地 HITL 审批并同步双语文档
