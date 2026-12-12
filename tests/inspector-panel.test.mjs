@@ -224,9 +224,20 @@ test('Inspector differentiates optimistic and lease conflicts and retries the la
   assert.equal(payloads.length, 3);
   assert.match(editor.html(), /无法读取最新计划/);
   refreshOK = true;
-  nextResult = { ok: true };
+  await editor.progress('retry');
+  assert.equal(payloads.length, 3, 'legacy recovery reads before asking for confirmation');
+  assert.match(editor.html(), /服务端最新 · 进行中 84%/);
+  assert.match(editor.html(), /你的草稿 · 进行中 50%/);
+  editor.state.revision = 'rev3';
+  editor.replaceTask({ progress: 95 });
+  assert.match(editor.html(), /服务端最新 · 进行中 84%/);
+  nextResult = { ok: false, conflict: true, current: expected(95), revision: 'rev3' };
   await editor.progress('retry');
   assert.deepEqual(payloads.at(-1).expected, expected(84));
+  assert.match(editor.html(), /服务端最新 · 进行中 95%/);
+  nextResult = { ok: true };
+  await editor.progress('retry');
+  assert.deepEqual(payloads.at(-1).expected, expected(95));
 
   for (const code of ['TASK_LOCKED_BY_CLAIM', 'LEASE_SUPERSEDED', 'CLAIM_CONFLICT']) {
     editor.preset(50);
@@ -245,6 +256,28 @@ test('Inspector differentiates optimistic and lease conflicts and retries the la
   await editor.progress('discard');
   assert.match(editor.html(), /value="84"/);
   assert.equal(editor.panel.hasDirtyDraft(), false);
+});
+
+test('Inspector retry uses the displayed conflict snapshot after a newer background update', async () => {
+  const payloads = [];
+  const editor = fixture({}, {
+    onUpdateTask(payload) {
+      payloads.push(payload);
+      return payloads.length === 1
+        ? { ok: false, conflict: true, current: expected(80), revision: 'rev2' }
+        : { ok: false, conflict: true, current: expected(95), revision: 'rev3' };
+    },
+  });
+  editor.preset(75);
+  await editor.progress('save');
+  editor.state.revision = 'rev3';
+  editor.replaceTask({ progress: 95 });
+  assert.match(editor.html(), /服务端最新 · 进行中 80%/);
+
+  await editor.progress('retry');
+  assert.deepEqual(payloads[1], { id: 'T-1', expected: expected(80), status: 'doing', progress: 75 });
+  assert.match(editor.html(), /服务端最新 · 进行中 95%/);
+  assert.match(editor.html(), /你的草稿 · 进行中 75%/);
 });
 
 test('Inspector ignores a legacy retry after navigation and isolates in-flight updates between projects', async () => {

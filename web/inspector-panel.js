@@ -216,7 +216,7 @@ export function createInspectorPanel({ container, stageEl, getSnapshot, actions,
         : label('服务端数据已变化，刷新后可读取最新进度。');
       feedback = notice('warning', `<div>${label('你的草稿 · {value}', { value: describe(values) })}</div><div>${latest}</div>
         <div class="inspector-control-row">${actionButton('discard', '刷新并放弃草稿', busy)}
-        ${actionButton('retry', '基于最新快照重试提交', busy || !canEdit)}</div>`);
+        ${actionButton('retry', conflict.current ? '基于最新快照重试提交' : '刷新', busy || !canEdit)}</div>`);
     } else if (conflict?.type === 'claim') {
       feedback = notice('warning', label('认领锁已变化，已保留你的进度草稿。'));
     }
@@ -478,7 +478,6 @@ ${esc(note ?? '')}</textarea></label>
         const refreshed = await actions.onRefreshPlan();
         state = snapshot();
         if (!sameScope() || requestView !== viewVersion) return;
-        // A legacy conflict has no current snapshot. Require a successful read before rebasing.
         if (!state.task || (!refreshed && state.revision === previousRevision && sameExecution(previousExecution, execution(state.task)))) {
           if (draft) draft.message = t('无法读取最新计划，草稿已保留。');
           return;
@@ -489,17 +488,15 @@ ${esc(note ?? '')}</textarea></label>
             const edits = decisionEdits.get(id);
             for (const [decisionId, edit] of edits || []) if (!edit.busy && !edit.settled) edits.delete(decisionId);
           }
-          return;
+        } else if (validExecution(state.task)) {
+          // A legacy response needs a comparison before the user can retry the write.
+          draft.conflict.current = execution(state.task);
         }
+        return;
       }
-      reading = false;
       if (rebase) {
-        if (!canInlineEditTask(state)) return;
-        const current = draft.conflict?.current;
-        const latest = current && [draft.conflict.observedRevision, draft.conflict.revision].includes(state.revision)
-          ? current : state.task;
-        if (!validExecution(latest)) return;
-        draft.expected = execution(latest);
+        // Keep the write tied to the comparison even if a background refresh has arrived.
+        draft.expected = draft.conflict.current;
         draft.conflict = null;
       }
       const { claim } = state;
@@ -519,7 +516,6 @@ ${esc(note ?? '')}</textarea></label>
       } else if (result.conflict) {
         draft.conflict = {
           type: 'plan', current: validExecution(result.current) ? execution(result.current) : null,
-          revision: result.revision, observedRevision: state.revision,
         };
       } else if (result.ok) {
         try { await actions.onRefreshPlan(); }
