@@ -7,6 +7,12 @@ const TASK_ID = /^T-\d+$/;
 const STATUS = { todo: '未开始', doing: '进行中', blocked: '阻塞', done: '已完成' };
 const DECISION_STATUS = { pending: '待裁决', approved: '已批准', answered: '已答复', rejected: '已驳回' };
 const PRESETS = [0, 25, 50, 75, 100];
+const ERROR_MESSAGES = {
+  TASK_LOCKED_BY_CLAIM: '任务正在执行，请提供当前认领信息或等待释放',
+  CLAIM_CONFLICT: '执行人与当前认领不匹配',
+  LEASE_SUPERSEDED: '租约代次已变化，请刷新后重试',
+  INVALID_INPUT: '请求参数无效',
+};
 const EXECUTION_FIELDS = ['status', 'progress', 'actualStart', 'actualEnd'];
 const CLAIM_CONFLICTS = new Set(['TASK_LOCKED_BY_CLAIM', 'LEASE_SUPERSEDED', 'CLAIM_CONFLICT']);
 const MAX_HISTORY = 8;
@@ -374,7 +380,10 @@ ${esc(note ?? '')}</textarea></label>
       while (history.length && !state.allTasks.some(({ id }) => id === history.at(-1))) history.pop();
     } else stageEl?.classList?.toggle?.('has-detail', Boolean(state.milestone));
     const markup = task ? renderTask(state) : state.milestone ? renderMilestone(state.milestone)
-      : `<span>${label('选择任务、里程碑或风险，即可在此查看详情。')}</span>`;
+      : state.planUnavailable && hasDirtyDraft()
+        ? `<div class="inspector-card">${notice('warning', label('计划暂时不可用，草稿已保留。'))}
+          <div class="inspector-actions"><button type="button" class="btn-sm" data-refresh-plan>${label('重试读取计划')}</button></div></div>`
+        : `<span>${label('选择任务、里程碑或风险，即可在此查看详情。')}</span>`;
     const key = `${getLang()}\0${markup}`;
     if (lastMarkup === key && container.innerHTML) return;
     const focused = container.ownerDocument?.activeElement;
@@ -385,7 +394,10 @@ ${esc(note ?? '')}</textarea></label>
     if (focusKey) {
       const next = [...(container.querySelectorAll?.('[data-inspector-focus]') ?? [])]
         .find((el) => el.dataset.inspectorFocus === focusKey && !el.disabled);
-      next?.focus?.({ preventScroll: true });
+      // 保存/还原后同名按钮会被禁用，焦点需留在 Inspector 内避免掉回页面。
+      const target = next || container.querySelector?.('[data-inline-progress]:not(:disabled)')
+        || container.querySelector?.('.inspector-title');
+      target?.focus?.({ preventScroll: true });
       if (selection) next?.setSelectionRange?.(...selection);
     }
   }
@@ -520,7 +532,7 @@ ${esc(note ?? '')}</textarea></label>
       } else if (result.ok) {
         try { await actions.onRefreshPlan(); }
         finally { if (sameScope()) drafts.delete(id); }
-      } else draft.message = result.message || t('进度保存失败。');
+      } else draft.message = t(ERROR_MESSAGES[result.code] || result.message || '进度保存失败。');
     } catch {
       if (draft) draft.message = t(reading ? '无法读取最新计划，草稿已保留。' : '进度保存失败。');
     } finally {
@@ -576,7 +588,7 @@ ${esc(note ?? '')}</textarea></label>
         render();
         await (actions.onRefreshDecisions || actions.onRefreshPlan)();
       } else {
-        edit.message = result.message || t('裁决提交失败。');
+        edit.message = t(ERROR_MESSAGES[result.code] || result.message || '裁决提交失败。');
         edit.warning = true;
       }
     } catch {
@@ -644,6 +656,10 @@ ${esc(note ?? '')}</textarea></label>
     if (container?.contains && !container.contains(event.target)) return false;
     if (closest('[data-close-detail]')) {
       close();
+      return true;
+    }
+    if (closest('[data-refresh-plan]')) {
+      void actions.onRefreshPlan();
       return true;
     }
     const state = snapshot();

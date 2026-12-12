@@ -192,6 +192,43 @@ test('Inspector retains both draft types across background updates and scopes Ct
   assert.doesNotMatch(editor.html(), /keep this/);
 });
 
+test('Inspector keeps drafts visible as unavailable and offers a plan retry entry', async () => {
+  let reads = 0;
+  const editor = fixture({ allTasks: [task()], decisions: [decision('input')] }, {
+    onRefreshPlan() { reads++; return true; },
+  });
+  await editor.note('keep this <note>');
+  editor.preset(75);
+  editor.state.selected = null;
+  editor.state.planUnavailable = true;
+  editor.panel.render();
+  assert.match(editor.html(), /计划暂时不可用，草稿已保留。/);
+  assert.match(editor.html(), /data-refresh-plan/);
+  editor.click('[data-refresh-plan]');
+  assert.equal(reads, 1);
+  editor.state.selected = 'T-1';
+  editor.state.planUnavailable = false;
+  editor.panel.render();
+  assert.match(editor.html(), /value="75"/);
+  assert.match(editor.html(), /keep this &lt;note&gt;/);
+  assert.equal(editor.panel.hasDirtyDraft(), true);
+});
+
+test('Inspector returns keyboard focus to the editor after its trigger is disabled', () => {
+  const editor = fixture({ allTasks: [task()] });
+  const container = editor.container;
+  const focused = [];
+  const slider = { dataset: { inspectorFocus: 'progress' }, disabled: false, focus: () => focused.push('progress') };
+  const title = { focus: () => focused.push('title') };
+  container.ownerDocument = { activeElement: { tagName: 'BUTTON', dataset: { inspectorFocus: 'save' } } };
+  container.contains = (el) => Boolean(el?.dataset?.inspectorFocus);
+  container.querySelectorAll = () => [{ dataset: { inspectorFocus: 'save' }, disabled: true, focus: () => focused.push('save') }, slider];
+  container.querySelector = (selector) => selector.includes('data-inline-progress') ? slider : title;
+  container.innerHTML = '';
+  editor.panel.render();
+  assert.deepEqual(focused, ['progress']);
+});
+
 test('Inspector differentiates optimistic and lease conflicts and retries the latest authoritative plan', async () => {
   const payloads = [];
   let nextResult = { ok: false, conflict: true, current: expected(80), revision: 'rev2' };
@@ -547,4 +584,68 @@ test('App document delegation posts project-scoped Inspector writes and suppress
     payload: { id: 'DEC-1', resolution: 'answered', selectedOption: null, humanNote: 'ship it', resolvedBy: 'human' },
   });
   assert.doesNotMatch(el('toastStack').innerHTML, /请求人类决策/);
+});
+
+test('App keeps both Inspector drafts when a background plan read fails and recovers', async (context) => {
+  const saved = Object.fromEntries(['document', 'fetch', 'EventSource', 'setInterval', 'localStorage']
+    .map((key) => [key, globalThis[key]]));
+  context.after(() => Object.assign(globalThis, saved));
+  const elements = new Map();
+  const el = (id) => {
+    if (!elements.has(id)) elements.set(id, element(id));
+    return elements.get(id);
+  };
+  const docListeners = new Map();
+  globalThis.document = {
+    getElementById: el, querySelector: () => null, querySelectorAll: () => [],
+    addEventListener(type, fn) {
+      if (!docListeners.has(type)) docListeners.set(type, []);
+      docListeners.get(type).push(fn);
+    },
+  };
+  let sse;
+  globalThis.EventSource = class {
+    addEventListener(type, callback) { if (type === 'plan-change') sse = callback; }
+    close() {}
+  };
+  globalThis.setInterval = () => 0;
+  globalThis.localStorage = { getItem: () => null, setItem() {} };
+  const plan = { project: 'Inspector', milestones: [{ id: 'M1', name: 'Stage', due: '2026-12-16' }], tasks: [task()] };
+  const decisions = [decision('input')];
+  let planErrors = false;
+  globalThis.fetch = async (url) => {
+    const { pathname } = new URL(url, 'http://localhost');
+    if (pathname === '/api/plan') return planErrors
+      ? Response.json({ errors: ['invalid plan'] })
+      : Response.json({ projectId: 'default', data: plan, revision: 'rev1' });
+    if (pathname === '/api/claims') return Response.json({ claims: {} });
+    if (pathname === '/api/decisions') return Response.json({ decisions, summary: { pending: 1 } });
+    if (pathname === '/api/team') return Response.json({ members: [] });
+    return Response.json({});
+  };
+
+  await import('../web/app.js?inspector-read-failure');
+  await tick();
+  await tick();
+  const click = (selector, dataset) => docListeners.get('click')[0](clickEvent(selector, dataset));
+  click('[data-id]', { id: 'T-1' });
+  assert.match(el('detail').innerHTML, /DEC-1/);
+  await el('detail').emit('input', { target: { value: 'keep this', dataset: { inspectorNote: 'DEC-1' } } });
+  click('[data-inline-preset]', { inlinePreset: '75' });
+  assert.match(el('detail').innerHTML, /value="75"/);
+  assert.match(el('detail').innerHTML, /keep this/);
+
+  planErrors = true;
+  sse({ data: 'changed' });
+  await tick();
+  await tick();
+  assert.match(el('detail').innerHTML, /计划暂时不可用，草稿已保留。/);
+  assert.match(el('detail').innerHTML, /data-refresh-plan/);
+
+  planErrors = false;
+  click('[data-refresh-plan]');
+  await tick();
+  await tick();
+  assert.match(el('detail').innerHTML, /value="75"/, 'the progress draft survives the read failure');
+  assert.match(el('detail').innerHTML, /keep this/, 'the decision draft survives the read failure');
 });

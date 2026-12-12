@@ -26,6 +26,12 @@ test('i18n translates exact labels, dynamic patterns, and preserves English/code
   assert.equal(translatePhrase('剩余 12.5 天当量 · 7 日速率 1.4 · 预计 2026-12-18'), '12.5d remaining · 7d velocity 1.4 · Est. 2026-12-18');
   assert.equal(translatePhrase('Auth migration 被阻塞'), 'Auth migration is blocked');
   assert.equal(translatePhrase('Already English 100%'), 'Already English 100%');
+  assert.equal(translatePhrase('延期完成'), 'Completed Late');
+  assert.equal(translatePhrase('已延期'), 'Overdue');
+  assert.equal(translatePhrase('负责人：alice · ⚠️ 租约已超时 12m · 可接管'),
+    'Owner: alice · ⚠️ Lease expired 12m ago · Takeover available');
+  assert.equal(translatePhrase('任务正在执行，请提供当前认领信息或等待释放'),
+    'This task has an active claim. Supply the lease or wait for release.');
 });
 
 test('translateDomTree round-trips zh -> en -> zh without mutating code blocks', () => {

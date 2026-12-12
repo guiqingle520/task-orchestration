@@ -1405,10 +1405,17 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
-.dashboard .inspector-card button[aria-pressed="true"] {
+/* 覆盖 style.css 中带多个 :not() 的全局按钮规则，保证选中态在双主题下可见。 */
+.dashboard #detail .inspector-card :is([data-inline-status], [data-inline-preset], .decision-option-card)[aria-pressed="true"] {
   border-color: var(--acc-hi);
   background: var(--accent-soft);
   color: var(--t);
+  box-shadow: inset 0 0 0 1px var(--acc-hi);
+}
+.dashboard #detail .inspector-card :is([data-inline-status], [data-inline-preset])[aria-pressed="true"]::before {
+  content: '✓';
+  color: var(--acc-hi);
+  font-size: 11px;
 }
 .dashboard .inspector-card button:disabled {
   color: var(--m);

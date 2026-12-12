@@ -1789,7 +1789,11 @@ async function refresh(opts) {
   showErrors(res.errors?.length ? res.errors : res.message ? [res.message] : []);
   if (!res.data || !Array.isArray(res.data.tasks) || res.errors?.length) {
     if (!isTimeMachine) {
+      // 同项目读取失败属瞬时故障：保留选中项与 Inspector 草稿，提供重试入口。
+      const keepSelection = selected;
       clearPlan();
+      selected = keepSelection;
+      inspectorPanel.render();
       $('updated').textContent = '项目计划不可用';
       if (pendingTaskLink) showTaskLinkNotice('无法打开任务链接：项目不存在或计划不可用。');
       refreshProjects();
@@ -3470,7 +3474,8 @@ const inspectorPanel = createInspectorPanel({
     const claim = task && !claimsFetchFailed ? getTaskClaim(task.id) : null;
     const roster = [...(claimsSnapshot?.roster || []), ...inspectorTeam];
     return {
-      projectId: last?.projectId, epoch: workspaceEpoch, revision: last?.revision,
+      projectId: last?.projectId || selectedProjectId(), epoch: workspaceEpoch, revision: last?.revision,
+      planUnavailable: !last,
       selected, task, milestone: visible ? last.m.milestones.find(({ id }) => id === selected) : null,
       taskInfo: last?.m.info[selected], allTasks: visible ? last.data.tasks : [], commits: last?.commits?.[selected],
       claim, claimsFetchFailed: claimsFetchFailed || !claimsSnapshot, decisions: decisionsSnapshot.decisions,
