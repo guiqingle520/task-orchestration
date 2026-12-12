@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// task-cockpit 统一命令行入口：start (默认) | demo (--demo) | init | check | sync | archive | spec | mcp | help
+// task-cockpit 统一命令行入口：start (默认) | demo (--demo) | init | doctor | check | sync | archive | spec | mcp | help
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { homedir } from 'node:os';
@@ -10,14 +10,29 @@ import { checkAndFixPlanFile } from '../scripts/validate-plan.mjs';
 import { initPlanFile, minimalPlanExample } from '../server/init-plan.mjs';
 import { cleanupDemoSandbox, createDemoSandbox } from '../server/demo.mjs';
 import { createWorkspaces, registerWorkspace } from '../server/workspaces.mjs';
-import { PACKAGE_VERSION, startStdioServer } from '../server/mcp.mjs';
+import { MCP_TOOL_DEFINITIONS, PACKAGE_VERSION, startStdioServer } from '../server/mcp.mjs';
+import { formatDoctorReport, formatInitClientResult, runDoctor, runInitClient } from '../server/cli-doctor.mjs';
 
 const PACKAGE_ROOT = join(fileURLToPath(new URL('..', import.meta.url)));
 const DEFAULT_HOME = process.env.TASK_COCKPIT_HOME || join(homedir(), '.task-cockpit');
 
 function getArg(args, flag) {
-  const idx = args.indexOf(flag);
-  return idx >= 0 && args[idx + 1] && !args[idx + 1].startsWith('-') ? args[idx + 1] : null;
+  const prefix = `${flag}=`;
+  for (let i = 0; i < args.length; i++) {
+    const cur = args[i];
+    if (cur === flag) {
+      return args[i + 1] && !args[i + 1].startsWith('-') ? args[i + 1] : null;
+    }
+    if (cur.startsWith(prefix)) {
+      return cur.slice(prefix.length) || null;
+    }
+  }
+  return null;
+}
+
+function hasFlag(args, flag) {
+  const prefix = `${flag}=`;
+  return args.some((a) => a === flag || a.startsWith(prefix));
 }
 
 function printHelp(lang = 'zh') {
@@ -28,11 +43,13 @@ Usage:
   npx task-cockpit [start] [--port 5173] [--lang en|zh] [--no-open]   Start cockpit & register current directory
   npx task-cockpit --demo [--lang en|zh] [--port 5173] [--no-open]    Launch isolated demo sandbox (auto-cleaned on exit)
   npx task-cockpit init [options]                                     Initialize plan/plan.md in current directory
+  npx task-cockpit init --client <name> [client options]              Preview or apply non-destructive MCP client config
+  npx task-cockpit doctor [doctor options]                            Read-only environment, plan, sidecar & MCP diagnostics
   npx task-cockpit check [plan/plan.md] [--fix]                       Validate plan (--fix normalizes fields on disk)
   npx task-cockpit sync [--plan plan/plan.md]                         Sync task progress from Git commit history
   npx task-cockpit archive [--milestones M1,M2] [--apply]             Dry-run or archive completed milestones
   npx task-cockpit spec [--template|--minimal]                        Print PLAN_SPEC.md, template, or minimal example
-  npx task-cockpit mcp [--root <dir>]                                 Start stdio MCP server (15 tools)
+  npx task-cockpit mcp [--root <dir>]                                 Start stdio MCP server (${MCP_TOOL_DEFINITIONS.length} tools)
 
 init options:
   --project <name>     Project name (defaults to folder name)
@@ -42,6 +59,24 @@ init options:
   --hooks              Install .githooks (pre-commit validation + commit-msg sync)
   --agents             Write AGENTS.md rules & .agents/skills/generate-plan skill
   --all                Enable both --hooks and --agents
+
+init --client options (never initializes plan/plan.md):
+  --client <name>      Target client: claude | codex | cursor | vscode | windsurf
+  --scope <scope>      Config scope: project | user (client-dependent default)
+  --apply              Write config safely (default is dry-run with zero disk writes)
+  --root <dir>         Explicit repository root path
+  --local              Point MCP config to local node + server/mcp.mjs instead of npx
+  --no-backup          Skip timestamped .bak backup when updating an existing file
+  --force              Overwrite existing JSON entry (TOML still refuses blind overwrite)
+  --lang <en|zh>       Output language
+
+doctor options (strictly read-only):
+  --json               Output structured JSON report
+  --strict             Exit with code 1 on any warn or fail
+  --lang <en|zh>       Output language
+  --client <name>      Filter client probe: claude | codex | cursor | vscode | windsurf | all
+  --port <port>        Port to probe for availability (default: 5173)
+  --root <dir>         Target project root directory to inspect
 `);
     return;
   }
@@ -51,11 +86,13 @@ init options:
   npx task-cockpit [start] [--port 5173] [--lang zh|en] [--no-open]   启动驾驶舱并自动接入当前目录
   npx task-cockpit --demo [--lang zh|en] [--port 5173] [--no-open]    启动零门槛临时演示沙盒（退出自动清理）
   npx task-cockpit init [选项]                         在当前项目初始化 plan/plan.md
+  npx task-cockpit init --client <名称> [客户端选项]   预览或非破坏性写入 MCP 客户端配置
+  npx task-cockpit doctor [体检选项]                   只读环境、计划、侧车、MCP 与客户端诊断
   npx task-cockpit check [plan/plan.md] [--fix]        校验计划（--fix 自动补齐并规范化字段）
   npx task-cockpit sync [--plan plan/plan.md]          根据 Git 提交历史同步任务进度
   npx task-cockpit archive [--milestones M1,M2] [--apply] 归档已完成里程碑并瘦身 plan.md
   npx task-cockpit spec [--template|--minimal]         输出 plan.md 规范、模板或最小示例（供 AI 读取）
-  npx task-cockpit mcp [--root <dir>]                  启动标准 stdio MCP 服务
+  npx task-cockpit mcp [--root <dir>]                  启动标准 stdio MCP 服务（${MCP_TOOL_DEFINITIONS.length} 个工具）
 
 init 选项:
   --project <name>     项目名称（默认取当前文件夹名）
@@ -65,6 +102,24 @@ init 选项:
   --hooks              同时安装 .githooks（提交前校验 + 提交消息自动推进进度）
   --agents             同时写入 AGENTS.md 协作规则与 .agents/skills/generate-plan 技能
   --all                等价于同时开启 --hooks 与 --agents
+
+init --client 选项（独占路由，不自动创建 plan/plan.md）:
+  --client <name>      目标客户端：claude | codex | cursor | vscode | windsurf
+  --scope <scope>      配置作用域：project | user（各客户端有默认值）
+  --apply              正式写入配置（默认 Dry-Run，零磁盘写入）
+  --root <dir>         显式指定项目根目录
+  --local              使用本机 node + server/mcp.mjs 替代 npx
+  --no-backup          覆盖既有文件时跳过时间戳 .bak 备份
+  --force              允许覆盖已有 JSON 条目（TOML 仍拒绝盲目覆盖）
+  --lang <zh|en>       输出语言
+
+doctor 选项（严格只读，零磁盘写入）:
+  --json               输出结构化 JSON 诊断报告
+  --strict             存在任意 warn 或 fail 时退出码为 1
+  --lang <zh|en>       输出语言
+  --client <name>      客户端探测过滤：claude | codex | cursor | vscode | windsurf | all
+  --port <port>        探测端口可用性（默认 5173）
+  --root <dir>         指定待体检的项目根目录
 `);
 }
 
@@ -239,7 +294,59 @@ async function runCli() {
     return;
   }
 
+  if (first === 'doctor') {
+    const rest = args.slice(1);
+    const lang = getArg(rest, '--lang') || 'zh';
+    const json = rest.includes('--json');
+    const strict = rest.includes('--strict');
+    const client = hasFlag(rest, '--client') ? (getArg(rest, '--client') || '') : 'all';
+    const rootArg = getArg(rest, '--root');
+    const port = hasFlag(rest, '--port')
+      ? Number(getArg(rest, '--port'))
+      : Number(process.env.PORT || 5173);
+    const report = await runDoctor({
+      cwd: process.cwd(),
+      root: rootArg || undefined,
+      port,
+      client,
+      strict,
+      json,
+      lang,
+      packageRoot: PACKAGE_ROOT,
+    });
+    if (json) {
+      console.log(JSON.stringify(report, null, 2));
+    } else {
+      console.log(formatDoctorReport(report, lang));
+    }
+    if (report.exitCode !== 0) process.exit(report.exitCode);
+    return;
+  }
+
   if (first === 'init') {
+    const rest = args.slice(1);
+    if (hasFlag(rest, '--client')) {
+      const lang = getArg(rest, '--lang') || 'zh';
+      const result = runInitClient({
+        client: getArg(rest, '--client') || '',
+        scope: hasFlag(rest, '--scope') ? (getArg(rest, '--scope') || '') : undefined,
+        apply: rest.includes('--apply'),
+        root: hasFlag(rest, '--root') ? (getArg(rest, '--root') || '') : undefined,
+        local: rest.includes('--local'),
+        noBackup: rest.includes('--no-backup'),
+        force: rest.includes('--force'),
+        lang,
+        cwd: process.cwd(),
+        packageRoot: PACKAGE_ROOT,
+      });
+      const text = formatInitClientResult(result, lang);
+      if (result.exitCode !== 0) {
+        console.error(text);
+        process.exit(result.exitCode);
+      }
+      console.log(text);
+      return;
+    }
     try {
       const result = initProject(process.cwd(), {
         project: getArg(args, '--project'),
