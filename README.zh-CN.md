@@ -130,6 +130,8 @@ npx task-cockpit doctor --client vscode --json
 
 Claude Code、Codex CLI、Cursor 和 VS Code 支持项目级配置。Codex CLI、Cursor 和 Windsurf 支持用户级配置。Claude Code 用户级配置会输出需手动执行的命令。客户端配置与初始化计划是两个独立操作。默认只预览，更新现有配置时默认备份，遇到 JSONC 或符号链接时提供手动配置说明。Antigravity 用户可在源码仓库根目录运行 `npm run plugin:install`。
 
+项目级配置默认通过 `--project-cwd` 使用 MCP 进程的工作目录来选中项目。客户端从其他目录启动 MCP 时，可用 `--root <目录>`。如果已有配置，先预览新命令，再把启动参数合并到客户端配置中。
+
 #### MCP 工具一览（共 17 个）
 
 | 工具名 | 用途 |

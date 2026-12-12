@@ -98,6 +98,8 @@ npx task-cockpit doctor --client vscode --json
 
 Project scope is available for Claude Code, Codex CLI, Cursor, and VS Code. User scope is available for Codex CLI, Cursor, and Windsurf. For Claude Code user scope, the CLI prints the command to run manually. Client setup is separate from plan initialization. It previews by default, backs up existing config on update by default, and prints manual instructions for JSONC files and symlink targets.
 
+Project-scoped setup uses `--project-cwd` to select the project from the MCP process's working directory. If your client starts MCP from a different directory, specify `--root <dir>`. For an existing entry, preview the new command and merge its launch arguments into your client configuration.
+
 #### Antigravity
 Run `npm run plugin:install` in the source repo or point your MCP config to [mcp_config.json](mcp_config.json).
 
