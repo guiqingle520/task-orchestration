@@ -392,7 +392,7 @@ npx task-cockpit init --client <claude|codex|cursor|vscode|windsurf> [--apply] [
 
 - **项目级配置使用启动目录**：`--scope project` 省略 `--root` 时，生成 `--project-cwd`，由两个 MCP 入口将启动目录设为本次会话的默认项目。客户端从其他目录启动时，可用 `--root` 指定项目。显式 `projectId` 仍可访问注册表中的其他项目。旧项目配置可重新预览并合并生成的启动参数。若用户显式传入绝对 `--root`，输出提醒建议将该文件加入 `.gitignore`。
 - **用户级配置携带仓库路径**：当 `--scope user` 时，写入 `resolve(repoRoot)` 作为 `--root` 参数。
-- **Windows `npx` 兼容**：在 `process.platform === 'win32'`（且未传 `--local`）时，自动生成 `{ command: "cmd", args: ["/c", "npx", "-y", "task-cockpit", "mcp", ...] }`，避免 Claude Code / Cursor 在 Windows 直接 `spawn('npx')` 失败；传 `--local` 时使用 `process.execPath` 与本地 `server/mcp.mjs` 绝对路径。
+- **跨平台启动命令**：Windows 上的 `npx` 配置使用 `{ command: "cmd", args: ["/c", "npx", "-y", "task-cockpit", "mcp", ...] }`，以兼容 Claude Code 和 Cursor。`--local` 使用 `process.execPath` 和本地 `bin/task-cockpit.mjs` 的绝对路径运行 `mcp` 子命令。两种配置共用包 CLI 的注册表选择逻辑，外部项目默认读取 `~/.task-cockpit/plan/workspaces.json`，也可用 `TASK_COCKPIT_HOME` 指定配置根目录。
 
 #### (3) 非破坏性写入与备份安全护栏
 
