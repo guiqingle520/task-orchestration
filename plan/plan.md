@@ -262,6 +262,50 @@ tasks:
     progress: 100
     actualStart: 2026-12-11
     actualEnd: 2026-12-12
+  - id: T-143
+    title: 修复 MCP 项目定位与 Codex TOML 安全写入并补回归
+    owner: codex-cli
+    milestone: M31
+    start: 2026-12-14
+    end: 2026-12-15
+    deps: []
+    status: doing
+    progress: 10
+    actualStart: 2026-12-12
+    actualEnd: null
+  - id: T-144
+    title: 修复跨项目认领计数、人工审批读取失败保护与超限审计并补回归
+    owner: codex-scheduler
+    milestone: M31
+    start: 2026-12-14
+    end: 2026-12-15
+    deps: []
+    status: doing
+    progress: 10
+    actualStart: 2026-12-12
+    actualEnd: null
+  - id: T-145
+    title: 修复 Inspector 重试基准与显示不一致并补回归
+    owner: codex-inspector
+    milestone: M31
+    start: 2026-12-14
+    end: 2026-12-15
+    deps: []
+    status: doing
+    progress: 10
+    actualStart: 2026-12-12
+    actualEnd: null
+  - id: T-146
+    title: 合流六项修复并完成独立 QA 与代码复审
+    owner: codex
+    milestone: M31
+    start: 2026-12-15
+    end: 2026-12-16
+    deps: [T-143, T-144, T-145]
+    status: todo
+    progress: 0
+    actualStart: null
+    actualEnd: null
 ---
 
 # 计划说明
@@ -292,3 +336,5 @@ tasks:
 变更记录:2026-12-11 planner 按用户确认的 V2.1 设计规范新增里程碑 M31（T-138 ~ T-142，2026-12-16 交付），涵盖 API/MCP 版本化与契约测试、多智能体认领调度器、任务上下文交接包、CLI doctor/init --client 与 Inspector 就地闭环，由全栈工程师-新一、全栈工程师-阿华、全栈工程师-青鸟并行承接。
 
 变更记录:2026-12-12 完成 T-141 合流与 T-142 本地联调，验证两类 409、依赖跳转与人工决策，并同步双语文档。
+
+变更记录:2026-12-12 按独立验收新增 T-143 至 T-146，三组修复并行，合流后重新安排独立 QA 和代码复审，延续 M31 原计划交付日期。负责人按 Orca 分工登记。
