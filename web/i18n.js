@@ -634,6 +634,27 @@ const ZH_EXACT = new Map([
   ['已下载', 'Downloaded'],
   ['关闭通知', 'Dismiss'],
   ['（未指定）', '(Unassigned)'],
+  // T-150: EN-mode gaps found by independent regression (Today / Follow-Up / Risks / pagination / archive / handoff / HITL)
+  ['当前没有正在开发的任务。', 'No tasks in progress.'],
+  ['当前没有阻塞、逾期或 7 天内到期的任务。', 'No blocked, overdue, or due-within-7-days tasks.'],
+  ['当前没有前置已完成的待开始任务。', 'No ready-to-start tasks with completed prerequisites.'],
+  ['当前条件下没有需要跟进的任务。', 'No tasks need follow-up under the current filters.'],
+  ['暂无需要关注的风险', 'No risks need attention'],
+  ['上一页', 'Prev'],
+  ['下一页', 'Next'],
+  ['编号', 'ID'],
+  ['完成日', 'Completed'],
+  ['现在可开工', 'Ready Now'],
+  ['已认领·待更新进度', 'Claimed · pending update'],
+  ['最大任务号', 'Max Task ID'],
+  ['预估/实际工时', 'Est. / Actual Hours'],
+  ['归档里程碑', 'Archived Milestones'],
+  ['该任务已完成，无需认领，可直接复制说明。', 'This task is done; no claim needed. Copy the brief directly.'],
+  ['暂时无法读取实时认领状态，仍可复制说明或尝试认领。', 'Cannot read live claim status right now; you can still copy the brief or try to claim.'],
+  ['已复制开工说明到剪贴板，任务状态与认领锁均未改动。', 'Handoff brief copied to clipboard; task status and claim lock unchanged.'],
+  ['当前项目暂无 AI 决策请求。', 'No AI decision requests in this project.'],
+  ['选择左侧决策项以查看上下文，或等待 Agent 通过 MCP `plan_request_decision` 发起提问。', 'Select a decision on the left to view context, or wait for an agent to ask via MCP `plan_request_decision`.'],
+  ['支持「仅复制说明（不改状态）」或「认领并复制说明（防多人/多智能体抢单）」。', 'Choose "Copy brief only (no state change)" or "Claim & copy brief (prevents multi-agent contention)".'],
 ]);
 
 // Ordered regex replacements for dynamic interpolated Chinese strings.
@@ -741,6 +762,12 @@ const ZH_PATTERNS = [
   [/^(.+?)\s*·\s*预计延期\s*(\d+)\s*天\(预计\s*([^)]+)\)$/, '$1 · Est. +$2d late ($3)'],
   [/^当前计划\s*(.+?)，建议归档早期已完成里程碑以保持性能$/, 'Plan is $1 — consider archiving completed milestones'],
   [/^近\s*(\d+)\s*天已完成$/, 'Done ($1d)'],
+  // T-150: composite EN-mode strings (owner filter, pagination, archive header / batch / snapshot)
+  [/^今日行动负责人：(.+)$/, (_, owner) => `Today Actions Owner: ${translatePhrase(owner)}`],
+  [/^共\s*(\d+)\s*项\s*·\s*第\s*(\d+)\s*\/\s*(\d+)\s*页$/, 'Total $1 · Page $2 / $3'],
+  [/^只读快照\s*·\s*(.+)$/, 'Read-only snapshot · $1'],
+  [/^(\d{4}-\d{2}-\d{2})\s*·\s*(\d+)\s*阶段\s*·\s*(\d+)\s*任务\s*·\s*(.+)$/, '$1 · $2 stages · $3 tasks · $4'],
+  [/^当前活跃体积\s*(.+?)\s*·\s*已归档\s*(\d+)\s*批（共\s*(\d+)\s*项任务）·\s*全局下一编号\s*(.+)$/, 'Active $1 · Archived $2 batch(es) ($3 tasks) · Next global ID $4'],
 ];
 
 // Inline fragment replacements for mixed text nodes (e.g. "进度 75%", "交付 2026-12-10").
@@ -793,6 +820,8 @@ const ZH_FRAGMENTS = [
   ['距截止 ', 'Due in '],
   ['天后到期', 'd left'],
   ['后到期', ' left'],
+  ['今天到期', 'Due today'],
+  ['已逾期', 'Overdue'],
   ['租约已超时 ', 'Lease expired '],
   ['均已完成', 'all done'],
   ['前置 ', 'Deps '],

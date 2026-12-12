@@ -83,6 +83,73 @@ test('locale resolution defaults to zh in Node and respects ?lang and server hin
   assert.equal(getLocale(), 'zh');
 });
 
+test('T-150: EN-mode regression gaps stay fully English (Today / Follow-Up / Risks / pagination / archive / handoff / HITL)', () => {
+  const cases = [
+    ['当前没有正在开发的任务。', 'No tasks in progress.'],
+    ['当前没有阻塞、逾期或 7 天内到期的任务。', 'No blocked, overdue, or due-within-7-days tasks.'],
+    ['当前没有前置已完成的待开始任务。', 'No ready-to-start tasks with completed prerequisites.'],
+    ['当前条件下没有需要跟进的任务。', 'No tasks need follow-up under the current filters.'],
+    ['暂无需要关注的风险', 'No risks need attention'],
+    ['上一页', 'Prev'],
+    ['下一页', 'Next'],
+    ['编号', 'ID'],
+    ['完成日', 'Completed'],
+    ['现在可开工', 'Ready Now'],
+    ['已认领·待更新进度', 'Claimed · pending update'],
+    ['最大任务号', 'Max Task ID'],
+    ['预估/实际工时', 'Est. / Actual Hours'],
+    ['归档里程碑', 'Archived Milestones'],
+    ['该任务已完成，无需认领，可直接复制说明。', 'This task is done; no claim needed. Copy the brief directly.'],
+    ['已复制开工说明到剪贴板，任务状态与认领锁均未改动。', 'Handoff brief copied to clipboard; task status and claim lock unchanged.'],
+    ['当前项目暂无 AI 决策请求。', 'No AI decision requests in this project.'],
+    ['今日行动负责人：全部负责人', 'Today Actions Owner: All Owners'],
+    ['今日行动负责人：codex', 'Today Actions Owner: codex'],
+    ['共 6 项 · 第 1 / 2 页', 'Total 6 · Page 1 / 2'],
+    ['只读快照 · 2026-12_M1-M25.md', 'Read-only snapshot · 2026-12_M1-M25.md'],
+    ['2026-12-03 · 25 阶段 · 119 任务 · 85.1 KB', '2026-12-03 · 25 stages · 119 tasks · 85.1 KB'],
+    ['当前活跃体积 16.6 KB · 已归档 1 批（共 119 项任务）· 全局下一编号 T-150', 'Active 16.6 KB · Archived 1 batch(es) (119 tasks) · Next global ID T-150'],
+    ['codex · 今天到期 · 进度 10%', 'codex · Due today · Progress 10%'],
+    ['codex · 已逾期 3 天 · 当前 10%', 'codex · Overdue 3d · Now 10%'],
+  ];
+  for (const [zh, en] of cases) {
+    const out = translatePhrase(zh);
+    assert.equal(out, en, `translation of ${zh}`);
+    assert.doesNotMatch(out, /[一-鿿]/, `no Chinese left in ${out}`);
+  }
+  assert.equal(
+    translatePhrase('支持「仅复制说明（不改状态）」或「认领并复制说明（防多人/多智能体抢单）」。'),
+    'Choose "Copy brief only (no state change)" or "Claim & copy brief (prevents multi-agent contention)".',
+  );
+  assert.equal(
+    translatePhrase('选择左侧决策项以查看上下文，或等待 Agent 通过 MCP `plan_request_decision` 发起提问。'),
+    'Select a decision on the left to view context, or wait for an agent to ask via MCP `plan_request_decision`.',
+  );
+});
+
+test('T-150: translateDomTree localizes owner-filter aria-label and pagination text, then round-trips to zh', () => {
+  const makeText = (val) => ({ nodeType: 3, nodeValue: val });
+  const makeEl = (tag, attrs = {}, children = []) => ({
+    nodeType: 1,
+    tagName: tag.toUpperCase(),
+    attrs: { ...attrs },
+    childNodes: children,
+    getAttribute(k) { return Object.prototype.hasOwnProperty.call(this.attrs, k) ? this.attrs[k] : null; },
+    setAttribute(k, v) { this.attrs[k] = String(v); },
+  });
+  const ownerBtn = makeEl('button', { 'aria-label': '今日行动负责人：全部负责人' }, [makeText('全部负责人')]);
+  const pageText = makeText('共 6 项 · 第 1 / 2 页');
+  const root = makeEl('div', {}, [ownerBtn, pageText]);
+
+  translateDomTree(root, 'en');
+  assert.equal(ownerBtn.getAttribute('aria-label'), 'Today Actions Owner: All Owners');
+  assert.equal(ownerBtn.childNodes[0].nodeValue, 'All Owners');
+  assert.equal(pageText.nodeValue, 'Total 6 · Page 1 / 2');
+
+  translateDomTree(root, 'zh');
+  assert.equal(ownerBtn.getAttribute('aria-label'), '今日行动负责人：全部负责人');
+  assert.equal(pageText.nodeValue, '共 6 项 · 第 1 / 2 页');
+});
+
 test('exporter supports English locale, dark theme, and live demo CTA with valid CSP script', () => {
   const opts = normalizeExportOptions({ locale: 'en', theme: 'dark', demoCta: true }, '2026-12-05');
   assert.equal(opts.locale, 'en');
