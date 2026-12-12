@@ -153,7 +153,7 @@ The local server's `GET /api/meta` reports the package `version`, `apiVersion`, 
 | `npx task-cockpit --demo [--lang en\|zh]` | Launch ephemeral demo sandbox (`--port`, `--lang`, `--no-open`) |
 | `npx task-cockpit [--lang en\|zh]` | Start local cockpit and auto-register current directory |
 | `npx task-cockpit init [--all]` | Initialize `plan/plan.md` (optionally install `.githooks` & `AGENTS.md`) |
-| `npx task-cockpit init --client <name> [--scope <scope>] [--apply]` | Preview MCP client setup or request a safe write |
+| `npx task-cockpit init --client <name> [--scope <scope>] [--local] [--apply]` | Preview MCP client setup or request a safe write |
 | `npx task-cockpit doctor [--json] [--strict]` | Check Node, Git/hooks, the plan, sidecars, workspace/port, MCP, and client config without writing. `--strict` returns exit code 1 on warnings or failures. |
 | `npx task-cockpit check [--fix]` | Validate or normalize `plan/plan.md` |
 | `npx task-cockpit sync` | Sync task status/progress from Git commit messages (`T-3 60%`, `done T-3`) |

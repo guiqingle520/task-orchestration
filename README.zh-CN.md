@@ -165,7 +165,7 @@ Claude Code、Codex CLI、Cursor 和 VS Code 支持项目级配置。Codex CLI�
 | `npx task-cockpit --demo [--lang zh\|en]` | 启动零门槛临时演示沙盒（支持 `--lang en` 英文沙盒，退出自动清理） |
 | `npx task-cockpit` | 启动本地驾驶舱并自动注册当前目录 |
 | `npx task-cockpit init [--all]` | 初始化 `plan/plan.md`（可选安装 `.githooks` 与 `AGENTS.md`） |
-| `npx task-cockpit init --client <name> [--scope <scope>] [--apply]` | 预览 MCP 客户端配置或请求安全写入 |
+| `npx task-cockpit init --client <name> [--scope <scope>] [--local] [--apply]` | 预览 MCP 客户端配置或请求安全写入 |
 | `npx task-cockpit doctor [--json] [--strict]` | 只读检查 Node、Git 与钩子、计划、侧车、工作区与端口、MCP 和客户端配置。严格模式遇警告或失败时退出码为 1。 |
 | `npx task-cockpit check [--fix]` | 校验或规范化计划文件 |
 | `npx task-cockpit sync` | 根据 Git 提交同步任务进度 |
