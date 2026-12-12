@@ -291,10 +291,10 @@ tasks:
     start: 2026-12-14
     end: 2026-12-15
     deps: []
-    status: doing
-    progress: 10
+    status: done
+    progress: 100
     actualStart: 2026-12-12
-    actualEnd: null
+    actualEnd: 2026-12-12
   - id: T-146
     title: 合流六项修复并完成独立 QA 与代码复审
     owner: codex
