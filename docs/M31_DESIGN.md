@@ -390,7 +390,7 @@ npx task-cockpit init --client <claude|codex|cursor|vscode|windsurf> [--apply] [
 
 #### (2) 可移植路径与跨平台命令生成
 
-- **项目级配置禁止写入本机绝对路径**：〔V2.1〕当 `--scope project` 且用户未显式传入 `--root` 时，**固定省略 `--root` 参数**（不输出 `--root .`，也不依赖客户端各异的 `${workspaceFolder}` 变量），利用 `bin/task-cockpit.mjs` 默认读取 `process.cwd()`，确保配置在各客户端间确定性可移植；若用户显式传入绝对 `--root`，输出提醒建议将该文件加入 `.gitignore`。
+- **项目级配置使用启动目录**：`--scope project` 省略 `--root` 时，生成 `--project-cwd`，由两个 MCP 入口将启动目录设为本次会话的默认项目。客户端从其他目录启动时，可用 `--root` 指定项目。显式 `projectId` 仍可访问注册表中的其他项目。旧项目配置可重新预览并合并生成的启动参数。若用户显式传入绝对 `--root`，输出提醒建议将该文件加入 `.gitignore`。
 - **用户级配置携带仓库路径**：当 `--scope user` 时，写入 `resolve(repoRoot)` 作为 `--root` 参数。
 - **Windows `npx` 兼容**：在 `process.platform === 'win32'`（且未传 `--local`）时，自动生成 `{ command: "cmd", args: ["/c", "npx", "-y", "task-cockpit", "mcp", ...] }`，避免 Claude Code / Cursor 在 Windows 直接 `spawn('npx')` 失败；传 `--local` 时使用 `process.execPath` 与本地 `server/mcp.mjs` 绝对路径。
 
@@ -407,8 +407,8 @@ npx task-cockpit init --client <claude|codex|cursor|vscode|windsurf> [--apply] [
    - 已存在 `task-orchestration` 条目且未传 `--force` 时保留原配置并提示 `already configured`。
 4. **TOML 安全检测与防误覆盖（Codex）**：
    - 〔V2.1〕检测前使用状态机/扫描器完整剥离 TOML 四种字符串字面量（`"""..."""`、`'''...'''`、`"..."`、` '...' `）与 `#` 注释，同时检测标准表头 `[mcp_servers.task-orchestration]`、`[mcp_servers."task-orchestration"]`、`[mcp_servers.'task-orchestration']`、表数组 `[[mcp_servers...]]`、父表 `[mcp_servers]` 下键 `task-orchestration =` 以及 dotted key `mcp_servers.task-orchestration`；
-   - 若未命中任何既有定义：备份后在文件末尾安全追加标准 TOML 块（〔V2.1〕若原文件末尾无换行符先补 `\n` 再追加；Windows 路径在 TOML 中使用单引号字面量 `'...'` 或正确转义 `\\`）；
-   - **若已命中既有定义**：因无完整 TOML AST 解析器，**即使传入 `--force` 也拒绝盲目覆盖原 TOML 文件**，改为输出备份位置、冲突行提示与可直接替换的新 TOML 片段，确保绝不破坏用户的其余 Codex 配置。
+   - 当顶层 `mcp_servers` 已通过赋值（含行内表）或表数组定义时，保留原文件并提示手动合并。父级允许追加且未命中既有服务器定义时，先备份，再在文件末尾追加标准 TOML 块。若原文件末尾无换行符，先补 `\n`。Windows 路径使用单引号字面量或转义反斜杠。
+   - **若已命中既有服务器定义**：保留原文件，包括传入 `--force` 的情况。输出冲突行号和供手动合并的 TOML 片段。
 
 ---
 

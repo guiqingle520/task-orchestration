@@ -269,10 +269,10 @@ tasks:
     start: 2026-12-14
     end: 2026-12-15
     deps: []
-    status: doing
-    progress: 10
+    status: done
+    progress: 100
     actualStart: 2026-12-12
-    actualEnd: null
+    actualEnd: 2026-12-12
   - id: T-144
     title: 修复跨项目认领计数、人工审批读取失败保护与超限审计并补回归
     owner: codex-scheduler
@@ -302,9 +302,9 @@ tasks:
     start: 2026-12-15
     end: 2026-12-16
     deps: [T-143, T-144, T-145]
-    status: todo
-    progress: 0
-    actualStart: null
+    status: doing
+    progress: 10
+    actualStart: 2026-12-12
     actualEnd: null
 ---
 
