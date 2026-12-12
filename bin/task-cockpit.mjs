@@ -65,7 +65,7 @@ init --client options (never initializes plan/plan.md):
   --scope <scope>      Config scope: project | user (client-dependent default)
   --apply              Write config safely (default is dry-run with zero disk writes)
   --root <dir>         Explicit repository root path
-  --local              Point MCP config to local node + server/mcp.mjs instead of npx
+  --local              Run the local task-cockpit.mjs mcp command with Node instead of npx
   --no-backup          Skip timestamped .bak backup when updating an existing file
   --force              Overwrite existing JSON entry (TOML still refuses blind overwrite)
   --lang <en|zh>       Output language
@@ -108,7 +108,7 @@ init --client 选项（独占路由，不自动创建 plan/plan.md）:
   --scope <scope>      配置作用域：project | user（各客户端有默认值）
   --apply              正式写入配置（默认 Dry-Run，零磁盘写入）
   --root <dir>         显式指定项目根目录
-  --local              使用本机 node + server/mcp.mjs 替代 npx
+  --local              使用本机 Node 直接运行 task-cockpit.mjs mcp
   --no-backup          覆盖既有文件时跳过时间戳 .bak 备份
   --force              允许覆盖已有 JSON 条目（TOML 仍拒绝盲目覆盖）
   --lang <zh|en>       输出语言

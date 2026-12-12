@@ -586,7 +586,7 @@ test('T-141: portable paths omit --root on project scope, cross-platform Windows
   assert.equal(winUser.command, 'cmd');
   assert.deepEqual(winUser.args, ['/c', 'npx', '-y', 'task-cockpit', 'mcp', '--root', resolve(base)]);
 
-  // --local points to node + server/mcp.mjs
+  // --local uses Node and the package CLI directly.
   const localSpec = buildMcpCommandSpec({
     scope: 'project',
     repoRoot: base,
@@ -595,7 +595,7 @@ test('T-141: portable paths omit --root on project scope, cross-platform Windows
     packageRoot: PACKAGE_ROOT,
   });
   assert.equal(localSpec.command, '/usr/local/bin/node');
-  assert.deepEqual(localSpec.args, [resolve(PACKAGE_ROOT, 'server', 'mcp.mjs'), '--project-cwd']);
+  assert.deepEqual(localSpec.args, [CLI_PATH, 'mcp', '--project-cwd']);
 
   // Explicit absolute --root with --scope project emits .gitignore reminder
   const explicitAbs = runInitClient({
@@ -966,6 +966,8 @@ test('T-141: CLI --help documents doctor and init --client in both zh and en', (
   assert.match(zhHelp, /init --client/);
   assert.match(enHelp, /doctor/);
   assert.match(enHelp, /init --client/);
+  assert.match(zhHelp, /--local[^\n]*task-cockpit\.mjs mcp/);
+  assert.match(enHelp, /--local[^\n]*task-cockpit\.mjs mcp/);
 });
 
 test('T-143: generated local MCP config starts stdio on the project with an empty or populated registry', async (t) => {
@@ -1014,6 +1016,62 @@ test('T-143: generated local MCP config starts stdio on the project with an empt
   assert.equal(await readFile(registryPath, 'utf8'), registry);
   assert.deepEqual(await readdir(join(cwd, 'plan')), ['plan.md']);
   assert.deepEqual(await readdir(join(cockpitHome, 'plan')), ['workspaces.json']);
+});
+
+test('T-143: generated local launch resolves custom plans in the standard user registry', async (t) => {
+  const base = await realpath(await mkdtemp(join(tmpdir(), 'cockpit-mcp-local-user-home-')));
+  t.after(() => rm(base, { recursive: true, force: true }));
+  const home = join(base, 'home');
+  const repoRoot = join(base, 'Target project (发布)');
+  const planPath = join(repoRoot, 'plan', 'release board.md');
+  const ordinaryPlanPath = join(repoRoot, 'plan', 'plan.md');
+  const ordinaryPlan = VALID_PLAN.replace('doctor-fixture', 'Ordinary plan');
+  const customPlan = VALID_PLAN.replace('doctor-fixture', 'Registered release board');
+  const registryDir = join(home, '.task-cockpit', 'plan');
+  const registryPath = join(registryDir, 'workspaces.json');
+  const registry = JSON.stringify({ default: 'custom-target', projects: [
+    { id: 'custom-target', name: 'Release board', repoRoot, planPath },
+  ] });
+  await mkdir(join(repoRoot, 'plan'), { recursive: true });
+  await mkdir(registryDir, { recursive: true });
+  await writeFile(planPath, customPlan);
+  await writeFile(ordinaryPlanPath, ordinaryPlan);
+  await writeFile(registryPath, registry);
+
+  const env = { ...process.env, HOME: home, USERPROFILE: home };
+  for (const key of Object.keys(env)) {
+    if (['TASK_COCKPIT_HOME', 'TASK_ORCHESTRATION_ROOT', 'TASK_COCKPIT_PROJECT_ROOT'].includes(key.toUpperCase())) delete env[key];
+  }
+
+  for (const mode of ['--project-cwd', '--root']) {
+    await t.test(mode, async () => {
+      const rootArgs = mode === '--root' ? [mode, repoRoot] : [];
+      const cwd = mode === '--root' ? base : repoRoot;
+      const init = spawnSync(process.execPath, [CLI_PATH, 'init', '--client', 'claude', '--scope', 'project',
+        '--local', '--apply', '--force', '--no-backup', ...rootArgs], { cwd, env, encoding: 'utf8', timeout: 10000 });
+      assert.ifError(init.error);
+      assert.equal(init.status, 0, init.stderr);
+      const config = JSON.parse(await readFile(join(repoRoot, '.mcp.json'), 'utf8'));
+      const { command, args } = config.mcpServers['task-orchestration'];
+      const expectedArgs = rootArgs.length ? rootArgs : [mode];
+      assert.deepEqual(args.slice(-expectedArgs.length), expectedArgs);
+      if (mode === '--project-cwd') assert.ok(!args.includes(repoRoot));
+
+      const [implicit, explicit] = runMcp(command, args, { cwd, env }, [
+        ['plan_validate'], ['plan_validate', { projectId: 'custom-target' }],
+      ]);
+      assert.deepEqual(implicit, explicit);
+      assert.equal(implicit.projectId, 'custom-target');
+      assert.equal(implicit.valid, true);
+      assert.equal(implicit.revision, revisionOf(customPlan));
+    });
+  }
+
+  assert.equal(await readFile(registryPath, 'utf8'), registry);
+  assert.equal(await readFile(planPath, 'utf8'), customPlan);
+  assert.equal(await readFile(ordinaryPlanPath, 'utf8'), ordinaryPlan);
+  assert.deepEqual(await readdir(registryDir), ['workspaces.json']);
+  assert.deepEqual((await readdir(join(repoRoot, 'plan'))).sort(), ['plan.md', 'release board.md']);
 });
 
 test('T-143: explicit MCP roots bind registered and unregistered plans in both launchers, preserving explicit IDs and bare behavior', async (t) => {

@@ -690,7 +690,7 @@ export function buildMcpCommandSpec({
   if (local) {
     return {
       command: execPath,
-      args: [resolve(packageRoot, 'server', 'mcp.mjs'), ...rootArgs],
+      args: [resolve(packageRoot, 'bin', 'task-cockpit.mjs'), 'mcp', ...rootArgs],
       includeRoot,
     };
   }
