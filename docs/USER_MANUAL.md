@@ -15,7 +15,7 @@
 | 回看历史、对比快照、里程碑原子归档、导出周报 | [5. 回看历史与分享进度](#5-回看历史与分享进度) · [里程碑原子归档与历史回溯](#里程碑原子归档与历史回溯) |
 | 跨项目总览、团队负载、可视化多地区工作日历、Git 同步预览 | [6. 跨项目总览与团队负载](#6-跨项目总览与团队负载) · [7. 工作日历与工时](#7-工作日历与工时) · [8. Git 与外部协作](#8-git-与外部协作) |
 | 看谁在执行、维护统一「团队与智能体」名录 | [查看在岗动态和维护名录](#查看在岗动态和维护名录) |
-| 在 Codex 或 Antigravity 中接入 15 个 MCP 工具 | [接入智能体 MCP 工具](#接入智能体-mcp-工具) |
+| 在 Codex 或 Antigravity 中接入 17 个 MCP 工具 | [接入智能体 MCP 工具](#接入智能体-mcp-工具) |
 | 排查故障或查找 CLI 命令 | [9. 常见问题与命令](#9-常见问题与命令) |
 
 ## 1. 启动与添加项目
@@ -154,8 +154,10 @@ npm.cmd start
 
 1. 在甘特图点任务行或时间条（也可点看板卡片、里程碑行或风险项），选中后，宽度不小于 1120 px 的屏幕会在时间线右侧展开一块独立滚动的抽屉；更窄的屏幕里，详情显示在时间线下方。没有选中项时，甘特图或看板占满整行。
 2. 抽屉顶部依次是任务编号、状态、「关键路径」和「预计延期」标记，右上角 `✕` 始终固定可见。下面是任务标题、**完成进度条**（进度条按状态着色：已完成翡翠绿、进行中靛蓝到青蓝渐变、阻塞玫瑰红，旁边标注「应达」进度），以及「计划周期」「实际周期」「负责人 / 执行」和「前置依赖」。较长的标题、日期和关联 Git 提交文字会在抽屉内换行或以省略号截断，不会超出抽屉边界。
-3. 抽屉下半部分显示认领状态、关联 Git 提交，以及「认领任务」「编辑任务」「复制开工说明」「复制任务链接」等操作。里程碑被选中时，抽屉显示完成进度、计划交付、预计完工和「筛选该阶段任务」。
-4. 点 `✕` 或按 `Esc` 收起抽屉，甘特图随即恢复整行宽度。
+3. 在「就地编辑执行进度」选择状态，可用滑块按 1% 调整进度，也可点快捷百分比。点「保存进度」，或在编辑区按 `Ctrl+Enter`。AI 正在持有活跃认领时编辑会锁定。认领状态读不到时，先重试读取。
+4. 保存遇到计划冲突时，抽屉保留草稿。核对服务端最新值后，可以刷新并放弃草稿，或基于最新快照重试。遇到认领冲突时，抽屉会保留草稿并重新读取认领状态。
+5. 点击「前置依赖」或「后置依赖」里的任务编号可跳转，再用顶部「返回 T-x」回到上一个任务。「关联人工决策」可批准、选方案、填写答复或驳回重做。驳回阻塞型请求后，智能体下次轮询会读到 `STOP_AND_REVISE`。历史回放会隐藏实时认领和人工决策。
+6. 抽屉也提供认领、关联 Git 提交、编辑任务、复制开工说明和任务链接。选中里程碑时，这里显示完成进度、计划交付、预计完工和阶段筛选。点 `✕` 或按 `Esc` 收起抽屉。
 
 ![选中 T-3 后右侧出现任务详情抽屉：状态、进度条、周期、依赖和认领操作](images/user-manual/27-inspector-drawer.png)
 
@@ -350,6 +352,12 @@ codex mcp list
 
 开启新会话后，可先让智能体「列出驾驶舱中的项目」，再用返回的项目 ID 指定任务，例如「查看项目 `default` 的 T-59 和验收要求」。MCP 会由客户端启动，本地网页服务可独立启停。移动仓库后，需要更新指向旧目录的 MCP 配置。
 
+也可在项目目录用 `npx task-cockpit init --client vscode --scope project` 预览配置，确认后加 `--apply` 请求写入。该命令只处理客户端配置。默认预览零写入，更新现有配置时默认先备份。遇到 JSONC 或符号链接时，按输出提示手动配置。Claude Code 的用户级配置会打印供手动执行的命令。支持范围见 [中文 README](../README.zh-CN.md#接入-mcpclaude-code--codex-cli--cursor--windsurf--vs-code--antigravity)。
+
+`npx task-cockpit doctor --client vscode --json` 只读检查 Node、Git 与钩子、计划、侧车、MCP、工作区与端口及客户端配置。使用 `--root <目录>` 检查指定项目，或用 `--strict` 令任何警告或失败返回退出码 1。
+
+本地网页服务的 `GET /api/meta` 检查本机 Host 及请求同源，返回包版本、API 版本、Demo 状态、MCP 服务名和默认协议版本、17 个工具的数量与名称。六项启动能力标志为 `claims`、`hitl`、`archives`、`nextTaskScheduler`、`taskContextPack` 和 `inspectorInlineEdit`。
+
 | 工具 | 可以做什么 |
 | --- | --- |
 | `plan_spec` | 读取 `plan/plan.md` 最小字段规范、权限边界与模板说明。 |
@@ -357,11 +365,13 @@ codex mcp list
 | `plan_list_projects` | 列出已注册项目及其状态、进度、阻塞与逾期数。 |
 | `plan_get_overview` | 查看总览、需跟进和可开工事项。传入 `unclaimedOnly: true` 可排除活跃认领，超时任务仍需确认接管。 |
 | `plan_get_task` | 读取任务、验收要求、开工说明、认领信息 `claim` 及执行字段快照 `expected`。 |
+| `plan_get_task_context` | 获取交接包，含任务、验收要求、上下游依赖、认领、决策和 `contextVersion` 指纹。可选近期活动、Git 和计划摘要。 |
 | `plan_validate` | 校验指定项目的计划。 |
 | `plan_claim_task` | 用 `id`、`actor` 认领并取得 `claim.leaseId`。可传 `actorKind`、`ttlMinutes`、`note` 或 `startImmediately`。 |
 | `plan_heartbeat_task` | 用 `id`、`actor`、`leaseId` 续租，可附上 `ttlMinutes` 和 `note`。 |
 | `plan_update_task` | 用 `id`、`expected`、`status`、`progress` 写回进度，可填写实际日期。持锁执行时同时传 `actor` 和 `leaseId`。 |
 | `plan_release_task` | 用 `id`、`actor`、`leaseId` 正常释放认领。 |
+| `plan_next_task` | 推荐下一项任务并尽可能预检跨项目冲突。传入 `claim: true` 时在目标项目锁内尝试选择并认领；HTTP 调用为 `POST /api/claims/next?project=<id>`。 |
 | `plan_request_decision` | 向人类发起架构选型、高危审批或输入请求；默认阻塞返回 `WAIT_FOR_HUMAN`，传 `blocking: false` 可继续推进。 |
 | `plan_get_decision` | 按 `decisionId` 或 `taskId` 读取人类裁决状态、所选方案、补充备注与下一步指令（`RESUME_TASK` / `STOP_AND_REVISE`）。 |
 | `plan_list_decisions` | 列出当前项目中 `pending`、`resolved` 或全部决策请求队列。 |
@@ -374,6 +384,8 @@ codex mcp list
 2. 任务待认领时，调用 `plan_claim_task`。例如传入 `{"projectId":"default","id":"T-4","actor":"codex#1","actorKind":"agent","startImmediately":true}`。保留返回的完整 `claim.leaseId`。如果从网页收到已经认领的开工说明，先核对说明里的执行人和租约代次与当前任务一致，再沿用该租约。
 3. 到期前发送心跳。写回前重新调用 `plan_get_task`，把最新返回的 `expected` 原样传入 `plan_update_task`，并带上自己持有的 `actor` 和 `leaseId`。确认完成后提交 `status: "done"`、`progress: 100`，任务会自动释放。提前交回时调用 `plan_release_task`。
 4. 若确需接管超时任务，协调原执行人后，调用 `plan_claim_task` 并传入 `takeoverStale: true`、刚读到的租约代次（`expectedLeaseId`）与新执行人的标识。后续调用使用返回的新代次。遇到 `LEASE_SUPERSEDED` 时停止使用旧租约。遇到普通的 `CONFLICT` 时重新读取任务，核对字段后再提交。
+
+还没选定任务时，先用 `plan_next_task` 传项目 ID 和执行人查看推荐，再按需带 `claim: true` 尝试认领。跨项目预检可能只覆盖部分项目，请查看返回的警告。已有任务需要交接时，用 `plan_get_task_context` 传项目和任务 ID。接手写入前仍需取得自己的租约及最新 `expected`。
 
 计划结构、依赖和计划日期由规划者在规划模式中维护。
 

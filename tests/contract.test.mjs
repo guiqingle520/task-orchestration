@@ -13,6 +13,7 @@ import {
   createMcpService, MCP_TOOL_DEFINITIONS, PACKAGE_VERSION, PROTOCOL_VERSION, SERVER_INFO,
 } from '../server/mcp.mjs';
 import { contextVersionFor, stableStringify } from '../server/task-context.mjs';
+import { updatePlanMarkdown } from '../scripts/sync-git-progress.mjs';
 
 const BASELINE_PATH = resolve('tests/__snapshots__/mcp-baseline.json');
 const EXEC_FIELDS = ['status', 'progress', 'actualStart', 'actualEnd'];
@@ -74,7 +75,7 @@ function mcpCall(service, name, args = {}) {
   return response.result;
 }
 
-async function startCockpit(t) {
+async function startCockpit(t, { preload } = {}) {
   const root = await mkdtemp(join(tmpdir(), 'plan-contract-'));
   for (const entry of ['server', 'scripts', 'web', 'package.json']) {
     await cp(resolve(entry), join(root, entry), { recursive: true });
@@ -86,7 +87,15 @@ async function startCockpit(t) {
   await new Promise((done) => socket.listen(0, '127.0.0.1', done));
   const port = socket.address().port;
   await new Promise((done) => socket.close(done));
-  const child = spawn(process.execPath, ['server/server.mjs'], { cwd: root, env: { ...process.env, PORT: String(port) } });
+  const args = ['server/server.mjs'];
+  if (preload) {
+    await writeFile(join(root, 'preload.cjs'), preload);
+    args.unshift('--require', './preload.cjs');
+  }
+  const child = spawn(process.execPath, args, {
+    cwd: root,
+    env: { ...process.env, PORT: String(port), TASK_COCKPIT_HOME: root, TASK_COCKPIT_PROJECT_ROOT: root },
+  });
   t.after(async () => {
     child.kill();
     if (child.exitCode === null && child.signalCode === null) await new Promise((done) => child.once('exit', done));
@@ -386,6 +395,52 @@ test('T-138: MCP toolErr and HTTP /api/task keep their distinct error contracts'
   });
   assert.equal(httpMissing.status, 400, 'HTTP 侧任务不存在沿用 400 + message，不套用 MCP 404 码表');
   assert.match((await httpMissing.json()).message, /任务不存在/);
+});
+
+test('T-142: HTTP task conflict reports the edit that wins during atomic replacement', async (t) => {
+  // Reproduce an editor that writes directly to plan.md between the temp-file
+  // write and the revision check, without depending on process scheduling.
+  const { base, root } = await startCockpit(t, { preload: `
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const plan = fs.realpathSync(path.resolve('plan', 'plan.md'));
+    const write = fs.writeFileSync;
+    let pending = true;
+    fs.writeFileSync = (file, ...args) => {
+      write(file, ...args);
+      if (pending && typeof file === 'string' && file.startsWith(plan + '.') && file.endsWith('.tmp')) {
+        pending = false;
+        write(plan, fs.readFileSync('external-edit.md'));
+      }
+    };
+    require('node:module').syncBuiltinESMExports();
+  ` });
+  const read = async (route) => (await fetch(`${base}${route}?project=default`)).json();
+  const { projects } = await read('/api/projects');
+  const initial = await read('/api/plan');
+  const planPath = join(root, 'plan', 'plan.md');
+  assert.equal(initial.projectId, 'default');
+  assert.equal(projects.find(({ id }) => id === initial.projectId)?.planPath, planPath);
+
+  const task = initial.data.tasks[0];
+  const fields = (item) => Object.fromEntries(EXEC_FIELDS.map((key) => [key, item[key]]));
+  const external = { ...task, status: 'doing', progress: 43, actualStart: task.actualStart || task.start, actualEnd: null };
+  const raw = await readFile(planPath, 'utf8');
+  await writeFile(join(root, 'external-edit.md'), updatePlanMarkdown(raw, [external]));
+
+  const response = await fetch(`${base}/api/task?project=default`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ id: task.id, expected: fields(task), status: 'doing', progress: 57 }),
+  });
+  assert.equal(response.status, 409);
+  const result = await response.json();
+  const latest = await read('/api/plan');
+  assert.equal(result.conflict, true);
+  assert.deepEqual(result.current, fields(external));
+  assert.equal(result.revision, latest.revision);
+  assert.notEqual(result.revision, initial.revision);
+  assert.deepEqual(fields(latest.data.tasks[0]), fields(external));
 });
 
 test('T-138: MCP CONFLICT carries current/revision and offline exporters never touch /api/meta', () => {

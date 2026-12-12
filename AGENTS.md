@@ -3,16 +3,20 @@
 ## 项目概览
 - 这是一个读取 `plan/plan.md` 并展示进度、甘特图、风险和人员负载的本地驾驶舱。
 - 使用 Node.js 内置模块和原生浏览器 ES 模块,当前没有第三方运行依赖,无需 `npm install`。
-- `server/server.mjs` 提供静态页面、`GET /api/plan` 和 `POST /api/sync-git`。
+- `server/server.mjs` 提供静态页面、计划读取和写入、Git 同步，以及本机同源 `GET /api/meta`。元信息返回包版本、API 版本、Demo 状态、MCP 默认协议及 17 个工具和六项启动能力标志。
+- `server/mcp.mjs` 提供 17 个 stdio MCP 工具，其中 `plan_next_task` 与 `POST /api/claims/next` 共用调度器。跨项目冲突预检尽可能覆盖已注册项目，选择和认领受目标项目计划锁保护。`plan_get_task_context` 提供含 `contextVersion` 的任务交接包。
 - `web/` 包含页面、样式和前端逻辑;`web/metrics.js` 是浏览器与 Node 共用的指标计算模块。
+- `web/inspector-panel.js` 负责就地状态与进度编辑、依赖跳转与返回以及关联人工决策。计划冲突与认领冲突分别处理，并保留草稿。AI 活跃认领或认领状态读取失败时禁用就地编辑。
 - `scripts/validate-plan.mjs` 解析和校验计划;`scripts/sync-git-progress.mjs` 根据 Git 提交同步任务进度。
 - `docs/PLAN_SPEC.md` 是计划格式与权限规范,`plan/plan.template.md` 是模板,`plan/plan.md` 是当前计划。
 - `docs/M4_DESIGN.md` 是 M4 阶段(T-17 ~ T-24:燃尽图、可视化规划器、多项目工作区、Webhook 预警)的详细技术设计与前后端接口契约。
 - `docs/M5_DESIGN.md` 是 M5 阶段(T-26 ~ T-35:甘特深度交互、时间机器、离线 HTML 导出、工作日历与工时预估核算、GitHub/GitLab Issue 双向同步)的详细技术设计与前后端接口契约。
 - `docs/M9_DESIGN.md` 是 M9 阶段(T-67 ~ T-72:多负责人与多智能体协同、计划级跨进程互斥锁、任务认领租约代次与动态面板)的详细技术设计与前后端接口契约。
+- `docs/M31_DESIGN.md` 记录 M31（T-138 至 T-142）的 V2.1 设计，覆盖版本契约、调度、交接包、CLI 和 Inspector。
 
 ## 启动与验证
 - 在项目根目录运行 `npm start`,打开 `http://localhost:5173`;可用环境变量 `PORT` 修改端口。
+- `npx task-cockpit doctor [--json] [--strict]` 执行只读诊断。`npx task-cockpit init --client <name>` 默认预览 MCP 客户端配置，加 `--apply` 请求安全写入。初始化项目计划使用单独的 `npx task-cockpit init`。
 - 运行 `npm run plan:check` 或 `node scripts/validate-plan.mjs` 校验计划；运行 `npm test` 执行全量自动化测试。代码变更后须确保两项均通过。
 - 运行 `npm run plan:archive`（默认预演 `--dry-run`，加 `--apply` 正式写入）可安全归档早期已完成里程碑至 `plan/archive/`，保持活跃 `plan/plan.md` 轻量化；也可通过 MCP 只读工具 `plan_list_archives` / `plan_get_archive` 回溯历史归档。
 - `npm run plan:sync` 会扫描 Git 历史并可能修改 `plan/plan.md`;运行前先确认需要同步,随后校验计划并检查变更。

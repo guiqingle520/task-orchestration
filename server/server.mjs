@@ -275,9 +275,10 @@ function updateTask(body, { planPath, raw, data, revision, config, now }) {
   if (!task) throw new Error('任务不存在');
   const claim = checkTaskWrite(config, task, body, now);
   const fields = ['status', 'progress', 'actualStart', 'actualEnd'];
+  const execution = (item) => Object.fromEntries(fields.map((key) => [key, item[key]]));
+  const conflict = { conflict: true, message: '任务已被其他操作修改，请刷新后重试' };
   // 409 加法式携带当前执行字段快照与计划版本，对齐 MCP CONFLICT 形态，供 Inspector 做差异展示。
-  const current = Object.fromEntries(fields.map((key) => [key, task[key]]));
-  if (!body.expected || fields.some((key) => task[key] !== body.expected[key])) return { conflict: true, message: '任务已被其他操作修改，请刷新后重试', current, revision };
+  if (!body.expected || fields.some((key) => task[key] !== body.expected[key])) return { ...conflict, current: execution(task), revision };
   if (!['todo', 'doing', 'blocked', 'done'].includes(body.status) || !Number.isInteger(body.progress) || body.progress < 0 || body.progress > 100) throw new Error('状态或进度无效');
   if ((body.status === 'todo' && body.progress !== 0) || (body.status === 'done' && body.progress !== 100)) throw new Error('未开始任务进度必须为 0，已完成任务必须为 100');
   const today = dashboardToday();
@@ -289,7 +290,12 @@ function updateTask(body, { planPath, raw, data, revision, config, now }) {
   if (errors.length) throw new Error(errors.join('; '));
   const output = updatePlanMarkdown(raw, [task]);
   if (!verifyTaskUpdates(output, [task])) throw new Error('无法安全写回任务进度，计划未修改');
-  if (output !== raw && !atomicReplaceFile(planPath, output, revision)) return { conflict: true, message: '任务已被其他操作修改，请刷新后重试', current, revision };
+  if (output !== raw && !atomicReplaceFile(planPath, output, revision)) {
+    const latest = readPlanSnapshot({ planPath });
+    const current = latest.data?.tasks.find((item) => item.id === body.id);
+    if (!current || validate(latest.data).length) return conflict;
+    return { ...conflict, current: execution(current), revision: latest.revision };
+  }
   const completion = task.status === 'done' ? completeClaim(planPath, config, claim, now) : {};
   return { ok: true, task, ...completion };
 }

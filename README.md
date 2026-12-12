@@ -13,7 +13,7 @@
   <a href="https://www.npmjs.com/package/task-cockpit"><img src="https://img.shields.io/npm/v/task-cockpit?color=6366f1&label=npm" alt="npm version"></a>
   <a href="https://github.com/guiqingle520/task-orchestration/actions/workflows/ci.yml"><img src="https://github.com/guiqingle520/task-orchestration/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <img src="https://img.shields.io/badge/dependencies-0-10b981" alt="0 dependencies">
-  <img src="https://img.shields.io/badge/MCP-15%20Tools-38bdf8" alt="MCP 15 Tools">
+  <img src="https://img.shields.io/badge/MCP-17%20Tools-38bdf8" alt="MCP 17 Tools">
   <img src="https://img.shields.io/badge/node-%3E%3D18-339933" alt="Node >= 18">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-8b5cf6" alt="MIT License"></a>
   <a href="README.zh-CN.md"><img src="https://img.shields.io/badge/lang-%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-f59e0b" alt="简体中文"></a>
@@ -74,7 +74,7 @@ If your repo already has `plan/plan.md`, run `npx task-cockpit` directly. You ca
 
 ### 3. Connect AI Agents via MCP
 
-Task Cockpit ships a built-in stdio MCP server with **15 tools** for multi-agent planning, lease locking, HITL approvals, and archive lookup.
+Task Cockpit ships a built-in stdio MCP server with **17 tools** for task selection, claim leases, task handoffs, human decisions, and archive lookup.
 
 #### Claude Code
 ```sh
@@ -86,19 +86,17 @@ claude mcp add task-orchestration -- npx -y task-cockpit mcp --root "/abs/path/t
 codex mcp add task-orchestration -- npx -y task-cockpit mcp --root "/abs/path/to/your-repo"
 ```
 
-#### Cursor / Windsurf / VS Code (Copilot MCP)
-Add to `.cursor/mcp.json`, `.vscode/mcp.json`, or your MCP client config (see also [mcp_config.json](mcp_config.json)):
+#### Preview client configuration
 
-```json
-{
-  "mcpServers": {
-    "task-orchestration": {
-      "command": "npx",
-      "args": ["-y", "task-cockpit", "mcp", "--root", "/abs/path/to/your-repo"]
-    }
-  }
-}
+Run these commands from your project directory. The first previews the configuration and the second requests a safe write.
+
+```sh
+npx task-cockpit init --client vscode --scope project
+npx task-cockpit init --client vscode --scope project --apply
+npx task-cockpit doctor --client vscode --json
 ```
+
+Project scope is available for Claude Code, Codex CLI, Cursor, and VS Code. User scope is available for Codex CLI, Cursor, and Windsurf. For Claude Code user scope, the CLI prints the command to run manually. Client setup is separate from plan initialization. It previews by default, backs up existing config on update by default, and prints manual instructions for JSONC files and symlink targets.
 
 #### Antigravity
 Run `npm run plugin:install` in the source repo or point your MCP config to [mcp_config.json](mcp_config.json).
@@ -111,6 +109,7 @@ Run `npm run plugin:install` in the source repo or point your MCP config to [mcp
 - **Human-in-the-Loop (HITL) Decision Queue**: When an AI coding agent hits an architectural choice, high-risk migration, or spec ambiguity, it calls `plan_request_decision` and pauses (`WAIT_FOR_HUMAN`). A pulsing top-bar HUD pill, pinned Today Actions card, and SSE toast alert the developer to resolve it in a structured modal — returning `RESUME_TASK` or `STOP_AND_REVISE` straight to the agent via `plan_get_decision`.
 - **Multi-Agent Claim Leases**: Agents claim tasks with TTL leases (`plan_claim_task` / `plan_heartbeat_task` / `plan_release_task`) backed by cross-process directory locks and atomic file replacement, preventing two agents from overwriting each other's work.
 - **Precision Dark & Light Bilingual Cockpit (`EN / 中文`)**: Toggle seamlessly between Geek Dark (default) and Linear-inspired Light mode, or switch between English and Chinese (`?lang=en|zh` or top-bar toggle). Includes a compact timeline toolbar (with a **Fold Completed Stages** toggle), right-side structured Inspector drawer, drag-and-drop 3D-stacked Kanban board, and what-if delay simulation.
+- **Task Inspector**. Select a task to edit its status and progress, jump to a prerequisite or dependent task and go back, or resolve a linked human decision. The drawer keeps your draft on conflicts and offers a refresh or retry for plan edits. An active AI lease or unavailable claim data disables inline editing. Historical playback hides live claims and decisions.
 - **Visual Multi-Region Working Calendar & Workload Filters**: Interactive month-grid calendar editor with one-click regional holiday/makeup-workday presets (`CN`, `HK`, `US`, `UK`, `JP`, `SG`, `DE` for 2026/2027), date-range batch selection, and multi-dimensional workload table filtering.
 - **Atomic Milestone Archiving & MCP Archive Lookup**: Safely archive completed earlier milestones into `plan/archive/*.md` (`npx task-cockpit archive` or the in-app Archive Wizard) while keeping active `plan/plan.md` lean, preserving global task/milestone ID watermarks (`nextTaskId` / `nextMilestoneId`), and exposing read-only `plan_list_archives` / `plan_get_archive` lookup for AI agents.
 - **Git Time Machine & Safe Sync Preview**: Scrub through `plan/plan.md` commit history in read-only playback with baseline ghost bars, or inspect matched commits and task diffs in a **dry-run Sync Git preview dialog** before writing back.
@@ -119,18 +118,20 @@ Run `npm run plugin:install` in the source repo or point your MCP config to [mcp
 
 ---
 
-## MCP Tools Reference (15 Tools)
+## MCP Tools Reference (17 Tools)
 
 | Tool | Description |
 | --- | --- |
 | `plan_list_projects` | List all registered workspace projects with health, progress, blocked, and overdue counts |
 | `plan_get_overview` | Query project summary, follow-ups, ready-to-start tasks, and filtered tasks |
 | `plan_get_task` | Read full task details, optimistic concurrency `expected` snapshot, acceptance criteria, and handoff brief |
+| `plan_get_task_context` | Get the task, acceptance criteria, dependencies, claim, decisions, and a `contextVersion` fingerprint. Optional details include recent activity, Git context, and a plan-spec summary. |
 | `plan_validate` | Validate `plan/plan.md` schema, dates, and acyclic dependency graph |
 | `plan_update_task` | Atomically update execution fields (`status`, `progress`, `actualStart`, `actualEnd`) with conflict detection |
 | `plan_claim_task` | Claim a task lease (`leaseId`) with TTL and optional `startImmediately` |
 | `plan_heartbeat_task` | Renew an active lease and attach progress notes |
 | `plan_release_task` | Release or force-unlock a task lease |
+| `plan_next_task` | Rank candidates and run a best-effort cross-project conflict check. Use `claim: true` to request selection and claiming under the target project's plan lock. HTTP callers can use `POST /api/claims/next?project=<id>`. |
 | `plan_request_decision` | Submit a decision. Blocking requests return `WAIT_FOR_HUMAN`. Set `blocking: false` to continue working while a reply is pending. |
 | `plan_get_decision` | Poll human resolution (`status`, `selectedOption`, `humanNote`, `nextAction`) by `decisionId` or `taskId` |
 | `plan_list_decisions` | List `pending`, `resolved`, or all HITL decisions in the current project |
@@ -138,6 +139,8 @@ Run `npm run plugin:install` in the source repo or point your MCP config to [mcp
 | `plan_init` | Initialize a valid `plan/plan.md` in an empty repository and register it |
 | `plan_list_archives` | List historical archive batches, global ID watermarks (`nextTaskId` / `nextMilestoneId`), and archivable milestones (read-only) |
 | `plan_get_archive` | Read archived milestone/task snapshots by archive `name`, `archiveId`, or `milestoneId` (read-only) |
+
+The local server's `GET /api/meta` reports the package `version`, `apiVersion`, `demoMode`, and the MCP server name, default protocol version, tool count, and tool names. The startup capability flags are `claims`, `hitl`, `archives`, `nextTaskScheduler`, `taskContextPack`, and `inspectorInlineEdit`. The endpoint enforces local Host and same-origin checks. Static demos and offline exports work independently of it.
 
 ---
 
@@ -148,6 +151,8 @@ Run `npm run plugin:install` in the source repo or point your MCP config to [mcp
 | `npx task-cockpit --demo [--lang en\|zh]` | Launch ephemeral demo sandbox (`--port`, `--lang`, `--no-open`) |
 | `npx task-cockpit [--lang en\|zh]` | Start local cockpit and auto-register current directory |
 | `npx task-cockpit init [--all]` | Initialize `plan/plan.md` (optionally install `.githooks` & `AGENTS.md`) |
+| `npx task-cockpit init --client <name> [--scope <scope>] [--apply]` | Preview MCP client setup or request a safe write |
+| `npx task-cockpit doctor [--json] [--strict]` | Check Node, Git/hooks, the plan, sidecars, workspace/port, MCP, and client config without writing. `--strict` returns exit code 1 on warnings or failures. |
 | `npx task-cockpit check [--fix]` | Validate or normalize `plan/plan.md` |
 | `npx task-cockpit sync` | Sync task status/progress from Git commit messages (`T-3 60%`, `done T-3`) |
 | `npx task-cockpit archive [--milestones M1,M2] [--apply]` | Dry-run or atomically archive completed earlier milestones into `plan/archive/` |

@@ -247,10 +247,10 @@ tasks:
     start: 2026-12-14
     end: 2026-12-15
     deps: [T-138]
-    status: doing
-    progress: 10
+    status: done
+    progress: 100
     actualStart: 2026-12-12
-    actualEnd: null
+    actualEnd: 2026-12-12
   - id: T-142
     title: 抽离 web/inspector-panel.js 实现就地执行编辑、依赖跳转与就地 HITL 审批并同步双语文档
     owner: 全栈工程师-阿华
@@ -258,10 +258,10 @@ tasks:
     start: 2026-12-11
     end: 2026-12-16
     deps: []
-    status: doing
-    progress: 90
+    status: done
+    progress: 100
     actualStart: 2026-12-11
-    actualEnd: null
+    actualEnd: 2026-12-12
 ---
 
 # 计划说明
@@ -290,3 +290,5 @@ tasks:
 变更记录:2026-12-05 规划者按用户要求新增里程碑 M30（T-137，2026-12-08 交付），补齐 .github/workflows/publish.yml 实现 GitHub Release / 手动触发自动发布 npmjs（支持 OIDC Trusted Publishing 与 NPM_TOKEN 双模式、版本一致性与幂等性校验）。
 变更记录:2026-12-05 antigravity 完成 M30（T-137）：新增 .github/workflows/publish.yml（release:published 与 workflow_dispatch 触发，内置 plan:check + npm test + 版本一致性/幂等性检查 + OIDC Trusted Publishing / NPM_TOKEN 双模式发布与 dry_run 支持），并在 CONTRIBUTING.md 补充配置指引。
 变更记录:2026-12-11 planner 按用户确认的 V2.1 设计规范新增里程碑 M31（T-138 ~ T-142，2026-12-16 交付），涵盖 API/MCP 版本化与契约测试、多智能体认领调度器、任务上下文交接包、CLI doctor/init --client 与 Inspector 就地闭环，由全栈工程师-新一、全栈工程师-阿华、全栈工程师-青鸟并行承接。
+
+变更记录:2026-12-12 完成 T-141 合流与 T-142 本地联调，验证两类 409、依赖跳转与人工决策，并同步双语文档。

@@ -13,7 +13,7 @@
   <a href="https://www.npmjs.com/package/task-cockpit"><img src="https://img.shields.io/npm/v/task-cockpit?color=6366f1&label=npm" alt="npm version"></a>
   <a href="https://github.com/guiqingle520/task-orchestration/actions/workflows/ci.yml"><img src="https://github.com/guiqingle520/task-orchestration/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <img src="https://img.shields.io/badge/dependencies-0-10b981" alt="0 dependencies">
-  <img src="https://img.shields.io/badge/MCP-15%20Tools-38bdf8" alt="MCP 15 Tools">
+  <img src="https://img.shields.io/badge/MCP-17%20Tools-38bdf8" alt="MCP 17 Tools">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-8b5cf6" alt="MIT License"></a>
 </p>
 
@@ -31,7 +31,8 @@
 
 - **命令面板与快捷键**。按 `Ctrl+K`（macOS 用 `Cmd+K`）或 `/` 搜索任务和里程碑。用 `>` 查命令、`#` 查任务、`@` 筛负责人、`p:` 切项目，方向键选择后按回车执行。依次按 `g` 和 `o / t / d / c / r / p / m` 可跳转视图，按 `?` 查看速查表。
 - **双主题 + 中英双语精密驾驶舱**：支持极客暗黑（默认）与冷白浅色一键切换，并支持顶栏 `EN / 中文` 零依赖双语切换（兼容 `?lang=en|zh`）；时间线顶部紧凑三层控制栏支持「折叠已完结阶段」，点击任意任务在右侧展开独立滚动的 **Inspector 结构化抽屉**。
-- **Human-in-the-Loop（HITL）决策队列**：Agent 遇到架构选型、高危变更或规格歧义时调用 `plan_request_decision` 挂起等待；驾驶舱顶栏 HUD 呼吸灯、今日行动置顶与 SSE Toast 实时提醒人类裁决，裁决后通过 `plan_get_decision` 立即唤醒 Agent。
+- **任务详情抽屉（Inspector）**。选中任务即可编辑状态和进度、在前置和后置任务之间跳转并返回，也可直接处理关联的人工决策。冲突时保留草稿，计划冲突可刷新或重试。AI 活跃认领或无法读取认领状态时，就地编辑会禁用。历史回放隐藏实时认领和决策。
+- **Human-in-the-Loop（HITL）决策队列**：Agent 遇到架构选型、高危变更或规格歧义时可调用 `plan_request_decision` 等待裁决。驾驶舱顶栏、今日行动与 SSE Toast 提醒人类处理，Agent 通过 `plan_get_decision` 轮询取得下一步指令。
 - **里程碑原子归档与历史回溯**：长期迭代后可通过顶栏「历史归档」弹窗或 `npx task-cockpit archive` 将早期已完成里程碑原子归档至 `plan/archive/`，保持活跃 `plan/plan.md` 轻量清晰；同时自动扫描历史 ID 水位防止新任务撞号，并通过 `plan_list_archives` / `plan_get_archive` 供 AI 只读回溯。
 - **可视化多地区工作日历与 Git 同步预览**：工时配置支持 7 个国家/地区（`CN` / `HK` / `US` / `UK` / `JP` / `SG` / `DE`，2026/2027）节假日一键导入、可视化月历格子点选及批量区间添加；点击「同步 Git」先弹出 dry-run 差异预览，核对提交与任务变更后再确认写回。
 - **零门槛演示沙盒（`npx task-cockpit --demo`）**：无需建项目、不写当前目录任何文件，秒级拉起含双项目碰撞、认领租约、HITL 待裁决与 Git 时间机器的完整沙盒，退出自动清理。
@@ -119,20 +120,30 @@ codex mcp add task-orchestration -- npx -y task-cockpit mcp --root "/绝对路�
 codex mcp add task-orchestration -- node "/绝对路径/task-orchestration/server/mcp.mjs"
 ```
 
-Cursor / Windsurf / VS Code 可在 `.cursor/mcp.json` 或 `.vscode/mcp.json` 中直接复用 [mcp_config.json](mcp_config.json) 配置；Antigravity 用户可在根目录运行 `npm run plugin:install`。
+在项目目录运行以下命令。第一条预览配置，第二条请求安全写入配置。
 
-#### MCP 工具一览（共 15 个）
+```sh
+npx task-cockpit init --client vscode --scope project
+npx task-cockpit init --client vscode --scope project --apply
+npx task-cockpit doctor --client vscode --json
+```
+
+Claude Code、Codex CLI、Cursor 和 VS Code 支持项目级配置。Codex CLI、Cursor 和 Windsurf 支持用户级配置。Claude Code 用户级配置会输出需手动执行的命令。客户端配置与初始化计划是两个独立操作。默认只预览，更新现有配置时默认备份，遇到 JSONC 或符号链接时提供手动配置说明。Antigravity 用户可在源码仓库根目录运行 `npm run plugin:install`。
+
+#### MCP 工具一览（共 17 个）
 
 | 工具名 | 用途 |
 | --- | --- |
 | `plan_list_projects` | 列出已注册项目及其健康度、总体进度、阻塞与逾期数 |
 | `plan_get_overview` | 查询当前项目总览、需跟进、可开工与过滤任务列表 |
 | `plan_get_task` | 读取单个任务、`expected` 乐观锁快照、验收标准与开工说明 |
+| `plan_get_task_context` | 获取任务、验收标准、依赖、认领、决策和 `contextVersion` 指纹，可选附带近期活动、Git 上下文和计划规范摘要 |
 | `plan_validate` | 校验 `plan/plan.md` 格式、日期合法性与无环依赖 |
 | `plan_update_task` | 带并发冲突检查写回执行字段（`status` / `progress` / 实际日期） |
 | `plan_claim_task` | 认领任务并返回租约代次 `leaseId` |
 | `plan_heartbeat_task` | 携带 `leaseId` 续租并更新进度备注 |
 | `plan_release_task` | 正常释放或强制解锁认领租约 |
+| `plan_next_task` | 对候选任务排序，并尽可能预检跨项目冲突。传入 `claim: true` 可在目标项目的同一计划锁内尝试选择并认领。HTTP 可调用 `POST /api/claims/next?project=<id>`。 |
 | `plan_request_decision` | 发起人类决策请求。默认等待裁决，传入 `blocking: false` 时可在等待答复期间继续工作。 |
 | `plan_get_decision` | 按 `decisionId` 或 `taskId` 读取裁决结果与 `nextAction` |
 | `plan_list_decisions` | 列出项目内 `pending` / `resolved` / 全部决策队列 |
@@ -140,6 +151,8 @@ Cursor / Windsurf / VS Code 可在 `.cursor/mcp.json` 或 `.vscode/mcp.json` 中
 | `plan_init` | 在空项目初始化 `plan/plan.md` 并自动注册工作区 |
 | `plan_list_archives` | 只读列出历史归档批次索引、全局任务/里程碑 ID 水位及可归档阶段 |
 | `plan_get_archive` | 按归档文件名、`archiveId` 或 `milestoneId` 只读读取历史归档任务与正文 |
+
+本地服务的 `GET /api/meta` 返回包版本 `version`、API 版本 `apiVersion`、`demoMode` 和 MCP 服务名、默认协议版本、工具数量及名称。启动时确定的能力标志包括 `claims`、`hitl`、`archives`、`nextTaskScheduler`、`taskContextPack` 和 `inspectorInlineEdit`。端点检查本机 Host 和请求同源。静态演示和离线导出可独立使用。
 
 ---
 
@@ -150,6 +163,8 @@ Cursor / Windsurf / VS Code 可在 `.cursor/mcp.json` 或 `.vscode/mcp.json` 中
 | `npx task-cockpit --demo [--lang zh\|en]` | 启动零门槛临时演示沙盒（支持 `--lang en` 英文沙盒，退出自动清理） |
 | `npx task-cockpit` | 启动本地驾驶舱并自动注册当前目录 |
 | `npx task-cockpit init [--all]` | 初始化 `plan/plan.md`（可选安装 `.githooks` 与 `AGENTS.md`） |
+| `npx task-cockpit init --client <name> [--scope <scope>] [--apply]` | 预览 MCP 客户端配置或请求安全写入 |
+| `npx task-cockpit doctor [--json] [--strict]` | 只读检查 Node、Git 与钩子、计划、侧车、工作区与端口、MCP 和客户端配置。严格模式遇警告或失败时退出码为 1。 |
 | `npx task-cockpit check [--fix]` | 校验或规范化计划文件 |
 | `npx task-cockpit sync` | 根据 Git 提交同步任务进度 |
 | `npx task-cockpit archive [--milestones M1,M2] [--apply]` | 预演或原子归档早期已完成里程碑至 `plan/archive/` |
