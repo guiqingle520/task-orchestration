@@ -264,6 +264,11 @@ test('T-139: global limit counts full active load, never bypassed by the 10-samp
   assert.equal(overridden.claimed, true);
   assert.equal(overridden.overrodeConflict, true);
   assert.equal(overridden.conflictPrecheck.overrodeConflict, true);
+  const stored = readClaims(target.planPath);
+  assert.equal(stored.auditLog.length, 1);
+  assert.equal(stored.auditLog[0].type, 'scheduler_conflict_override');
+  assert.equal(stored.auditLog[0].activeClaimCount, 21);
+  assert.equal(stored.auditLog[0].leaseId, stored.claims['T-1'].leaseId);
 });
 
 test('T-139: schedule overlap only warns and never hard-blocks claiming', (t) => {
@@ -303,6 +308,36 @@ test('T-139: stale takeover requires explicit confirmation and passes takeoverSt
   const config = readClaims(project.planPath);
   assert.equal(config.auditLog.at(-1).type, 'takeover');
   assert.equal(config.auditLog.at(-1).previousActor, 'claude');
+});
+
+test('T-144: an over-cap stale takeover persists both audits with the replacement lease', (t) => {
+  const root = fixture(t);
+  const stale = claimFor('T-1', 'claude', { expiresAt: '2026-01-01T00:00:00.000Z' });
+  const target = makeProject(root, 'target', [task('T-1')], { claims: { 'T-1': stale } });
+  const other = makeProject(root, 'other', [task('T-2')], { claims: { 'T-2': claimFor('T-2', 'codex') } });
+  const workspaces = workspaceFor([target, other]);
+  assert.equal(parseFrontMatter(fs.readFileSync(target.planPath, 'utf8')).project, target.id);
+  const file = claimsPath(target.planPath);
+  const before = fs.readFileSync(file, 'utf8');
+  const input = { actor: 'codex', claim: true, allowConflict: true, includeStaleClaims: true, today: TODAY };
+  const next = (extra) => selectNextTask(target, workspaces, { ...input, ...extra }, { configRoot: root });
+
+  assert.throws(() => next({}), { code: 'CLAIM_STALE_CONFIRM_REQUIRED' });
+  assert.equal(fs.readFileSync(file, 'utf8'), before);
+  assert.throws(() => failRenameTo(file, () => next({ confirmStaleTakeover: true })), { code: 'ATOMIC_REPLACE_FAILED' });
+  assert.equal(fs.readFileSync(file, 'utf8'), before);
+
+  const taken = next({ confirmStaleTakeover: true });
+  assert.equal(taken.overrodeConflict, true);
+  const stored = readClaims(target.planPath);
+  assert.equal(stored.claims['T-1'].leaseId, taken.claim.leaseId);
+  assert.notEqual(taken.claim.leaseId, stale.leaseId);
+  assert.deepEqual(stored.auditLog.map(({ type, taskId }) => [type, taskId]), [
+    ['takeover', 'T-1'], ['scheduler_conflict_override', 'T-1'],
+  ]);
+  assert.equal(stored.auditLog[0].previousLeaseId, stale.leaseId);
+  assert.equal(stored.auditLog[0].newLeaseId, taken.claim.leaseId);
+  assert.equal(stored.auditLog[1].leaseId, taken.claim.leaseId);
 });
 
 test('T-139: startImmediately partial failure returns ok:true and a retry converges', (t) => {
@@ -372,6 +407,136 @@ async function startCockpit(t, root) {
   assert.ok(ready?.ok, 'cockpit server should start');
   return base;
 }
+
+async function startSchedulerFixture(t, root, projects) {
+  fs.mkdirSync(join(root, 'plan'), { recursive: true });
+  writeFileSync(join(root, 'plan', 'workspaces.json'), JSON.stringify({ default: projects[0].id, projects }), { flag: 'wx' });
+  const base = await startCockpit(t, root);
+  const registry = await fetch(`${base}/api/projects`);
+  assert.equal(registry.status, 200);
+  const registered = (await registry.json()).projects;
+  assert.deepEqual(registered.map(({ id, repoRoot, planPath }) => ({ id, repoRoot, planPath })),
+    projects.map(({ id, repoRoot, planPath }) => ({ id, repoRoot, planPath })));
+  for (const project of projects) {
+    const response = await fetch(`${base}/api/plan?project=${project.id}`);
+    assert.equal(response.status, 200);
+    const plan = await response.json();
+    assert.equal(plan.projectId, project.id);
+    assert.equal(plan.data.project, project.name);
+    assert.deepEqual(plan.errors, []);
+  }
+  return base;
+}
+
+async function postFixture(base, endpoint, { id }, input) {
+  const response = await fetch(`${base}${endpoint}?project=${id}`, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(input),
+  });
+  return { status: response.status, body: await response.json() };
+}
+
+test('T-144: same-number tasks count across projects and owned continuation still reuses its lease', async (t) => {
+  const root = fixture(t);
+  const target = makeProject(root, 'target', [task('T-5')]);
+  const other = makeProject(root, 'other', [task('T-5')]);
+  writeTeam(root, [{ id: 'codex', kind: 'agent', dailyLimit: 1, aliases: ['cx'] }]);
+  const base = await startSchedulerFixture(t, root, [target, other]);
+  const next = (project, input) => postFixture(base, '/api/claims/next', project, { actor: 'codex', today: TODAY, ...input });
+
+  const ordinary = await next(other, { actor: 'cx', claim: true, allowConflict: true });
+  assert.equal(ordinary.status, 200);
+  assert.equal(ordinary.body.claimed, true);
+  assert.equal(ordinary.body.overrodeConflict, undefined);
+  assert.deepEqual(readClaims(other.planPath).auditLog, []);
+
+  const recommendation = await next(target, {});
+  assert.equal(recommendation.status, 200);
+  assert.equal(recommendation.body.selected.id, 'T-5');
+  const precheck = recommendation.body.conflictPrecheck;
+  assert.equal(precheck.globalLimitReached, true);
+  assert.equal(precheck.activeClaimCount, 1);
+  assert.deepEqual(precheck.activeClaims.map(({ projectId, taskId }) => [projectId, taskId]), [['other', 'T-5']]);
+  assert.deepEqual(precheck.overlapConflicts, [{ date: TODAY, count: 2, projectCount: 2, overloaded: true, dailyLimit: 1 }]);
+  assert.equal(precheck.crossProjectParallel, true);
+
+  const blocked = await next(target, { claim: true });
+  assert.equal(blocked.status, 409);
+  assert.equal(blocked.body.code, 'SCHEDULER_CONFLICT');
+  assert.equal(blocked.body.retryable, false);
+  assert.equal(blocked.body.conflictPrecheck.activeClaimCount, 1);
+  assert.equal(fs.existsSync(claimsPath(target.planPath)), false);
+
+  const override = await next(target, { actor: 'cx', claim: true, allowConflict: true, startImmediately: true });
+  assert.equal(override.status, 200);
+  assert.equal(override.body.claimed, true);
+  assert.equal(override.body.taskStarted, true);
+  assert.equal(override.body.overrodeConflict, true);
+  assert.equal(override.body.conflictPrecheck.overrodeConflict, true);
+  const saved = await fetch(`${base}/api/claims?project=${target.id}`);
+  assert.equal(saved.status, 200);
+  const { auditLog } = await saved.json();
+  assert.deepEqual(auditLog, readClaims(target.planPath).auditLog);
+  assert.equal(auditLog.length, 1);
+  assert.deepEqual(auditLog[0], {
+    id: auditLog[0].id, at: override.body.claim.claimedAt, type: 'scheduler_conflict_override',
+    projectId: 'target', taskId: 'T-5', actor: 'cx', canonicalId: 'codex', leaseId: override.body.claim.leaseId,
+    dailyLimit: 1, activeClaimCount: 1, overrodeConflict: true,
+  });
+  assert.ok(auditLog[0].id);
+
+  const resumed = await next(other, { claim: true });
+  assert.equal(resumed.status, 200);
+  assert.equal(resumed.body.claimed, true);
+  assert.equal(resumed.body.conflictPrecheck.activeClaimCount, 1);
+  assert.equal(resumed.body.conflictPrecheck.globalLimitReached, true);
+  assert.equal(resumed.body.conflictPrecheck.resumeOwnedClaim, true);
+  assert.equal(resumed.body.claim.actor, 'cx');
+  assert.equal(resumed.body.claim.leaseId, ordinary.body.claim.leaseId);
+  const resumedWithFlag = await next(other, { claim: true, allowConflict: true });
+  assert.equal(resumedWithFlag.status, 200);
+  assert.equal(resumedWithFlag.body.overrodeConflict, undefined);
+  assert.deepEqual(readClaims(other.planPath).auditLog, []);
+});
+
+test('T-144: pending decisions block scheduling, unreadable decisions fail closed, and missing decisions allow claims', async (t) => {
+  const root = fixture(t);
+  const project = makeProject(root, 'gate', [task('T-7')]);
+  const base = await startSchedulerFixture(t, root, [project]);
+  const next = (input) => postFixture(base, '/api/claims/next', project, { actor: 'codex', today: TODAY, ...input });
+
+  const requested = await postFixture(base, '/api/decisions', project, {
+    actor: 'claude', taskId: 'T-7', kind: 'approval', blocking: true, question: 'Proceed with this task?',
+  });
+  assert.equal(requested.status, 200);
+  const pending = await next({ claim: true });
+  assert.equal(pending.status, 200);
+  assert.equal(pending.body.claimed, false);
+  assert.equal(pending.body.selected, null);
+  assert.deepEqual(pending.body.skipped, [{ id: 'T-7', reasonCode: 'BLOCKED_BY_HITL', decisionIds: [requested.body.decision.id] }]);
+
+  const file = decisionsPath(project.planPath);
+  withPlanLock(project.planPath, () => writeFileSync(file, '{"version":1,', 'utf8'));
+  for (const input of [{}, { claim: true, allowConflict: true, startImmediately: true }]) {
+    const unreadable = await next(input);
+    assert.equal(unreadable.status, 500);
+    assert.equal(unreadable.body.ok, false);
+    assert.equal(unreadable.body.code, 'DECISIONS_UNREADABLE');
+    assert.equal(unreadable.body.selected, undefined);
+  }
+  const mcp = createMcpService(root, { configRoot: root, defaultRepoRoot: project.repoRoot });
+  const viaMcp = mcp.callTool('plan_next_task', { projectId: project.id, actor: 'codex', claim: true, today: TODAY });
+  assert.equal(viaMcp.isError, true);
+  assert.equal(viaMcp.structuredContent.status, 500);
+  assert.equal(viaMcp.structuredContent.code, 'DECISIONS_UNREADABLE');
+  assert.equal(fs.existsSync(claimsPath(project.planPath)), false);
+  assert.equal(parseFrontMatter(fs.readFileSync(project.planPath, 'utf8')).tasks[0].status, 'todo');
+
+  withPlanLock(project.planPath, () => fs.unlinkSync(file));
+  const missing = await next({ claim: true });
+  assert.equal(missing.status, 200);
+  assert.equal(missing.body.claimed, true);
+  assert.equal(missing.body.selected.id, 'T-7');
+});
 
 test('T-139: MCP plan_next_task and POST /api/claims/next stay behaviorally aligned', async (t) => {
   const root = fixture(t);

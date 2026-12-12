@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { parseFrontMatter, validate } from '../scripts/validate-plan.mjs';
 import { updatePlanMarkdown, verifyTaskUpdates } from '../scripts/sync-git-progress.mjs';
 import { evaluateClaims } from '../web/claims.js';
-import { ClaimError, claimTask, heartbeatTask, reconcileDoneClaims, releaseClaim, replaceRoster, writeClaims } from './claims.mjs';
+import { ClaimError, claimTask, heartbeatTask, reconcileDoneClaims, recordClaimEvent, releaseClaim, replaceRoster, writeClaims } from './claims.mjs';
 import { atomicReplaceFile, revisionOf, withPlanLock } from './plan-lock.mjs';
 import { readOwnersConfig } from './owners.mjs';
 
@@ -26,7 +26,8 @@ export function withClaimsSnapshot(project, fn) {
 // 共用的“认领 + 立即开工”双写实现：先写 claims.json，再按需写 plan.md。
 // 供 mutateClaims 与调度器在各自持有的 withClaimsSnapshot 临界区内复用，确保写序、
 // CLAIMED_BUT_NOT_STARTED 形态与 actualStart/progress=10 语义只有一份实现。
-export function applyClaimInSnapshot(snapshot, input, today) {
+// conflictOverride 由调度器预检生成，与认领一起写入侧车。
+export function applyClaimInSnapshot(snapshot, input, today, { conflictOverride } = {}) {
   const { planPath, raw, data, revision, config, projectId } = snapshot;
   const result = { ok: true, projectId };
   for (const key of ['startImmediately', 'takeoverStale', 'force']) {
@@ -35,6 +36,12 @@ export function applyClaimInSnapshot(snapshot, input, today) {
     }
   }
   const claim = claimTask(config, data, input, snapshot.now);
+  if (conflictOverride) {
+    recordClaimEvent(config, 'auditLog', snapshot.now, 'scheduler_conflict_override', {
+      projectId, taskId: claim.taskId, actor: claim.actor, leaseId: claim.leaseId,
+      ...conflictOverride, overrodeConflict: true,
+    });
+  }
   writeClaims(planPath, config);
   const task = data.tasks.find(({ id }) => id === claim.taskId);
   if (input.startImmediately !== true || task.status !== 'todo') return { ...result, claim, taskStarted: false };
