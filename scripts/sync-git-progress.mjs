@@ -10,10 +10,10 @@
 //   - 指定进度: "T-3 60%" / "[T-3: 60%]" / "T-3 progress 60"
 //   - 仅提及任务(如 "feat(T-3): xxx"): 若为 todo 则自动转为 doing、填 actualStart、progress 设为 મેં(默认至少 10)
 
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { parseFrontMatter, parseScalar, stripYamlComment, validate } from './validate-plan.mjs';
 import { readClaims, reconcileDoneClaims } from '../server/claims.mjs';
 import { atomicReplaceFile, PlanLockError, revisionOf, withPlanLock } from '../server/plan-lock.mjs';
@@ -189,14 +189,52 @@ export function verifyTaskUpdates(output, tasks) {
 }
 
 /**
+ * 校验 cwd 自身是否是一个独立 Git 仓库根，阻止向上追溯父目录（如用户 home dotfiles 仓库）。
+ */
+export function isOwnGitRepo(cwd = process.cwd()) {
+  if (typeof cwd !== 'string' || !cwd || !existsSync(cwd)) return false;
+  let targetRoot;
+  try {
+    targetRoot = realpathSync(resolve(cwd));
+  } catch {
+    return false;
+  }
+  const ceiling = dirname(targetRoot);
+  const env = ceiling && ceiling !== targetRoot
+    ? { ...process.env, GIT_CEILING_DIRECTORIES: ceiling }
+    : { ...process.env };
+  try {
+    const raw = execFileSync('git', ['rev-parse', '--show-toplevel'], {
+      cwd: targetRoot,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+      env,
+    }).trim();
+    if (!raw) return false;
+    const gitTop = realpathSync(resolve(raw));
+    return process.platform === 'win32'
+      ? gitTop.toLowerCase() === targetRoot.toLowerCase()
+      : gitTop === targetRoot;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * 读取仓库的 git log,返回按时间从旧到新排列的提交列表
  */
 export function readGitCommits(cwd = process.cwd(), limit = 200) {
+  if (!isOwnGitRepo(cwd)) return [];
   try {
+    const targetRoot = realpathSync(resolve(cwd));
+    const ceiling = dirname(targetRoot);
+    const env = ceiling && ceiling !== targetRoot
+      ? { ...process.env, GIT_CEILING_DIRECTORIES: ceiling }
+      : { ...process.env };
     const raw = execFileSync(
       'git',
       ['log', `-n`, String(limit), '--reverse', '--date=short', '--pretty=format:%h%x09%ad%x09%s%x09%b%x1e'],
-      { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }
+      { cwd: targetRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], env }
     );
     return raw
       .split('\x1e')

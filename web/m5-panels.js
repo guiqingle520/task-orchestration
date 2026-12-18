@@ -61,7 +61,7 @@ export function installM5Panels({ getLive, apiUrl, refresh, downloadFile, rerend
     if (!active(state) || !state.capacity?.metrics) return;
     const m = state.capacity.metrics;
     $('capacityMetrics').innerHTML = `<div class="m5-metrics">
-      <div>故事点 <b>${num(m.completedStoryPoints)} / ${num(m.totalStoryPoints)}</b></div>
+      <div class="cap-story-points">故事点 <b>${num(m.completedStoryPoints)} / ${num(m.totalStoryPoints)}</b></div>
       <div>总预估 <b>${num(m.totalEstimateHours)} 小时</b></div>
       <div>实际填报 <b>${num(m.reportedActualHours)} 小时</b></div>
       <div>实际推算 <b>${num(m.inferredActualHours)} 小时</b></div>
@@ -204,7 +204,7 @@ export function installM5Panels({ getLive, apiUrl, refresh, downloadFile, rerend
     }
     rowsEl.innerHTML = filtered.map(({ id, title }) =>
       `<tr data-capacity-id="${esc(id)}"><th scope="row">${esc(id)} · ${esc(title)}</th>${capacityFields.map((field) =>
-        `<td><input type="number" min="0" step="any" data-capacity-field="${field}" aria-label="${esc(id)} ${capacityLabels[field]}"
+        `<td${field === 'storyPoints' ? ' class="cap-story-points"' : ''}><input type="number" min="0" step="any" data-capacity-field="${field}" aria-label="${esc(id)} ${capacityLabels[field]}"
           value="${esc(edit.taskDraft?.[id]?.[field] ?? '')}"></td>`).join('')}</tr>`).join('');
   }
 

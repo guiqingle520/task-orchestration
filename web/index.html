@@ -46,6 +46,10 @@
         <label class="date-control"><span>统计日</span><input type="date" id="today"></label>
         <button id="reset" title="恢复为真实今天">重置</button>
         <label class="planner-toggle" id="plannerToggle" title="开启后可新建/拆分任务、拖拽调整排期并记录变更原因"><input type="checkbox" id="plannerMode"> 规划模式</label>
+        <div class="seg workspace-mode-switch" id="workspaceModeSwitch" role="group" aria-label="切换工作模式">
+          <button type="button" id="modeBusinessBtn" data-workspace-mode="business" aria-pressed="false" title="精简研发技术控件，专注业务排期与里程碑管理">业务规划</button>
+          <button type="button" id="modeDevBtn" data-workspace-mode="dev" class="on" aria-pressed="true" title="展示 Git 同步、认领锁、故事点与智能体协同功能">研发协同</button>
+        </div>
         <button id="syncGit" title="扫描 git commit 历史中的任务 ID 并同步进度">同步 Git</button>
         <button type="button" id="archiveBtn" title="归档早期已完成里程碑或浏览历史归档">历史归档 <span id="archiveBtnBadge" class="archive-btn-badge" hidden></span></button>
         <button type="button" id="decisionHudBtn" class="decision-hud-btn" title="AI 等待人类决策队列 (HITL)" aria-haspopup="dialog" aria-controls="decisionDialog">
@@ -91,6 +95,32 @@
       </section>
       <div id="singleProjectView">
       <div id="errors" class="errors" hidden></div>
+      <div id="orphanProjectsBanner" class="orphan-projects-banner" role="status" hidden></div>
+      <section id="emptyOnboarding" class="card empty-onboarding" aria-labelledby="emptyOnboardingTitle" hidden>
+        <div class="empty-onboarding-head">
+          <h2 id="emptyOnboardingTitle">开始你的项目计划</h2>
+          <p class="empty">当前工作区尚未创建计划文件，选择以下任一方式快速起盘：</p>
+        </div>
+        <div class="onboarding-grid">
+          <button type="button" id="onboardBlankBtn" class="onboarding-card" data-onboard-action="blank">
+            <strong>从空白规划表开始</strong>
+            <span>只需输入项目名称，立即创建带示例阶段与任务的本机托管计划。</span>
+          </button>
+          <button type="button" id="onboardImportBtn" class="onboarding-card" data-onboard-action="import">
+            <strong>导入 Excel / CSV 排期</strong>
+            <span>支持 .xlsx、.csv 与表格粘贴，自动映射列并生成项目时间线。</span>
+          </button>
+          <button type="button" id="onboardOutlineBtn" class="onboarding-card" data-onboard-action="outline">
+            <strong>粘贴会议纪要 / 大纲</strong>
+            <span>直接粘贴项目讨论大纲或清单，自动识别阶段、负责人与工期。</span>
+          </button>
+          <button type="button" id="onboardLinkBtn" class="onboarding-card" data-onboard-action="link">
+            <strong>关联已有本地目录</strong>
+            <span>选择已有代码仓库或含 plan/plan.md 的项目文件夹加入工作区。</span>
+          </button>
+        </div>
+        <p id="onboardingActionNotice" class="empty onboarding-notice" role="status" hidden></p>
+      </section>
       <p id="taskLinkNotice" class="task-link-notice" role="status" hidden></p>
       <div id="tmBanner" class="tm-banner" hidden>
         <span>正在以历史只读模式回放 Git 计划切片：<strong id="tmBannerCommit"></strong></span>
@@ -253,7 +283,7 @@
           <div id="load"></div>
         </section>
         <section class="card" id="capacityCard" data-views="capacity">
-          <div class="card-head"><h2>工时与预估核算</h2><button type="button" class="btn-sm" id="configCapacityBtn">配置日历 / 工时</button></div>
+          <div class="card-head"><h2 id="capacityCardTitle">工时与预估核算</h2><button type="button" class="btn-sm" id="configCapacityBtn">配置日历 / 工时</button></div>
           <div id="capacityMetrics" aria-live="polite"></div>
         </section>
         <section class="card m9-live-card" id="claimsLiveCard" data-views="capacity" aria-labelledby="claimsLiveTitle">
@@ -449,27 +479,41 @@
   </form>
 </dialog>
 
-<dialog id="projectDialog" class="task-dialog">
-  <form id="projectForm">
-    <h2>注册本地项目工作区</h2>
-    <label>项目代号 <input id="projIdInput" type="text" pattern="[a-zA-Z0-9_\-]{1,80}" maxlength="80" placeholder="默认取文件夹名，可自定义"></label>
-    <label>显示名称 <input id="projNameInput" type="text" maxlength="100" placeholder="默认取计划项目名，可自定义"></label>
-    <div class="input-with-action">
-      <label for="projRootInput">仓库绝对路径</label>
-      <div class="input-action-row">
-        <input id="projRootInput" type="text" placeholder="如 D:/dev/payment-service" required>
-        <button type="button" id="pickProjectDirBtn">选择文件夹</button>
-      </div>
-    </div>
-    <p id="projectMessage" role="status"></p>
-    <label id="projectPreview" hidden>默认计划预览
-      <textarea id="projectTemplate" rows="9" readonly></textarea>
-    </label>
+<dialog id="projectDialog" class="task-dialog project-wizard-dialog" aria-labelledby="projectDialogTitle">
+  <h2 id="projectDialogTitle">新建或添加项目</h2>
+  <form id="managedProjectForm" class="managed-project-form">
+    <p class="empty">新建本机托管计划：只需填写项目名称，计划保存在本机托管目录，无需选择代码文件夹。</p>
+    <label>项目名称 <input id="managedProjectName" type="text" maxlength="100" placeholder="如 2027 年度产品发布计划" required></label>
+    <label>计划开始日期（可选） <input id="managedProjectStart" type="date"></label>
+    <p id="managedProjectMessage" role="status"></p>
     <div class="dialog-actions">
-      <button type="button" id="closeProject">取消</button>
-      <button type="submit" id="registerProject">检查并注册</button>
+      <button type="submit" id="createManagedBtn">立即创建托管计划</button>
     </div>
   </form>
+  <details id="projectLinkFolderDetails" class="project-advanced-details">
+    <summary>高级：关联本地已有文件夹</summary>
+    <form id="projectForm">
+      <label>项目代号 <input id="projIdInput" type="text" pattern="[a-zA-Z0-9_\-]{1,80}" maxlength="80" placeholder="默认取文件夹名，可自定义"></label>
+      <label>显示名称 <input id="projNameInput" type="text" maxlength="100" placeholder="默认取计划项目名，可自定义"></label>
+      <div class="input-with-action">
+        <label for="projRootInput">仓库绝对路径</label>
+        <div class="input-action-row">
+          <input id="projRootInput" type="text" placeholder="如 D:/dev/payment-service" required>
+          <button type="button" id="pickProjectDirBtn">选择文件夹</button>
+        </div>
+      </div>
+      <p id="projectMessage" role="status"></p>
+      <label id="projectPreview" hidden>默认计划预览
+        <textarea id="projectTemplate" rows="9" readonly></textarea>
+      </label>
+      <div class="dialog-actions">
+        <button type="submit" id="registerProject">检查并注册</button>
+      </div>
+    </form>
+  </details>
+  <div class="dialog-actions project-dialog-footer">
+    <button type="button" id="closeProject">取消</button>
+  </div>
 </dialog>
 
 <dialog id="webhookDialog" class="task-dialog webhook-dialog">
@@ -601,7 +645,7 @@
       <label class="cap-open-filter"><input type="checkbox" id="capacityOnlyOpen"> 仅显示未完成</label>
       <span id="capacityTaskCount" class="empty" role="status"></span>
     </div>
-    <div class="m5-table-scroll"><table class="load"><thead><tr><th>任务</th><th>故事点 <span class="cal-help-badge" title="衡量任务相对复杂度与工作量的分值（非小时数）；留空默认按 1 有效工作日 = 1 点推算，填 0 保留为 0">?</span></th><th>预估工时</th><th>实际工时</th></tr></thead><tbody id="capacityTaskRows"></tbody></table></div>
+    <div class="m5-table-scroll"><table class="load"><thead><tr><th>任务</th><th id="capacityStoryPointsTh" class="cap-story-points">故事点 <span class="cal-help-badge" title="衡量任务相对复杂度与工作量的分值（非小时数）；留空默认按 1 有效工作日 = 1 点推算，填 0 保留为 0">?</span></th><th>预估工时</th><th>实际工时</th></tr></thead><tbody id="capacityTaskRows"></tbody></table></div>
     <p id="capacityDialogStatus" role="status"></p>
     <div class="dialog-actions"><button type="button" data-close-m5="capacityDialog">取消</button><button type="submit" id="capacitySave">保存配置</button></div>
   </form>

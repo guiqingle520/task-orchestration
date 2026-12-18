@@ -7,18 +7,31 @@ export function bindProjectWizard($, onRegistered) {
   const pick = $('pickProjectDirBtn');
   const id = $('projIdInput');
   const name = $('projNameInput');
+  const advancedDetails = $('projectLinkFolderDetails');
+  const managedForm = $('managedProjectForm');
+  const managedName = $('managedProjectName');
+  const managedStart = $('managedProjectStart');
+  const managedSubmit = $('createManagedBtn');
+  const managedMessage = $('managedProjectMessage');
   let request = 0, pendingPreview = null, saving = false;
   let suggestedId = '', suggestedName = '';
 
+  function todayIso() {
+    const now = new Date();
+    return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  }
+
   function clearPreview() {
     pendingPreview = null;
-    preview.hidden = true;
-    $('projectTemplate').value = '';
-    submit.textContent = '检查并注册';
-    message.textContent = '';
+    if (preview) preview.hidden = true;
+    if ($('projectTemplate')) $('projectTemplate').value = '';
+    if (submit) submit.textContent = '检查并注册';
+    if (message) message.textContent = '';
   }
   function lock(busy) {
-    for (const field of [path, id, name, submit, pick]) field.disabled = busy;
+    for (const field of [path, id, name, submit, pick, managedName, managedStart, managedSubmit]) {
+      if (field) field.disabled = busy;
+    }
   }
   async function post(url, body) {
     const response = await fetch(url, {
@@ -29,10 +42,44 @@ export function bindProjectWizard($, onRegistered) {
     if (!response.ok) throw new Error(result.message || '请求失败，请重试');
     return result;
   }
+  async function createManagedProject() {
+    const current = ++request;
+    const projectName = managedName?.value.trim() || '';
+    if (!projectName) {
+      if (managedMessage) managedMessage.textContent = '请填写项目名称';
+      managedName?.focus?.();
+      return;
+    }
+    lock(true);
+    saving = true;
+    if ($('closeProject')) $('closeProject').disabled = true;
+    if (managedMessage) managedMessage.textContent = '正在创建本机托管计划…';
+    try {
+      const startDate = managedStart?.value.trim() || undefined;
+      const result = await post('/api/projects/create-managed', {
+        name: projectName,
+        starter: 'blank',
+        ...(startDate ? { startDate } : {}),
+      });
+      if (request !== current) return;
+      dialog?.close?.();
+      await onRegistered(result.project);
+    } catch (err) {
+      if (request === current && managedMessage) {
+        managedMessage.textContent = err.message || '创建失败，请重试';
+      }
+    } finally {
+      if (request === current) {
+        saving = false;
+        if ($('closeProject')) $('closeProject').disabled = false;
+        lock(false);
+      }
+    }
+  }
   async function checkAndRegister(usePicker) {
     const current = ++request;
     lock(true);
-    message.textContent = '';
+    if (message) message.textContent = '';
     try {
       if (usePicker) {
         const choice = await post('/api/projects/pick-directory', { initialPath: path.value.trim() });
@@ -42,7 +89,7 @@ export function bindProjectWizard($, onRegistered) {
       }
       const repoRoot = path.value.trim();
       if (!pendingPreview) {
-        message.textContent = '正在检查 plan/plan.md…';
+        if (message) message.textContent = '正在检查 plan/plan.md…';
         const info = await post('/api/projects/preflight', { repoRoot });
         if (request !== current || !dialog.open) return;
         if (info.state === 'invalid') throw new Error(info.message);
@@ -71,32 +118,60 @@ export function bindProjectWizard($, onRegistered) {
     } catch (err) {
       if (request === current) {
         clearPreview();
-        message.textContent = err.message || '无法连接服务，请重试';
+        if (message) message.textContent = err.message || '无法连接服务，请重试';
       }
     } finally {
       if (request === current) {
         saving = false;
-        $('closeProject').disabled = false;
+        if ($('closeProject')) $('closeProject').disabled = false;
         lock(false);
       }
     }
   }
-  $('addProjectBtn').addEventListener('click', () => {
+  function openDialog({ linkFolder = false } = {}) {
     request++;
     saving = false;
-    suggestedId = suggestedName = id.value = name.value = path.value = '';
+    suggestedId = suggestedName = '';
+    if (id) id.value = '';
+    if (name) name.value = '';
+    if (path) path.value = '';
+    if (managedName) managedName.value = '';
+    if (managedStart) managedStart.value = todayIso();
+    if (managedMessage) managedMessage.textContent = '';
     clearPreview();
     lock(false);
-    $('closeProject').disabled = false;
-    dialog.showModal();
-    void post('/api/projects/pick-directory', { warmup: true }).catch(() => {});
+    if ($('closeProject')) $('closeProject').disabled = false;
+    if (advancedDetails) advancedDetails.open = Boolean(linkFolder);
+    dialog?.showModal?.();
+    if (linkFolder) {
+      path?.focus?.();
+      void post('/api/projects/pick-directory', { warmup: true }).catch(() => {});
+    } else {
+      managedName?.focus?.();
+    }
+  }
+
+  $('addProjectBtn')?.addEventListener('click', () => openDialog({ linkFolder: false }));
+  advancedDetails?.addEventListener('toggle', () => {
+    if (advancedDetails.open) {
+      void post('/api/projects/pick-directory', { warmup: true }).catch(() => {});
+    }
   });
-  path.addEventListener('input', clearPreview);
-  pick.addEventListener('click', () => checkAndRegister(true));
-  $('projectForm').addEventListener('submit', event => {
+  managedForm?.addEventListener('submit', (event) => {
     event.preventDefault();
-    if (!submit.disabled) return checkAndRegister(false);
+    if (!managedSubmit?.disabled) return createManagedProject();
   });
-  $('closeProject').addEventListener('click', () => dialog.close());
-  dialog.addEventListener('cancel', event => { if (saving) event.preventDefault(); });
+  path?.addEventListener('input', clearPreview);
+  pick?.addEventListener('click', () => checkAndRegister(true));
+  $('projectForm')?.addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (!submit?.disabled) return checkAndRegister(false);
+  });
+  $('closeProject')?.addEventListener('click', () => dialog?.close?.());
+  dialog?.addEventListener('cancel', (event) => { if (saving) event.preventDefault(); });
+
+  return {
+    openManaged: () => openDialog({ linkFolder: false }),
+    openLinkFolder: () => openDialog({ linkFolder: true }),
+  };
 }
