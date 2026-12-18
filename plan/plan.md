@@ -393,10 +393,10 @@ tasks:
     start: 2026-12-23
     end: 2026-12-25
     deps: [T-151, T-152]
-    status: doing
-    progress: 10
+    status: done
+    progress: 100
     actualStart: 2026-12-18
-    actualEnd: null
+    actualEnd: 2026-12-18
   - id: T-155
     title: 实现后台版本检查、同源更新状态接口与顶栏提示徽章并补双语与单测
     owner: antigravity
@@ -528,3 +528,5 @@ tasks:
 变更记录:2026-12-18 codex 完成 T-152（commit e3417c6）并合流至业务时间线：扩展 web/analysis.js 工作日历纯函数与 createWorkingDayCalendar，新增 web/plan-draft.js 草稿三方合并与 50 步撤销状态机及 tests/wbs-draft.test.mjs（12 项新测试），全量 219 项测试与 plan:check 通过。
 
 变更记录:2026-12-18 antigravity 完成 T-151（commit c5b95c1）并合流至业务时间线（routes-m32.mjs 路由骨架、resolveManagedRoot 与锁、空态引导、业务规划模式与 tests/managed-workspace.test.mjs），第 1 波全部合流通过全量测试；同步启动第 2 波双窗口并行开发：T-153（antigravity）与 T-154（codex）。
+
+变更记录:2026-12-18 codex 完成 T-154（commit 0b41051）并合流至业务时间线：新增 web/wbs-table.js 实现 [规划表|甘特图|看板] 三视图、甘特草稿实时预览、SSE revision 过滤与三方冲突裁决、活跃认领只读保护、双语双主题与模拟 DOM 回归测试，全量 232 项测试与 plan:check 通过。
