@@ -1639,3 +1639,66 @@
   outline: 2px solid var(--acc-hi);
   outline-offset: 2px;
 }
+.dashboard #timeline.wbs-active :is(#timelineTools, #timelineStage, #gctrl, #timelineFocusPlanner, #timelineDetailJump, #kanbanNotice) {
+  display: none;
+}
+
+.dashboard :is(.wbs-draft-bar, #wbsTable)[hidden] { display: none; }
+
+.dashboard .wbs-draft-bar {
+  margin: 0 0 0.8rem;
+  padding: 0.65rem;
+  border: 1px solid var(--b);
+  border-radius: 8px;
+  background: var(--panel-2);
+  color: var(--t);
+}
+
+.dashboard .wbs-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+}
+
+.dashboard .wbs-toolbar + .wbs-toolbar { margin-top: 0.55rem; }
+.dashboard .wbs-toolbar label { display: inline-flex; align-items: center; gap: 0.35rem; }
+.dashboard .wbs-toolbar button[aria-disabled="true"] { opacity: 0.65; cursor: default; }
+.dashboard .wbs-message { margin: 0.55rem 0 0; overflow-wrap: anywhere; }
+.dashboard .wbs-table-scroll { overflow: auto; border: 1px solid var(--b); border-radius: 8px; }
+.dashboard .wbs-table { width: 100%; min-width: 72rem; border-collapse: collapse; color: var(--t); }
+.dashboard .wbs-table :is(th, td) { padding: 0.44rem; border-bottom: 1px solid var(--b); text-align: start; vertical-align: top; }
+.dashboard .wbs-table :is(thead, .wbs-stage) { background: var(--panel-2); }
+.dashboard .wbs-table :is(td, th) > :is(input, select) { max-width: 100%; }
+.dashboard .wbs-table td input[type="text"] { width: 100%; min-width: 8rem; }
+.dashboard .wbs-table td input[type="number"] { width: 5rem; }
+.dashboard .wbs-table .wbs-stage :is(input, button, span) { margin-inline-end: 0.4rem; }
+.dashboard .wbs-table .wbs-operations { white-space: nowrap; }
+.dashboard .wbs-table .wbs-deps { min-width: 9rem; margin-bottom: 0.25rem; }
+.dashboard .wbs-deps summary { cursor: pointer; overflow-wrap: anywhere; }
+.dashboard .wbs-deps-pop { padding: 0.35rem; background: var(--panel-2); border: 1px solid var(--b); }
+.dashboard .wbs-deps-pop > input { min-width: 0; width: 100%; }
+.dashboard .wbs-deps-list { max-height: 12rem; overflow: auto; }
+.dashboard .wbs-deps-list label { display: block; overflow-wrap: anywhere; }
+.dashboard .wbs-deps-list label[hidden] { display: none; }
+.dashboard :is(#wbsTable, .wbs-draft-bar) :is(input, select, button, summary):focus-visible {
+  outline: 2px solid #a5b4fc;
+  outline-offset: 2px;
+}
+.dashboard[data-theme="light"] :is(#wbsTable, .wbs-draft-bar) :is(input, select, button, summary):focus-visible {
+  outline-color: #4338ca;
+}
+.dashboard .wbs-badge, .dashboard .wbs-conflicts {
+  color: #fde68a;
+  background: #422c0c;
+  border: 1px solid #946919;
+  border-radius: 5px;
+}
+.dashboard[data-theme="light"] :is(.wbs-badge, .wbs-conflicts) {
+  color: #713f12;
+  background: #fff7df;
+  border-color: #a76e17;
+}
+.dashboard .wbs-badge { display: block; margin-top: 0.25rem; padding: 0.15rem 0.3rem; overflow-wrap: anywhere; }
+.dashboard .wbs-conflicts { margin-top: 0.55rem; padding: 0.5rem; overflow-wrap: anywhere; }
+.dashboard .wbs-conflicts li { margin-block: 0.35rem; }

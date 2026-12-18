@@ -6,6 +6,8 @@ import {
 } from '../web/analysis.js';
 import { findNewDependencyConflicts, fromDay, toDay } from '../web/metrics.js';
 import { createPlanDraftStore, rebasePlanDraft } from '../web/plan-draft.js';
+import { installWbsTable, renderWbsTable, syncWbsRevision } from '../web/wbs-table.js';
+import { getLocale, setLocale, t } from '../web/i18n.js';
 
 const config = {
   holidays: ['2026-12-19', '2026-12-21'],
@@ -19,6 +21,155 @@ const task = (n, fields = {}) => ({
 });
 const plan = (...tasks) => ({ project: 'WBS', milestones: [{ id: 'M1', name: 'First', due: '2026-12-31' }], tasks });
 const getTask = (store, id) => store.present.tasks.find((item) => item.id === id);
+
+function controller(store, options = {}) {
+  const makeNode = () => ({
+    innerHTML: '', handlers: {}, addEventListener(event, handler) { this.handlers[event] = handler; },
+  });
+  const table = makeNode();
+  const bar = makeNode();
+  const state = { store, visible: true, projectId: 'ui', mode: 'business', claims: {}, claimsReady: true, ...options };
+  const view = installWbsTable({
+    table, bar, today: () => '2026-12-18', getState: () => state, onChange: () => store.persist(),
+    onSave: (payload) => { state.saved = payload; return true; },
+    onRecover: () => { state.recovering = false; store.restore(); },
+    onDiscard: () => { state.recovering = false; store.clearPersisted(); },
+  });
+  const target = (dataset, { id = null, stage = null, ...props } = {}) => ({
+    dataset, ...props,
+    closest(selector) {
+      if (selector === '[data-wbs-task]' && id) return { dataset: { wbsTask: id } };
+      if (selector === '[data-wbs-stage]' && stage) return { dataset: { wbsStage: stage } };
+      if (selector === '[data-wbs-action]' && dataset.wbsAction) return this;
+      return null;
+    },
+  });
+  view.render();
+  return { state, table, bar, view, target };
+}
+
+test('WBS renders stage groups in order and edits dates, duration, status and progress', () => {
+  const initial = plan(task(1, { milestone: 'M2' }), task(2));
+  initial.milestones.push({ id: 'M2', name: 'Second', due: '2026-12-28' });
+  const store = createPlanDraftStore({ plan: initial, calendarConfig: config });
+  const { table, target } = controller(store, { calendarConfig: config });
+  assert.match(table.innerHTML, /First[\s\S]*T-2[\s\S]*Second[\s\S]*data-wbs-task="T-1"/);
+  for (const [field, value] of [['durationDays', '2'], ['start', '2026-12-20']]) {
+    table.handlers.change({ target: target({ wbsField: field }, { id: 'T-1', value }) });
+  }
+  assert.equal(getTask(store, 'T-1').end, '2026-12-22');
+  table.handlers.change({ target: target({ wbsField: 'end' }, { id: 'T-1', value: '2026-12-23' }) });
+  table.handlers.change({ target: target({ wbsField: 'progress' }, { id: 'T-1', value: '100' }) });
+  assert.equal(getTask(store, 'T-1').end, '2026-12-23');
+  assert.deepEqual([getTask(store, 'T-1').status, getTask(store, 'T-1').actualEnd], ['done', '2026-12-18']);
+  table.handlers.click({ target: target({ wbsAction: 'toggle' }, { stage: 'M2' }) });
+  assert.doesNotMatch(table.innerHTML, /data-wbs-task="T-1"/);
+});
+
+test('WBS Enter inserts a task at the end of its stage and requests title focus', () => {
+  const store = createPlanDraftStore({ plan: plan(task(1), task(2)) });
+  const { table, target } = controller(store);
+  const focused = [];
+  table.querySelectorAll = (selector) => selector === '[data-wbs-task]' ? [{
+    dataset: { wbsTask: 'T-3' },
+    querySelector: () => ({ focus: () => focused.push('focus'), select: () => focused.push('select') }),
+  }] : [];
+  table.handlers.keydown({
+    key: 'Enter', target: target({ wbsField: 'title' }, { id: 'T-1', value: 'Edited title' }),
+    preventDefault: () => focused.push('preventDefault'),
+  });
+  assert.deepEqual(store.present.tasks.map(({ id }) => id), ['T-1', 'T-2', 'T-3']);
+  assert.equal(getTask(store, 'T-1').title, 'Edited title');
+  assert.deepEqual(focused, ['preventDefault', 'focus', 'select']);
+});
+
+test('WBS dependency picker toggles dependencies and links the previous stage sibling', () => {
+  const store = createPlanDraftStore({ plan: plan(task(1), task(2), task(3)) });
+  const { table, target, view, bar } = controller(store);
+  assert.match(table.innerHTML, /data-wbs-search/);
+  const toggle = (id, value, checked) => table.handlers.change({ target: target({ wbsDep: '' }, { id, value, checked }) });
+  toggle('T-3', 'T-1', true);
+  table.handlers.click({ target: target({ wbsAction: 'previous' }, { id: 'T-3' }) });
+  assert.deepEqual(getTask(store, 'T-3').deps, ['T-1', 'T-2']);
+  toggle('T-3', 'T-1', false);
+  assert.deepEqual(getTask(store, 'T-3').deps, ['T-2']);
+  toggle('T-2', 'T-3', true);
+  view.render();
+  assert.match(bar.innerHTML, /任务存在循环依赖|Tasks contain a dependency cycle/);
+  assert.deepEqual(getTask(store, 'T-2').deps, []);
+});
+
+test('WBS disables active rows and rejects synthetic edits and indirect dependency deletion', () => {
+  const store = createPlanDraftStore({ plan: plan(task(1), task(2, { deps: ['T-1'] })) });
+  const { table, bar, target } = controller(store, { claims: { 'T-2': { claimState: 'active', actor: '<b>Agent</b>' } } });
+  const row = table.innerHTML.match(/data-wbs-task="T-2"[\s\S]*?<\/tr>/)[0];
+  assert.match(row, /&lt;b&gt;Agent&lt;\/b&gt;/);
+  assert.doesNotMatch(row, /data-wbs-dep|<b>Agent/);
+  assert.equal((row.match(/ disabled/g) || []).length, 10);
+  table.handlers.change({ target: target({ wbsField: 'title' }, { id: 'T-2', value: 'Ignored' }) });
+  table.handlers.click({ target: target({ wbsAction: 'delete-task' }, { id: 'T-1' }) });
+  assert.equal(getTask(store, 'T-2').title, 'Task 2');
+  assert.ok(getTask(store, 'T-1'));
+  assert.match(bar.innerHTML, /活跃认领任务仍依赖此任务|An actively claimed task depends on this task/);
+});
+
+test('WBS revision handling leaves the same-revision draft untouched and allows both conflict decisions', () => {
+  const base = plan(task(1), task(2));
+  const store = createPlanDraftStore({ plan: base, revision: 'r1' });
+  store.updateTaskFields('T-1', { title: 'Local title', owner: 'Local owner' });
+  const present = store.present;
+  const latest = plan(task(1, { title: 'Remote title', owner: 'Remote owner' }), task(2, { title: 'Independent edit' }));
+  assert.equal(syncWbsRevision(store, latest, 'r1'), null);
+  assert.equal(store.present, present);
+  assert.equal(syncWbsRevision(store, latest, 'r2').conflicts.length, 2);
+  const { bar, target } = controller(store);
+  assert.match(bar.innerHTML, /data-wbs-action="ours"/);
+  assert.match(bar.innerHTML, /data-wbs-action="theirs"/);
+  bar.handlers.click({ target: target({ wbsAction: 'ours', wbsConflict: '0' }) });
+  bar.handlers.click({ target: target({ wbsAction: 'theirs', wbsConflict: '0' }) });
+  assert.equal(getTask(store, 'T-1').title, 'Local title');
+  assert.equal(getTask(store, 'T-1').owner, 'Remote owner');
+  assert.equal(getTask(store, 'T-2').title, 'Independent edit');
+  assert.equal(store.getConflicts().length, 0);
+});
+
+test('WBS restores the matching persisted draft and saves business mode without a manual reason', async () => {
+  const cache = new Map();
+  const storage = { getItem: (key) => cache.get(key), setItem: (key, value) => cache.set(key, value), removeItem: (key) => cache.delete(key) };
+  const makeStore = (revision, projectId = 'blue') => createPlanDraftStore({ plan: plan(task(1)), revision, projectId, storage });
+  const first = makeStore('one');
+  const { table, target } = controller(first);
+  table.handlers.change({ target: target({ wbsField: 'title' }, { id: 'T-1', value: 'Persisted title' }) });
+  assert.equal(makeStore('two').hasPersisted(), false);
+  assert.equal(makeStore('one', 'red').hasPersisted(), false);
+  const reopened = makeStore('one');
+  const { bar, state } = controller(reopened, { recovering: reopened.hasPersisted() });
+  await bar.handlers.click({ target: target({ wbsAction: 'recover' }) });
+  await bar.handlers.click({ target: target({ wbsAction: 'save' }) });
+  assert.equal(state.saved.tasks[0].title, 'Persisted title');
+  assert.equal(state.saved.expectedRevision, 'one');
+  assert.match(state.saved.reason, /规划表批量保存/);
+  assert.equal(Object.hasOwn(state.saved, 'forceOverrideClaims'), false);
+});
+
+test('WBS controls round-trip between languages while escaped task data stays literal', () => {
+  const previous = getLocale();
+  const store = createPlanDraftStore({ plan: plan(task(1, { title: '<script>alert(1)</script>', owner: '<img onerror="alert(1)">' }), task(2)) });
+  try {
+    setLocale('en');
+    const { bar } = controller(store);
+    const rows = renderWbsTable({ store, owners: ['<img onerror="alert(1)">'] });
+    assert.doesNotMatch(bar.innerHTML + rows, /[\u4e00-\u9fff]|<script>|<img /);
+    assert.match(rows, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+    assert.match(rows, /&lt;img onerror=&quot;alert\(1\)&quot;&gt;/);
+    assert.equal(t('规划表'), 'Planning Table');
+    setLocale('zh');
+    assert.match(renderWbsTable({ store }), /工期（工作日）/);
+    assert.equal(t('规划表'), '规划表');
+  } finally {
+    setLocale(previous);
+  }
+});
 
 test('working-day calendar honors holidays, make-up days, and inclusive duration', () => {
   const calendar = createWorkingDayCalendar(config);

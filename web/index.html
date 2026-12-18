@@ -146,6 +146,7 @@
             <div><h2 id="timeline-title">计划时间线</h2><p id="timelineRange"></p></div>
             <div class="timeline-heading-actions">
               <div class="seg timeline-mode-switch" id="timelineModeSwitch" role="group" aria-label="切换时间线视图">
+                <button type="button" data-timeline-mode="wbs" aria-pressed="false">规划表</button>
                 <button type="button" data-timeline-mode="gantt" class="on" aria-pressed="true">甘特图</button>
                 <button type="button" data-timeline-mode="kanban" aria-pressed="false">看板</button>
               </div>
@@ -214,6 +215,8 @@
               </div>
             </details>
           </div>
+          <div id="wbsDraftBar" class="wbs-draft-bar" data-i18n-skip="true" hidden></div>
+          <div id="wbsTable" data-i18n-skip="true" hidden></div>
           <div id="timelineStage" class="timeline-stage">
             <div class="timeline-main">
               <div id="gantt"></div>

@@ -24,6 +24,8 @@ test('M4 frontend renders burndown, planner mode, project switcher, and webhook 
       className: '',
       scrollLeft: 0,
       clientWidth: 600,
+      classList: { toggle() {}, add() {}, remove() {}, contains: () => false },
+      setAttribute() {},
       listeners,
       addEventListener(type, fn) { (listeners[type] ||= []).push(fn); },
       dispatch(type, ev = { preventDefault() {}, target: { closest: () => null } }) {
@@ -48,9 +50,10 @@ test('M4 frontend renders burndown, planner mode, project switcher, and webhook 
   globalThis.setInterval = () => 0;
 
   const sseUrls = [];
+  let stream;
   globalThis.EventSource = class {
-    constructor(url) { sseUrls.push(url); }
-    addEventListener() {}
+    constructor(url) { sseUrls.push(url); stream = this; this.handlers = {}; }
+    addEventListener(type, fn) { this.handlers[type] = fn; }
     close() {}
   };
 
@@ -66,7 +69,7 @@ test('M4 frontend renders burndown, planner mode, project switcher, and webhook 
     ],
   };
 
-  let defaultPlan = samplePlan, revision = 'rev-1', pendingSecond;
+  let defaultPlan = samplePlan, revision = 'rev-1', pendingSecond, claims;
   const calls = [];
   globalThis.fetch = async (url, opts = {}) => {
     calls.push({ url, method: opts.method || 'GET', body: opts.body ? JSON.parse(opts.body) : null });
@@ -79,6 +82,7 @@ test('M4 frontend renders burndown, planner mode, project switcher, and webhook 
       return { ok: true, json: async () => ({ data: defaultPlan, revision, commits: {}, errors: [] }) };
     }
     if (url === '/api/webhooks') return { ok: true, json: async () => ({ channels: [{ id: 'ch-1', name: '群机器人', type: 'generic', enabled: true, projects: ['default'] }] }) };
+    if (claims && url.startsWith('/api/claims')) return { ok: true, json: async () => ({ claims }) };
     if (url === '/api/projects') {
       return {
         ok: true,
@@ -209,4 +213,52 @@ test('M4 frontend renders burndown, planner mode, project switcher, and webhook 
   assert.doesNotMatch(elements.get('webhookList').innerHTML, /data-wh-project value="second" checked/);
   await elements.get('pushRisksBtn').dispatch('click');
   assert.match(elements.get('webhookStatus').textContent, /推送完成：成功 1\/1/);
+
+  // T-154: revision-only rebase, sidecar refresh, Gantt draft preview and save conflict recovery.
+  const settle = () => new Promise((resolve) => setImmediate(resolve));
+  const chooseMode = (timelineMode) => elements.get('timelineModeSwitch').dispatch('click', {
+    target: { closest: () => ({ dataset: { timelineMode } }) },
+  });
+  const table = elements.get('wbsTable');
+  const draftBar = elements.get('wbsDraftBar');
+  const editTitle = (value) => table.dispatch('change', {
+    target: { dataset: { wbsField: 'title' }, value, closest: (selector) => selector === '[data-wbs-task]'
+      ? { dataset: { wbsTask: 'T-1' } } : null },
+  });
+  const draftAction = (wbsAction, wbsConflict) => draftBar.dispatch('click', {
+    target: { closest: () => ({ dataset: { wbsAction, wbsConflict } }) },
+  });
+  claims = {};
+  stream.handlers['plan-change']({ data: 'changed' });
+  await settle();
+  await chooseMode('wbs');
+  await editTitle('Local WBS title');
+  claims = { 'T-18': { state: 'active', actor: 'Agent WBS', taskId: 'T-18', ttlMinutes: 60, leaseId: 'lease-wbs' } };
+  stream.handlers['plan-change']({ data: 'changed' });
+  await settle();
+  assert.match(table.innerHTML, /Local WBS title/);
+  assert.match(table.innerHTML, /认领只读 · Agent WBS/);
+  assert.doesNotMatch(draftBar.innerHTML, /草稿冲突/);
+  await chooseMode('gantt');
+  assert.match(elements.get('gantt').innerHTML, /Local WBS title/);
+  assert.doesNotMatch(elements.get('gantt').innerHTML, /data-plan-drag/);
+  await chooseMode('wbs');
+
+  defaultPlan.tasks[0].title = 'Remote WBS title';
+  revision = 'rev-3';
+  stream.handlers['plan-change']({ data: 'changed' });
+  await settle();
+  assert.match(draftBar.innerHTML, /草稿冲突[\s\S]*Local WBS title[\s\S]*Remote WBS title/);
+  await draftAction('ours', '0');
+  assert.doesNotMatch(draftBar.innerHTML, /草稿冲突/);
+  defaultPlan.tasks[0].title = 'Newer WBS title';
+  revision = 'rev-4';
+  await elements.get('modeBusinessBtn').dispatch('click');
+  await draftAction('save');
+  assert.match(draftBar.innerHTML, /草稿冲突[\s\S]*Newer WBS title/);
+  const wbsSave = calls.filter((call) => call.url.startsWith('/api/plan/save')).at(-1);
+  assert.equal(wbsSave.body.expectedRevision, 'rev-3');
+  assert.equal(wbsSave.body.tasks[0].title, 'Local WBS title');
+  assert.match(wbsSave.body.reason, /规划表批量保存/);
+  assert.equal(Object.hasOwn(wbsSave.body, 'forceOverrideClaims'), false);
 });
