@@ -371,10 +371,10 @@ tasks:
     start: 2026-12-21
     end: 2026-12-22
     deps: []
-    status: doing
-    progress: 10
+    status: done
+    progress: 100
     actualStart: 2026-12-18
-    actualEnd: null
+    actualEnd: 2026-12-18
   - id: T-153
     title: 实现零依赖异步 .xlsx 原文件解析引擎与工作线程护栏并补安全单测
     owner: antigravity
@@ -524,3 +524,5 @@ tasks:
 变更记录:2026-12-18 planner 吸收顶级架构师-泽明 M32 架构复核意见（3 Blocker / 24 Major / 7 Minor），升级 docs/M32_DESIGN.md 至 V2，拆细 M32 为 T-151 ~ T-159（剥离纯状态机 T-152、拆分低风险更新检查 T-155 与高风险启动器升级回退 T-157、收敛 routes-m32.mjs），跳过 2027-01-01 元旦并将 M32 交付日延至 2027-01-05 预留回归缓冲。
 
 变更记录:2026-12-18 planner 按用户确认启动 M32 双窗口并行开发（窗口 A antigravity 承接 T-151/T-153/T-155/T-157，窗口 B codex 承接 T-152/T-154/T-156），第 1 波开启 T-151 与 T-152（status: doing, progress: 10, actualStart: 2026-12-18）。
+
+变更记录:2026-12-18 codex 完成 T-152（commit e3417c6）并合流至业务时间线：扩展 web/analysis.js 工作日历纯函数与 createWorkingDayCalendar，新增 web/plan-draft.js 草稿三方合并与 50 步撤销状态机及 tests/wbs-draft.test.mjs（12 项新测试），全量 219 项测试与 plan:check 通过。
