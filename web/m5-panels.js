@@ -28,7 +28,7 @@ export function issueHttpsUrl(value) {
   }
 }
 
-export function installM5Panels({ getLive, apiUrl, refresh, downloadFile, rerenderDetail, esc }) {
+export function installM5Panels({ getLive, apiUrl, refresh, downloadFile, rerenderDetail, onCapacityConfig, esc }) {
   const $ = (id) => document.getElementById(id);
   const bind = (id, type, listener) => $(id)?.addEventListener(type, listener);
   const show = (id) => { if (!$(id).open) $(id).showModal(); };
@@ -102,6 +102,7 @@ export function installM5Panels({ getLive, apiUrl, refresh, downloadFile, rerend
     return call('/api/capacity', state).then((data) => {
       if (!active(state) || sequence !== state.capacitySequence || !data.metrics) return;
       state.capacity = data;
+      onCapacityConfig?.(state.projectId, data.config);
       renderCapacity(state);
     }).catch(() => { if (active(state) && sequence === state.capacitySequence) message('capacityMetrics', '暂时无法读取工时配置'); });
   }
@@ -580,6 +581,7 @@ export function installM5Panels({ getLive, apiUrl, refresh, downloadFile, rerend
       if (capacityEdit !== edit || !active(edit.state)) return;
       edit.state.capacitySequence++;
       edit.state.capacity = response;
+      onCapacityConfig?.(edit.state.projectId, response.config);
       renderCapacity(edit.state);
       close('capacityDialog');
     } catch (err) { if (capacityEdit === edit && active(edit.state)) message('capacityDialogStatus', err.message); }

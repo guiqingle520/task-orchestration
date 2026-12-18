@@ -165,7 +165,7 @@ export function createPlanDraftStore({
   plan, revision = null, calendarConfig = {}, archiveMeta = null, storage = null,
   projectId = 'default', maxHistory = HISTORY_LIMIT,
 }) {
-  const calendar = createWorkingDayCalendar(calendarConfig);
+  let calendar = createWorkingDayCalendar(calendarConfig);
   const limit = Number.isInteger(maxHistory) ? Math.max(0, Math.min(maxHistory, HISTORY_LIMIT)) : HISTORY_LIMIT;
   let basePlan = freeze(structuredClone(plan));
   let baseRevision = revision;
@@ -284,6 +284,10 @@ export function createPlanDraftStore({
     get present() { return current.present; },
     get canUndo() { return undoStack.length > 0; },
     get canRedo() { return redoStack.length > 0; },
+    configure({ calendarConfig, archiveMeta: archive }) {
+      calendar = createWorkingDayCalendar(calendarConfig);
+      archiveMeta = archive;
+    },
     undo() {
       if (!undoStack.length) return false;
       push(redoStack, current);
@@ -456,6 +460,9 @@ export function createPlanDraftStore({
         target.setItem(key, JSON.stringify(current));
         return true;
       });
+    },
+    hasPersisted() {
+      return withStorage((target, key) => target.getItem(key) != null);
     },
     restore() {
       return withStorage((target, key) => {

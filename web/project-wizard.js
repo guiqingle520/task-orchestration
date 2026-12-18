@@ -63,7 +63,7 @@ export function bindProjectWizard($, onRegistered) {
       });
       if (request !== current) return;
       dialog?.close?.();
-      await onRegistered(result.project);
+      await onRegistered(result.project, { blank: true });
     } catch (err) {
       if (request === current && managedMessage) {
         managedMessage.textContent = err.message || '创建失败，请重试';

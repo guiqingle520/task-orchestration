@@ -1,4 +1,6 @@
 import { bindProjectWizard } from './project-wizard.js';
+import { createPlanDraftStore } from './plan-draft.js';
+import { activeWbsClaim, draftChangeCount, installWbsTable, syncWbsRevision } from './wbs-table.js';
 import {
   canForceOverrideClaims,
   detectWorkspaceMode,
@@ -60,6 +62,12 @@ function renderMarkup(el, markup) {
 }
 
 let last = null;      // 最近一次 { data, revision, commits, m }
+let wbsDraft = null;
+let wbsProject = null;
+let wbsRecovering = false;
+let wbsBusy = false;
+let wbsNotice = '';
+let wbsCalendar;
 let selected = null;  // 选中的任务或里程碑 id
 let refreshSequence = 0;
 let projectsSequence = 0;
@@ -1022,10 +1030,24 @@ function bindEventsStream() {
   if (typeof EventSource === 'undefined') return;
   try { eventSource?.close?.(); } catch { /* 忽略 */ }
   eventSource = new EventSource(apiUrl('/api/events'));
+  let connected = false;
   eventSource.addEventListener('plan-change', (ev) => {
     if (ev?.data === 'connected') return;
     void refresh({ fromSse: true });
   });
+  if ('onopen' in eventSource) {
+    eventSource.onopen = () => {
+      if (connected) void refresh({ fromSse: true });
+      connected = true;
+    };
+    eventSource.addEventListener('update-pending', () => {
+      wbsTable?.flush();
+      if (!wbsDirty()) return;
+      wbsDraft.persist();
+      wbsNotice = '更新待安装，请先保存草稿';
+      wbsTable?.render();
+    });
+  }
 }
 
 function setPlanAvailable(available) {
@@ -1070,6 +1092,7 @@ function clearPlan() {
   if ($('kanbanStackDialog')?.open) $('kanbanStackDialog').close();
   showKanbanNotice('');
   last = null;
+  wbsTable?.render();
   resetPlanGesture();
   planConfirmation = null;
   syncGitPending = null;
@@ -1280,6 +1303,11 @@ function stopPlay() {
 }
 
 async function switchProject(projectId) {
+  wbsTable?.flush();
+  if (projectId !== wbsProject && (wbsBusy || (wbsDirty() && globalThis.confirm?.(t('有未保存的规划表变更，仍要切换项目吗？')) === false))) {
+    if ($('projectSelect')) $('projectSelect').value = last?.projectId || selectedProjectId();
+    return false;
+  }
   closeSearchPicker();
   pendingTaskLink = null;
   scrollToDeliveries = false;
@@ -1300,6 +1328,12 @@ async function switchProject(projectId) {
   if ($('emptyOnboarding')) $('emptyOnboarding').hidden = true;
   $('singleProjectView')?.classList?.remove?.('is-empty-plan');
   workspaceEpoch++;
+  wbsDraft = null;
+  wbsProject = null;
+  wbsCalendar = undefined;
+  wbsRecovering = false;
+  wbsNotice = '';
+  wbsTable?.render();
   loadedFiltersProjectId = null;
   setTaskFilters(readSavedFilters(projectId), { persist: false });
   clearPlan();
@@ -1310,6 +1344,7 @@ async function switchProject(projectId) {
   showErrors([]);
   bindEventsStream();
   await refresh();
+  return true;
 }
 
 $('projectSelect').addEventListener('change', () => switchProject($('projectSelect').value));
@@ -1358,12 +1393,15 @@ $('removeProjectBtn')?.addEventListener('click', () => {
   handleRemoveProject(selectedProjectId(), label).catch((err) => showErrors([err.message || '移除项目失败']));
 });
 
-const projectWizard = bindProjectWizard($, async (project) => {
+const projectWizard = bindProjectWizard($, async (project, { blank = false } = {}) => {
   const select = $('projectSelect');
   if (![...select.options].some(({ value }) => value === project.id)) select.add(new Option(project.name, project.id));
   select.value = project.id;
   void refreshProjects();
-  await switchProject(project.id);
+  if (await switchProject(project.id) && blank) {
+    setTimelineMode('wbs');
+    $('timeline')?.scrollIntoView?.({ block: 'start' });
+  }
 });
 
 function showOnboardingNotice(text) {
@@ -1436,6 +1474,7 @@ function applyWorkspaceMode(nextMode, { persist = false, projectId = last?.proje
   if ($('manageOwnersBtn')) $('manageOwnersBtn').textContent = isBusiness ? '管理成员' : '管理团队与智能体';
   if ($('capacityCardTitle')) $('capacityCardTitle').textContent = isBusiness ? '工作日历与工时' : '工时与预估核算';
   renderDecisionHud();
+  wbsTable?.render();
   if (getLocale() === 'en' && document?.body) translateDomTree(document.body, 'en');
 }
 
@@ -1962,8 +2001,8 @@ async function refresh(opts) {
   const fromSse = Boolean(opts?.fromSse);
   const forPalette = Boolean(opts?.forPalette || opts?.forInspector);
   const sequence = ++refreshSequence;
-  if (!forPalette && portfolioActive) return portfolio.refresh($('today').value || todayLocal());
-  if (!forPalette && teamActive) return teamPanel.refresh($('today').value || todayLocal());
+  if (!forPalette && portfolioActive && !(fromSse && wbsDirty())) return portfolio.refresh($('today').value || todayLocal());
+  if (!forPalette && teamActive && !(fromSse && wbsDirty())) return teamPanel.refresh($('today').value || todayLocal());
   const projectId = selectedProjectId();
   let res;
   try { res = await (await fetch(apiUrl('/api/plan'))).json(); }
@@ -2008,15 +2047,20 @@ async function refresh(opts) {
     return refreshed;
   }
   const prevTasksForToast = (fromSse && lastNotifiedProjectId === refreshed.projectId) ? prevTaskSnapshot : null;
+  const firstWbsLoad = wbsProject !== refreshed.projectId;
+  const silentDraftRefresh = fromSse && wbsDirty() && wbsDraft.shouldIgnoreExternalRevision(refreshed.revision);
+  if (!firstWbsLoad && wbsDraft?.baseRevision !== refreshed.revision) wbsTable?.flush();
+  syncWbsDraft(refreshed);
   last = refreshed;
   syncWorkspaceModeForProject(last.projectId);
+  if (firstWbsLoad && timelineMode === 'wbs') focusBlankWbs();
   if (loadedFiltersProjectId !== last.projectId) {
     loadedFiltersProjectId = last.projectId;
     setTaskFilters(readSavedFilters(last.projectId), { persist: false });
   }
   setPlanAvailable(true);
   m5Panels.syncLive(last);
-  if (fromSse && !(portfolioActive || teamActive) && prevTasksForToast && Date.now() > suppressToastUntil) {
+  if (fromSse && !silentDraftRefresh && !(portfolioActive || teamActive) && prevTasksForToast && Date.now() > suppressToastUntil) {
     const taskUpdates = diffExternalTaskUpdates(prevTasksForToast, last.data.tasks);
     if (taskUpdates.length) {
       recentExternalDoneIds = new Set(taskUpdates.filter((u) => u.status === 'done').map((u) => u.taskId));
@@ -2025,8 +2069,8 @@ async function refresh(opts) {
   }
   lastNotifiedProjectId = last.projectId;
   prevTaskSnapshot = last.data.tasks;
-  void refreshClaims({ fromSse, forPalette });
-  void refreshDecisions({ fromSse });
+  void refreshClaims({ fromSse: fromSse && !silentDraftRefresh, forPalette });
+  void refreshDecisions({ fromSse: fromSse && !silentDraftRefresh });
   $('updated').textContent = '更新于 ' + new Date().toLocaleTimeString();
   const linked = pendingTaskLink;
   pendingTaskLink = null;
@@ -2310,6 +2354,7 @@ async function refreshClaims(opts) {
   } catch {
     if (!last || isTimeMachine || seq !== claimsSequence || epoch !== workspaceEpoch) return;
     claimsFetchFailed = true;
+    wbsTable?.render();
     renderTodayActions(last.data, last.m);
     inspectorPanel.render();
     renderLoad(last.m);
@@ -2682,7 +2727,107 @@ const store = {
 let scale = store.get('gantt.scale', 'fit');
 if (!SCALES[scale]) scale = 'fit';
 timelineMode = store.get('timeline.mode', 'gantt');
-if (timelineMode !== 'gantt' && timelineMode !== 'kanban') timelineMode = 'gantt';
+if (!['wbs', 'gantt', 'kanban'].includes(timelineMode)) timelineMode = 'gantt';
+
+function wbsDirty() {
+  return Boolean(wbsDraft && (draftChangeCount(wbsDraft.getDiffSummary())
+    || wbsDraft.getConflicts().some((item) => Object.hasOwn(item, 'ours'))));
+}
+
+function syncWbsDraft(base) {
+  if (!wbsTable || wbsBusy) return;
+  if (wbsProject !== base.projectId) wbsCalendar = undefined;
+  const previousRevision = wbsDraft?.baseRevision;
+  const options = { projectId: base.projectId, archiveMeta: base.archiveMeta, calendarConfig: wbsCalendar };
+  if (wbsProject !== base.projectId || !wbsDraft || (!wbsDirty() && previousRevision !== base.revision)) {
+    wbsProject = base.projectId;
+    wbsDraft = createPlanDraftStore({ ...options, plan: base.data, revision: base.revision });
+    wbsRecovering = wbsDraft.hasPersisted();
+    return;
+  }
+  wbsDraft.configure(options);
+  if (previousRevision === base.revision) {
+    if (!wbsDirty()) wbsRecovering = wbsDraft.hasPersisted();
+    return;
+  }
+  const priorStorage = createPlanDraftStore({ ...options, plan: wbsDraft.basePlan, revision: previousRevision });
+  const result = syncWbsRevision(wbsDraft, base.data, base.revision);
+  if (result && (!wbsDirty() || wbsDraft.hasPersisted())) priorStorage.clearPersisted();
+  if (result?.ok) {
+    toastHost.push({ kind: 'wbs-rebase', tone: 'done', title: t('草稿已合并最新计划') });
+  }
+}
+
+function onWbsChange() {
+  if (wbsDirty()) {
+    if (!wbsDraft.persist()) wbsNotice = '无法在此浏览器保留草稿';
+  } else if (!wbsRecovering) wbsDraft?.clearPersisted();
+  if (last && timelineMode !== 'wbs') renderGantt(last.data, last.m);
+}
+
+async function saveWbs(payload) {
+  if (!last || wbsBusy) return false;
+  const draft = wbsDraft;
+  const { projectId, epoch } = last;
+  const pending = new Map(payload.tasks.map((task) => [task.id, task]));
+  const locked = draft.basePlan.tasks.filter((task) => activeWbsClaim(claimsSnapshot?.claims[task.id])
+    && Object.keys(task).some((key) => JSON.stringify(task[key]) !== JSON.stringify(pending.get(task.id)?.[key])));
+  if (locked.length) throw new Error(`${t('认领只读')} · ${locked.map(({ id }) => id).join(', ')}`);
+  wbsBusy = true;
+  wbsNotice = '';
+  wbsTable.render();
+  let saved = false;
+  try {
+    markLocalWrite();
+    const response = await fetch(apiUrl('/api/plan/save', projectId), {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload),
+    });
+    const result = await response.json();
+    if (epoch !== workspaceEpoch) return false;
+    if (response.ok) {
+      saved = true;
+      draft.clearPersisted();
+      draft.reset();
+      wbsDraft = null;
+      wbsNotice = '规划表已保存';
+    } else if (result.code === 'ACTIVE_CLAIM_CONFLICT') {
+      throw new Error(`${t('认领只读')} · ${(result.conflicts || []).map(({ id, actor }) => `${id} (${actor})`).join(', ')}`);
+    } else if (response.status !== 409) throw new Error((result.errors || []).join(' · ') || result.message || '规划表保存失败');
+  } finally {
+    wbsBusy = false;
+    if (epoch === workspaceEpoch) await refresh({ forPalette: true });
+  }
+  return saved;
+}
+
+const wbsTable = installWbsTable({
+  table: $('wbsTable'), bar: $('wbsDraftBar'), today: todayLocal,
+  getState: () => ({
+    store: last ? wbsDraft : null, projectId: wbsProject, mode: workspaceMode, recovering: wbsRecovering,
+    busy: wbsBusy, notice: wbsNotice, visible: timelineMode === 'wbs', readOnly: isTimeMachine || !last,
+    claims: claimsSnapshot?.claims, claimsReady: Boolean(claimsSnapshot && !claimsFetchFailed),
+    calendarConfig: wbsCalendar,
+    owners: last ? [...getMergedOwners(last.data, { includePlanOwners: true }).map(({ id }) => id)].sort() : [],
+  }),
+  onChange: onWbsChange, onSave: saveWbs,
+  onRecover() {
+    wbsRecovering = false;
+    if (!wbsDraft.restore()) wbsNotice = '无法恢复此草稿';
+  },
+  onDiscard() {
+    wbsRecovering = false;
+    wbsDraft.clearPersisted();
+    wbsNotice = '';
+  },
+});
+
+globalThis.addEventListener?.('beforeunload', (event) => {
+  wbsTable?.flush();
+  if (!wbsDirty()) return;
+  wbsDraft.persist();
+  event.preventDefault();
+  event.returnValue = '';
+});
 let collapsed = new Set(store.get('gantt.collapsed', []));
 let scrollToTodayNext = false;
 const saveCollapsed = () => store.set('gantt.collapsed', [...collapsed]);
@@ -2712,6 +2857,7 @@ function renderCtrl() {
       <span class="planner-legend">拖两端改期，拖右侧锚点到下游任务，点击连线解除依赖。规划允许同日交接；模拟按次日开工。</span>`
     : '';
   $('timeline')?.classList?.toggle?.('kanban-active', timelineMode === 'kanban');
+  $('timeline')?.classList?.toggle?.('wbs-active', timelineMode === 'wbs');
   document.querySelectorAll('#timelineModeSwitch [data-timeline-mode]')?.forEach?.((btn) => {
     const on = btn.dataset?.timelineMode === timelineMode;
     btn.classList?.toggle?.('on', on);
@@ -2869,12 +3015,19 @@ async function moveKanbanTask(taskId, targetStatus) {
 }
 
 function setTimelineMode(mode) {
-  if (mode !== 'gantt' && mode !== 'kanban') return;
+  if (!['wbs', 'gantt', 'kanban'].includes(mode)) return;
+  const changed = timelineMode !== mode;
   timelineMode = mode;
   store.set('timeline.mode', mode);
   showKanbanNotice('');
   if (last) renderGantt(last.data, last.m);
   else renderCtrl();
+  if (changed && mode === 'wbs') focusBlankWbs();
+}
+
+function focusBlankWbs() {
+  const tasks = wbsDraft?.present.tasks;
+  if (tasks?.length === 1 && tasks[0].title === '初始任务') wbsTable?.focusFirst(tasks[0].id);
 }
 $('timelineModeSwitch')?.addEventListener('click', (e) => {
   setTimelineMode(e.target?.closest?.('[data-timeline-mode]')?.dataset.timelineMode);
@@ -2956,6 +3109,20 @@ $('kanban')?.addEventListener('drop', (e) => {
 
 function renderGantt(data, m) {
   renderCtrl();
+  wbsTable?.render();
+  if (timelineMode === 'wbs' && wbsTable) {
+    $('gantt').hidden = true;
+    if ($('kanban')) $('kanban').hidden = true;
+    $('timelineRange').textContent = '';
+    return;
+  }
+  const draftPreview = timelineMode === 'gantt' && !isTimeMachine && wbsDirty();
+  const canEditGantt = plannerMode && !isTimeMachine && !draftPreview;
+  if (draftPreview) {
+    data = wbsDraft.present;
+    m = compute(data, m.today);
+  }
+  const timelineSimulation = draftPreview && simulation ? simulateDelays(data, delays) : simulationResult;
   const filtering = Boolean(
     normalizeQuery(taskFilters.query)
     || normalizeSelection(taskFilters.status).length
@@ -2998,7 +3165,7 @@ function renderGantt(data, m) {
       if (item.baselineEnd) ghostDays.push(toDay(item.baselineEnd) + 1);
     }
   }
-  const days = [...data.tasks.flatMap((t) => [I[t.id].s, I[t.id].e + 1, I[t.id].forecastEnd + 1, ...(simulationResult ? [toDay(simulationResult.tasks[t.id].end) + 1] : [])]), toDay(m.today), ...m.milestones.map((x) => toDay(x.due) + 1), ...ghostDays];
+  const days = [...data.tasks.flatMap((t) => [I[t.id].s, I[t.id].e + 1, I[t.id].forecastEnd + 1, ...(timelineSimulation ? [toDay(timelineSimulation.tasks[t.id].end) + 1] : [])]), toDay(m.today), ...m.milestones.map((x) => toDay(x.due) + 1), ...ghostDays];
   const min = Math.min(...days) - 1, max = Math.max(...days) + 1, n = max - min;
   const pct = (d) => ((d - min) / n) * 100;
   $('timelineRange').textContent = `${fromDay(min + 1)} 至 ${fromDay(max - 1)}`;
@@ -3092,10 +3259,10 @@ function renderGantt(data, m) {
       continue;
     }
     const t = r.t, i = I[t.id], sel = selected === t.id ? 'sel' : '';
-    const dragAttr = (plannerMode && !isTimeMachine) ? `data-plan-drag="${esc(t.id)}" data-days="${n}"` : '';
-    const dragCls = (plannerMode && !isTimeMachine) ? 'draggable' : '';
+    const dragAttr = canEditGantt ? `data-plan-drag="${esc(t.id)}" data-days="${n}"` : '';
+    const dragCls = canEditGantt ? 'draggable' : '';
     bands += `<div class="band ${sel}" data-id="${esc(t.id)}" data-gantt-task="${esc(t.id)}" style="top:${r.y}px;height:${RH}px"></div>`;
-    const handles = (plannerMode && !isTimeMachine) ? `<span class="resize-handle start" data-plan-resize="start" title="拉伸开始日期"></span>
+    const handles = canEditGantt ? `<span class="resize-handle start" data-plan-resize="start" title="拉伸开始日期"></span>
       <span class="resize-handle end" data-plan-resize="end" title="拉伸结束日期"></span>
       <i class="dep-anchor in" data-dep-to="${esc(t.id)}" title="接收前置依赖"></i>
       <i class="dep-anchor out" data-dep-from="${esc(t.id)}" title="拖到下游任务以建立依赖"></i>` : '';
@@ -3112,15 +3279,15 @@ function renderGantt(data, m) {
         bars += `<div class="bar ghost" style="left:${pct(bs)}%;width:${((be - bs + 1) / n) * 100}%;top:${r.y + 10}px" title="基线排期: ${btask.baselineStart} ~ ${btask.baselineEnd}${shift ? ` (排期偏移 ${shift > 0 ? '+' : ''}${shift} 天)` : ''}">${shiftBadge}</div>`;
       }
     }
-    bars += `<div class="bar plan st-bar-${esc(t.status)} ${dragCls} ${sel}" ${dragAttr} data-gantt-task="${esc(t.id)}" style="left:${pct(i.s)}%;width:${(i.dur / n) * 100}%;top:${r.y + 10}px" title="${plannerMode ? '拖拽平移计划排期：' : '计划 '}${t.start} ~ ${t.end}">${handles}</div>`;
+    bars += `<div class="bar plan st-bar-${esc(t.status)} ${dragCls} ${sel}" ${dragAttr} data-gantt-task="${esc(t.id)}" style="left:${pct(i.s)}%;width:${(i.dur / n) * 100}%;top:${r.y + 10}px" title="${canEditGantt ? '拖拽平移计划排期：' : '计划 '}${t.start} ~ ${t.end}">${handles}</div>`;
     if (t.actualStart) {
       const as = toDay(t.actualStart), ae = t.actualEnd ? toDay(t.actualEnd) : Math.max(as, toDay(m.today));
       bars += `<div class="bar act st-act-${esc(t.status)} ${i.health}" style="left:${pct(as)}%;width:${((ae - as + 1) / n) * 100}%;top:${r.y + 26}px" title="实际 ${t.actualStart} ~ ${t.actualEnd || '进行中'},进度 ${t.progress}%"><i style="width:${t.progress}%"></i></div>`;
     }
     if (i.slip > 0 && t.status !== 'done')
       bars += `<div class="bar slip" style="left:${pct(i.e + 1)}%;width:${(i.slip / n) * 100}%;top:${r.y + 10}px" title="预计延期 ${i.slip} 天"></div>`;
-    if (simulationResult) {
-      const sim = simulationResult.tasks[t.id], ss = toDay(sim.start), se = toDay(sim.end);
+    if (timelineSimulation) {
+      const sim = timelineSimulation.tasks[t.id], ss = toDay(sim.start), se = toDay(sim.end);
       bars += `<div class="bar simulation ${sim.critical ? 'critical' : ''}" data-sim-drag="${esc(t.id)}" data-days="${n}" style="left:${pct(ss)}%;width:${((se - ss + 1) / n) * 100}%;top:${r.y + 39}px" title="拖动模拟延期：${sim.start} ~ ${sim.end}，延期 ${sim.delayDays} 天"></div>`;
     }
   }
@@ -3131,12 +3298,12 @@ function renderGantt(data, m) {
     const ra = trow.get(d), rb = trow.get(t.id);
     if (!ra || !rb) continue;
     const a = I[d], b = I[t.id];
-    const anchorY = (plannerMode && !isTimeMachine) ? 31 : 15;
+    const anchorY = canEditGantt ? 31 : 15;
     const x1 = pct(a.e + 1), y1 = ra.y + anchorY, x2 = pct(b.s), y2 = rb.y + anchorY;
     const cls = [a.critical && b.critical ? 'crit' : '', selected === t.id || selected === d ? 'hl' : ''].join(' ');
     const curve = `M${x1} ${y1} C${x1 + 1.5} ${y1},${x2 - 1.5} ${y2},${x2} ${y2}`;
     paths += `<path class="${cls}" d="${curve}" marker-end="url(#${a.critical && b.critical ? 'depArrowCritical' : 'depArrow'})"/>`;
-    if (plannerMode && !isTimeMachine) paths += `<path class="dep-hit" d="${curve}" data-unlink-from="${esc(d)}" data-unlink-to="${esc(t.id)}" tabindex="0" role="button" aria-label="解除 ${esc(d)} 到 ${esc(t.id)} 的依赖"><title>解除 ${esc(d)} → ${esc(t.id)} 的依赖</title></path>`;
+    if (canEditGantt) paths += `<path class="dep-hit" d="${curve}" data-unlink-from="${esc(d)}" data-unlink-to="${esc(t.id)}" tabindex="0" role="button" aria-label="解除 ${esc(d)} 到 ${esc(t.id)} 的依赖"><title>解除 ${esc(d)} → ${esc(t.id)} 的依赖</title></path>`;
   }
 
   const msLabels = layoutMilestoneLabels(groups.map(({ ms: x }) => ({ id: x.id, name: x.name, leftPct: pct(toDay(x.due) + 1) })), totalW, selected);
@@ -3637,6 +3804,12 @@ document.addEventListener('change', async (e) => {
 const m5Panels = installM5Panels({
   getLive: () => !isTimeMachine && last?.epoch === workspaceEpoch ? last : null,
   apiUrl, refresh, downloadFile, esc,
+  onCapacityConfig(projectId, config) {
+    if (wbsProject !== projectId || !wbsDraft) return;
+    wbsCalendar = config;
+    wbsDraft.configure({ calendarConfig: config, archiveMeta: last?.archiveMeta });
+    wbsTable?.render();
+  },
   rerenderDetail() {
     if (!last) return;
     inspectorPanel.render();
