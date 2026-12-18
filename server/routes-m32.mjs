@@ -4,6 +4,7 @@ import { isDate, normalizePlan, parseFrontMatter, serializePlanMarkdown, validat
 import { CapacityConfigError, normalizeCapacityConfig } from './capacity.mjs';
 import { PlanLockError } from './plan-lock.mjs';
 import { replaceAsciiQuotes, sanitizeProjectName, WorkspaceError } from './workspaces.mjs';
+import { parseXlsxBuffer, XLSX_LIMITS, XlsxParseError } from './xlsx-parser.mjs';
 
 const MAX_PLAN_BODY = 1024 * 1024;
 const CLEAN_DEFAULT_CALENDAR = Object.freeze({
@@ -167,10 +168,131 @@ function sendRouteError(res, err, ctx) {
   if (err instanceof PlanLockError) {
     return ctx.planErrorResponse(res, err);
   }
+  if (err instanceof XlsxParseError) {
+    return ctx.json(res, err.status, { ok: false, code: err.code, message: err.message });
+  }
   return ctx.json(res, 400, { ok: false, message: err?.message || '请求失败' });
 }
 
+function extractImportFilename(url) {
+  let decoded = '';
+  const rawQuery = url.search ? url.search.slice(1) : '';
+  let rawParam = null;
+  for (const pair of rawQuery.split('&')) {
+    if (!pair) continue;
+    const eq = pair.indexOf('=');
+    const key = eq === -1 ? pair : pair.slice(0, eq);
+    if (key === 'filename') {
+      rawParam = eq === -1 ? '' : pair.slice(eq + 1);
+      break;
+    }
+  }
+  if (rawParam !== null) {
+    try {
+      decoded = decodeURIComponent(rawParam.replaceAll('+', ' '));
+    } catch {
+      return 'upload.xlsx';
+    }
+  }
+  const base = decoded.split(/[\\/]/).pop() || '';
+  const clean = base.replace(/[\x00-\x1f\x7f]/g, '').trim().slice(0, 200);
+  return clean || 'upload.xlsx';
+}
+
+export function withRawBody(req, res, maxBytes, handle) {
+  let aborted = false;
+  let size = 0;
+  const chunks = [];
+
+  const rejectOversize = () => {
+    if (aborted) return;
+    aborted = true;
+    chunks.length = 0;
+    req.pause();
+    if (!res.writableEnded) {
+      res.writeHead(413, {
+        'content-type': 'application/json; charset=utf-8',
+        'cache-control': 'no-store',
+        connection: 'close',
+      });
+      res.end(
+        JSON.stringify({
+          ok: false,
+          code: 'XLSX_LIMIT_EXCEEDED',
+          message: `文件体积超过上限（最大 ${Math.round(maxBytes / (1024 * 1024))} MB）`,
+        }),
+        () => {
+          req.destroy();
+        },
+      );
+    } else {
+      req.destroy();
+    }
+  };
+
+  req.on('error', () => {
+    aborted = true;
+    chunks.length = 0;
+  });
+
+  if (req.headers['content-length'] !== undefined) {
+    const declared = Number(String(req.headers['content-length']).trim());
+    if (Number.isFinite(declared) && declared > maxBytes) {
+      rejectOversize();
+      return;
+    }
+  }
+
+  req.on('data', (chunk) => {
+    if (aborted) return;
+    size += chunk.length;
+    if (size > maxBytes) {
+      rejectOversize();
+      return;
+    }
+    chunks.push(chunk);
+  });
+
+  req.on('end', () => {
+    if (aborted) return;
+    handle(Buffer.concat(chunks, size));
+  });
+}
+
 export function handleM32(req, res, url, ctx) {
+  if (url.pathname === '/api/import/xlsx' && req.method === 'POST') {
+    if (!/^application\/octet-stream(?:\s*;|$)/i.test(req.headers['content-type'] || '')) {
+      ctx.json(res, 415, {
+        ok: false,
+        code: 'UNSUPPORTED_MEDIA_TYPE',
+        message: '仅支持 application/octet-stream 二进制流上传 .xlsx 文件',
+      });
+      return true;
+    }
+    const filename = extractImportFilename(url);
+    withRawBody(req, res, XLSX_LIMITS.maxRawBytes, (rawBuffer) => {
+      void (async () => {
+        try {
+          const parsed = await parseXlsxBuffer(rawBuffer);
+          if (res.writableEnded) return;
+          ctx.json(res, 200, {
+            ok: true,
+            filename,
+            sheetCount: parsed.sheetCount,
+            sheets: parsed.sheets,
+          });
+        } catch (err) {
+          if (res.writableEnded) return;
+          if (err instanceof XlsxParseError) {
+            ctx.json(res, err.status, { ok: false, code: err.code, message: err.message });
+          } else {
+            ctx.json(res, 500, { ok: false, code: 'XLSX_INTERNAL_ERROR', message: '工作簿解析失败' });
+          }
+        }
+      })();
+    });
+    return true;
+  }
   if (url.pathname === '/api/projects/create-managed' && req.method === 'POST') {
     ctx.withJsonBody(req, res, MAX_PLAN_BODY, (input) => {
       try {
