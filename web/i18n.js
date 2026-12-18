@@ -788,6 +788,23 @@ const ZH_EXACT = new Map([
   ['更新源返回的 JSON 无法解析', 'Registry returned invalid JSON'],
   ['网络请求失败', 'Network request failed'],
   ['网络异常', 'Network error'],
+  // T-157: one-click atomic upgrade, dirty-draft guard, and automatic rollback notices
+  ['一键升级并重启', 'Upgrade & Restart'],
+  ['检测到未保存排期草稿，请先保存或还原后再升级', 'Unsaved schedule draft detected. Save or discard it before upgrading.'],
+  ['正在下载并校验新版本，请稍候…', 'Downloading and verifying the new version…'],
+  ['新版本已就绪，正在重启服务并验证…', 'New version ready. Restarting and verifying service…'],
+  ['新版本启动异常，已自动回退到原版本，所有计划与草稿不受影响', 'The new version failed to start and was automatically rolled back. All plans and drafts are intact.'],
+  ['等待新版本重启超时，请刷新页面或运行 npx task-cockpit desktop --repair 排查', 'Timed out waiting for restart. Refresh the page or run npx task-cockpit desktop --repair.'],
+  ['当前为桌面托管模式，支持一键原子升级并在启动异常时自动回退。', 'Running in managed desktop mode with one-click atomic upgrade and automatic rollback.'],
+  ['当前为非桌面托管启动，请在终端手动执行升级命令', 'Not running in managed desktop mode. Please run the upgrade command in your terminal.'],
+  ['已有升级任务正在进行中，请稍候', 'An upgrade is already in progress. Please wait.'],
+  ['当前没有可用的新版本', 'No newer version is available.'],
+  ['升级失败，当前版本不受影响', 'Upgrade failed. Your current version is unaffected.'],
+  ['新版本安装超时，已保留当前版本继续运行', 'Upgrade installation timed out. Continuing on the current version.'],
+  ['新版本安装包缺少启动入口，已中止升级', 'Installed package is missing its entry script. Upgrade aborted.'],
+  ['新版本自检未通过，已保留当前版本继续运行', 'New version self-check failed. Continuing on the current version.'],
+  ['上次升级异常已自动回退', 'Previous upgrade failed and rolled back automatically'],
+  ['未找到本机 npm-cli.js，无法执行自动升级', 'Local npm-cli.js was not found. Automatic upgrade cannot run.'],
 ]);
 
 // Ordered regex replacements for dynamic interpolated Chinese strings.
@@ -916,6 +933,14 @@ const ZH_PATTERNS = [
   [/^拒绝非 HTTPS 的更新源地址：(.+)$/, 'Rejected non-HTTPS registry URL: $1'],
   [/^无效的更新源地址：(.+)$/, 'Invalid registry URL: $1'],
   [/^更新源返回的版本号不符合 Semver 规范：(.+)$/, 'Registry returned non-Semver version: $1'],
+  // T-157: one-click upgrade & rollback dynamic patterns
+  [/^已成功升级至\s+v([0-9A-Za-z.-]+)，正在刷新页面…$/, 'Upgraded to v$1. Reloading page…'],
+  [/^升级失败：(.+)$/, (_, msg) => `Upgrade failed: ${translatePhrase(msg)}`],
+  [/^上次升级\s+v([0-9A-Za-z.-]+)\s+启动异常，已自动回退至\s+v([0-9A-Za-z.-]+)$/, 'Previous upgrade to v$1 failed to start and rolled back to v$2'],
+  [/^新版本自检未通过（期望\s*([^，]+)，实际\s*([^）]+)），已保留当前版本继续运行$/, 'Self-check failed (expected $1, got $2). Continuing on the current version.'],
+  [/^新版本自检未通过，已保留当前版本继续运行：(.+)$/, (_, msg) => `Self-check failed, continuing on current version: ${translatePhrase(msg)}`],
+  [/^新版本安装失败：(.+)$/, (_, msg) => `Install failed: ${translatePhrase(msg)}`],
+  [/^新版本安装失败（退出码\s*(\d+)）$/, 'Install failed (exit code $1)'],
 ];
 
 // Inline fragment replacements for mixed text nodes (e.g. "进度 75%", "交付 2026-12-10").

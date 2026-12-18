@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// task-cockpit 统一命令行入口：start (默认) | demo (--demo) | init | doctor | check | sync | archive | spec | mcp | help
+// task-cockpit 统一命令行入口：start (默认) | demo (--demo) | desktop | init | doctor | check | sync | archive | spec | mcp | help
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { homedir } from 'node:os';
@@ -12,6 +12,14 @@ import { cleanupDemoSandbox, createDemoSandbox } from '../server/demo.mjs';
 import { createWorkspaces, registerWorkspace } from '../server/workspaces.mjs';
 import { MCP_TOOL_DEFINITIONS, PACKAGE_VERSION, startMcpCommand } from '../server/mcp.mjs';
 import { formatDoctorReport, formatInitClientResult, runDoctor, runInitClient } from '../server/cli-doctor.mjs';
+import {
+  DEFAULT_DESKTOP_PORT,
+  formatDesktopResult,
+  getDesktopStatus,
+  installDesktop,
+  repairDesktop,
+  uninstallDesktop,
+} from '../server/desktop-updater.mjs';
 
 const PACKAGE_ROOT = join(fileURLToPath(new URL('..', import.meta.url)));
 const DEFAULT_HOME = process.env.TASK_COCKPIT_HOME || join(homedir(), '.task-cockpit');
@@ -42,6 +50,7 @@ function printHelp(lang = 'zh') {
 Usage:
   npx task-cockpit [start] [--port 5173] [--lang en|zh] [--no-open]   Start cockpit & register current directory
   npx task-cockpit --demo [--lang en|zh] [--port 5173] [--no-open]    Launch isolated demo sandbox (auto-cleaned on exit)
+  npx task-cockpit desktop [desktop options]                          Install, inspect, repair, or uninstall desktop launcher
   npx task-cockpit init [options]                                     Initialize plan/plan.md in current directory
   npx task-cockpit init --client <name> [client options]              Preview or apply non-destructive MCP client config
   npx task-cockpit doctor [doctor options]                            Read-only environment, plan, sidecar & MCP diagnostics
@@ -77,6 +86,17 @@ doctor options (strictly read-only):
   --client <name>      Filter client probe: claude | codex | cursor | vscode | windsurf | all
   --port <port>        Port to probe for availability (default: 5173)
   --root <dir>         Target project root directory to inspect
+
+desktop options (no-CLI desktop launcher & A/B self-healing updater):
+  --install            Install desktop launcher and managed runtime (default)
+  --status             Inspect desktop launcher, runtime, and active instance status
+  --repair             Rewrite supervisor & shortcut, clear stuck candidate and zombie lock (keeps projects/)
+  --uninstall          Remove desktop shortcut, runtime/, and update-state.json (keeps projects/)
+  --policy <mode>      Update check policy: weekly (default) | daily | manual
+  --port <port>        Fixed desktop port (default: ${DEFAULT_DESKTOP_PORT})
+  --console            Keep console window visible on Windows (default launches minimized/hidden)
+  --lang <en|zh>       Output language
+  --json               Output structured JSON result
 `);
     return;
   }
@@ -85,6 +105,7 @@ doctor options (strictly read-only):
 用法:
   npx task-cockpit [start] [--port 5173] [--lang zh|en] [--no-open]   启动驾驶舱并自动接入当前目录
   npx task-cockpit --demo [--lang zh|en] [--port 5173] [--no-open]    启动零门槛临时演示沙盒（退出自动清理）
+  npx task-cockpit desktop [桌面选项]                  安装、查看、自修复或卸载免命令行桌面启动器
   npx task-cockpit init [选项]                         在当前项目初始化 plan/plan.md
   npx task-cockpit init --client <名称> [客户端选项]   预览或非破坏性写入 MCP 客户端配置
   npx task-cockpit doctor [体检选项]                   只读环境、计划、侧车、MCP 与客户端诊断
@@ -120,6 +141,17 @@ doctor 选项（严格只读，零磁盘写入）:
   --client <name>      客户端探测过滤：claude | codex | cursor | vscode | windsurf | all
   --port <port>        探测端口可用性（默认 5173）
   --root <dir>         指定待体检的项目根目录
+
+desktop 选项（桌面免命令行启动器与两阶段安全升级）:
+  --install            安装桌面快捷入口与托管运行态（默认动作）
+  --status             查看桌面启动器、版本槽、候选版本与运行状态
+  --repair             重写最新监督脚本与桌面入口、清理卡死 candidate 与僵尸锁（保留 projects/）
+  --uninstall          卸载桌面快捷入口、runtime/ 与 update-state.json（严禁删除 projects/）
+  --policy <模式>      自动检查策略：weekly（默认）| daily | manual
+  --port <端口>        固定桌面服务端口（默认 ${DEFAULT_DESKTOP_PORT}）
+  --console            Windows 保留命令行窗口（默认后台静默运行）
+  --lang <zh|en>       输出语言
+  --json               输出结构化 JSON 结果
 `);
 }
 
@@ -294,6 +326,71 @@ async function runCli() {
     return;
   }
 
+  if (first === 'desktop') {
+    const rest = args.slice(1);
+    const lang = getArg(rest, '--lang') || 'zh';
+    const jsonOutput = rest.includes('--json');
+    const actionFlags = [
+      rest.includes('--install') ? 'install' : null,
+      rest.includes('--uninstall') ? 'uninstall' : null,
+      rest.includes('--status') ? 'status' : null,
+      rest.includes('--repair') ? 'repair' : null,
+    ].filter(Boolean);
+    if (actionFlags.length > 1) {
+      const msg = String(lang).toLowerCase().startsWith('en')
+        ? `✗ Conflicting desktop action flags: ${actionFlags.map((f) => `--${f}`).join(', ')}`
+        : `✗ 冲突的 desktop 动作参数：${actionFlags.map((f) => `--${f}`).join(', ')}`;
+      console.error(msg);
+      process.exit(1);
+    }
+    const action = actionFlags[0] || 'install';
+    const portArg = hasFlag(rest, '--port') ? getArg(rest, '--port') : undefined;
+    const policyArg = hasFlag(rest, '--policy') ? getArg(rest, '--policy') : undefined;
+    const consoleMode = rest.includes('--console');
+    const desktopDirArg = hasFlag(rest, '--desktop-dir') ? getArg(rest, '--desktop-dir') : undefined;
+    try {
+      let result;
+      if (action === 'status') {
+        result = getDesktopStatus({ managedRoot: DEFAULT_HOME, desktopDir: desktopDirArg || undefined });
+      } else if (action === 'uninstall') {
+        result = uninstallDesktop({ managedRoot: DEFAULT_HOME, desktopDir: desktopDirArg || undefined });
+      } else if (action === 'repair') {
+        result = repairDesktop({
+          managedRoot: DEFAULT_HOME,
+          desktopDir: desktopDirArg || undefined,
+          port: portArg,
+          policy: policyArg,
+          consoleMode: rest.includes('--console') ? true : undefined,
+          lang,
+          fallbackVersion: PACKAGE_VERSION,
+          fallbackEntry: join(PACKAGE_ROOT, 'bin', 'task-cockpit.mjs'),
+        });
+      } else {
+        result = installDesktop({
+          managedRoot: DEFAULT_HOME,
+          desktopDir: desktopDirArg || undefined,
+          port: portArg ?? DEFAULT_DESKTOP_PORT,
+          policy: policyArg ?? 'weekly',
+          consoleMode,
+          lang,
+          currentVersion: PACKAGE_VERSION,
+          currentEntry: join(PACKAGE_ROOT, 'bin', 'task-cockpit.mjs'),
+        });
+      }
+      if (jsonOutput) {
+        console.log(JSON.stringify(result, null, 2));
+      } else {
+        console.log(formatDesktopResult(result, lang));
+      }
+    } catch (err) {
+      console.error(String(lang).toLowerCase().startsWith('en')
+        ? `✗ desktop ${action} failed: ${err?.message || err}`
+        : `✗ desktop ${action} 失败: ${err?.message || err}`);
+      process.exit(1);
+    }
+    return;
+  }
+
   if (first === 'doctor') {
     const rest = args.slice(1);
     const lang = getArg(rest, '--lang') || 'zh';
@@ -386,12 +483,13 @@ async function runCli() {
     const demoLang = cliLang || 'zh';
     const cwd = process.cwd();
     const isInsidePkg = resolve(cwd) === resolve(PACKAGE_ROOT);
-    const desiredPort = Number(getArg(args, '--port') || process.env.PORT || 5173);
-    const port = await findAvailablePort(desiredPort);
+    const isManaged = process.env.TASK_COCKPIT_MANAGED === '1';
+    const desiredPort = Number(getArg(args, '--port') || process.env.PORT || (isManaged ? DEFAULT_DESKTOP_PORT : 5173));
+    const port = isManaged ? desiredPort : await findAvailablePort(desiredPort);
     const noOpen = args.includes('--no-open') || process.env.CI === 'true' || process.env.NODE_ENV === 'test';
 
     let configRoot = process.env.TASK_COCKPIT_HOME || (isInsidePkg ? PACKAGE_ROOT : DEFAULT_HOME);
-    let projectRoot = resolve(cwd);
+    let projectRoot = process.env.TASK_COCKPIT_PROJECT_ROOT || resolve(cwd);
     let demoSandbox = null;
     let url = `http://localhost:${port}`;
 
@@ -403,7 +501,7 @@ async function runCli() {
       console.log(demoLang === 'en'
         ? '★ Demo Sandbox started (isolated temp workspace, cleaned up automatically on exit)'
         : '★ 演示沙盒模式已启动（不写入当前目录，退出服务后自动清理临时数据）');
-    } else {
+    } else if (!isManaged) {
       const { projectId, registered } = ensureWorkspaceForCwd(cwd, configRoot);
       if (registered) console.log(`✓ 已自动注册当前项目 (${projectId})`);
       const params = new URLSearchParams();
@@ -415,7 +513,7 @@ async function runCli() {
 
     const serverScript = join(PACKAGE_ROOT, 'server', 'server.mjs');
     const child = spawn(process.execPath, [serverScript], {
-      cwd: PACKAGE_ROOT,
+      cwd: isManaged ? configRoot : PACKAGE_ROOT,
       stdio: 'inherit',
       env: {
         ...process.env,

@@ -8,7 +8,7 @@ import { parseFrontMatter, serializePlanMarkdown, validate } from '../scripts/va
 import { getTaskCommitsMap, isOwnGitRepo, parseCommitMessage, readGitCommits, syncPlanFromCommits, updatePlanMarkdown, verifyTaskUpdates } from '../scripts/sync-git-progress.mjs';
 import { createWorkspaces } from './workspaces.mjs';
 import { handleM32 } from './routes-m32.mjs';
-import { createUpdateService } from './desktop-updater.mjs';
+import { createUpdateService, UPGRADE_EXIT_CODE } from './desktop-updater.mjs';
 import { extractAcceptanceByTask } from './plan-acceptance.mjs';
 import { aggregatePortfolioActions, summarizePortfolioDetails, summarizeProject, validPortfolioDate } from './portfolio.mjs';
 import { buildTeamOverview, readTeamConfig, TeamConfigError, writeTeamConfig } from './team.mjs';
@@ -74,6 +74,15 @@ const watchers = new Map();
 function broadcastProjectChange(projectId) {
   for (const [client, id] of clients) {
     if (id === projectId) client.write('event: plan-change\ndata: changed\n\n');
+  }
+}
+
+function broadcastUpdatePending(payload = {}) {
+  const serialized = JSON.stringify(payload);
+  for (const client of clients.keys()) {
+    try {
+      client.write(`event: update-pending\ndata: ${serialized}\n\n`);
+    } catch { /* 忽略已断开的 SSE 连接 */ }
   }
 }
 
@@ -418,9 +427,47 @@ function serveOwnerRename(res, project, input) {
 }
 
 const updater = createUpdateService({ currentVersion: PACKAGE_VERSION, demoMode, startupDelayMs: 2000 });
-const m32Context = { root, configRoot, demoMode, workspaces, watchProject, updater, json, withJsonBody, planErrorResponse, dashboardToday };
+let restartingForUpdate = false;
+function requestRestartForUpdate() {
+  if (restartingForUpdate) return;
+  restartingForUpdate = true;
+  const forceExit = setTimeout(() => {
+    process.exit(UPGRADE_EXIT_CODE);
+  }, 1500);
+  forceExit.unref?.();
+  setTimeout(() => {
+    updater.stop();
+    for (const watcher of watchers.values()) {
+      try { watcher.close(); } catch { /* 忽略关闭失败 */ }
+    }
+    watchers.clear();
+    for (const client of clients.keys()) {
+      try { client.end(); } catch { /* 忽略关闭失败 */ }
+    }
+    clients.clear();
+    try { httpServer.closeAllConnections?.(); } catch { /* 忽略关闭失败 */ }
+    httpServer.close(() => {
+      clearTimeout(forceExit);
+      process.exit(UPGRADE_EXIT_CODE);
+    });
+  }, 80);
+}
+const m32Context = {
+  root,
+  configRoot,
+  demoMode,
+  workspaces,
+  watchProject,
+  updater,
+  broadcastUpdatePending,
+  requestRestartForUpdate,
+  json,
+  withJsonBody,
+  planErrorResponse,
+  dashboardToday,
+};
 
-createServer((req, res) => {
+const httpServer = createServer((req, res) => {
   const host = req.headers.host || '';
   if (!new RegExp(`^(?:localhost|127\\.0\\.0\\.1):${port}$`, 'i').test(host) || (req.headers.origin && req.headers.origin !== `http://${host}`)) return json(res, 403, { message: '仅允许本机同源访问' });
   const url = new URL(req.url, 'http://x');
@@ -744,6 +791,9 @@ createServer((req, res) => {
   res.writeHead(200, { 'content-type': MIME[extname(file)] || 'application/octet-stream', 'cache-control': 'no-store' });
   res.end(req.method === 'HEAD' ? undefined : readFileSync(file));
 }).listen(port, '127.0.0.1', () => {
+  if (process.env.TASK_COCKPIT_MANAGED === '1') {
+    updater.writeInstanceFile?.({ pid: process.pid, port });
+  }
   updater.startBackgroundCheck();
   console.log(`驾驶舱运行于 http://localhost:${port}`);
 });
