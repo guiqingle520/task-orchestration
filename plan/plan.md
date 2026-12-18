@@ -19,6 +19,9 @@ milestones:
   - id: M31
     name: 多智能体协同闭环、CLI 零门槛接入与 Inspector 就地闭环
     due: 2026-12-16
+  - id: M32
+    name: 业务规划工作台、零依赖 Excel 导入与桌面免命令行安全升级
+    due: 2027-01-05
 tasks:
   - id: T-120
     title: 实现里程碑归档核心引擎、ID 水位扫描、Sidecar 清理与 CLI
@@ -350,6 +353,105 @@ tasks:
     progress: 100
     actualStart: 2026-12-12
     actualEnd: 2026-12-12
+  - id: T-151
+    title: 抽离 M32 路由骨架、实现托管根目录与新建项目、空态引导及业务模式切换并补双语与单测
+    owner: antigravity
+    milestone: M32
+    start: 2026-12-21
+    end: 2026-12-22
+    deps: []
+    status: doing
+    progress: 10
+    actualStart: 2026-12-18
+    actualEnd: null
+  - id: T-152
+    title: 扩展工作日历纯函数与草稿三方合并撤销状态机并补单测
+    owner: codex
+    milestone: M32
+    start: 2026-12-21
+    end: 2026-12-22
+    deps: []
+    status: doing
+    progress: 10
+    actualStart: 2026-12-18
+    actualEnd: null
+  - id: T-153
+    title: 实现零依赖异步 .xlsx 原文件解析引擎与工作线程护栏并补安全单测
+    owner: antigravity
+    milestone: M32
+    start: 2026-12-23
+    end: 2026-12-24
+    deps: [T-151]
+    status: todo
+    progress: 0
+    actualStart: null
+    actualEnd: null
+  - id: T-154
+    title: 抽离规划表 WBS 视图、SSE 版本感知草稿条与活跃认领只读保护并补双语与单测
+    owner: codex
+    milestone: M32
+    start: 2026-12-23
+    end: 2026-12-25
+    deps: [T-151, T-152]
+    status: todo
+    progress: 0
+    actualStart: null
+    actualEnd: null
+  - id: T-155
+    title: 实现后台版本检查、同源更新状态接口与顶栏提示徽章并补双语与单测
+    owner: antigravity
+    milestone: M32
+    start: 2026-12-25
+    end: 2026-12-25
+    deps: [T-151]
+    status: todo
+    progress: 0
+    actualStart: null
+    actualEnd: null
+  - id: T-156
+    title: 实现三合一快速导入向导（.xlsx/剪贴板/CSV/大纲）、依赖重映射与 Excel CSV 导出并补双语与单测
+    owner: codex
+    milestone: M32
+    start: 2026-12-28
+    end: 2026-12-29
+    deps: [T-153, T-154]
+    status: todo
+    progress: 0
+    actualStart: null
+    actualEnd: null
+  - id: T-157
+    title: 实现桌面启动器、两阶段 candidate 原子升级、自动回退与 desktop --repair 并补真机与单测
+    owner: antigravity
+    milestone: M32
+    start: 2026-12-28
+    end: 2026-12-30
+    deps: [T-151, T-155]
+    status: todo
+    progress: 0
+    actualStart: null
+    actualEnd: null
+  - id: T-158
+    title: 完成 M32 暗浅双主题对比度走查、双语洁净度复核并同步 README/用户手册/AGENTS 文档
+    owner: unassigned
+    milestone: M32
+    start: 2026-12-31
+    end: 2026-12-31
+    deps: [T-156, T-157]
+    status: todo
+    progress: 0
+    actualStart: null
+    actualEnd: null
+  - id: T-159
+    title: 完成 M32 全量回归测试、两次升级 GC 数据保全与回退演练及跨平台端到端验收
+    owner: unassigned
+    milestone: M32
+    start: 2027-01-04
+    end: 2027-01-05
+    deps: [T-158]
+    status: todo
+    progress: 0
+    actualStart: null
+    actualEnd: null
 ---
 
 # 计划说明
@@ -398,3 +500,27 @@ tasks:
 变更记录:2026-12-12 规划者按电脑控制独立回归结论新增 T-150（M31 收尾，负责人 codex，沿用修复任务惯例）：英文模式下今日行动/跟进列表空态、负责人筛选按钮、里程碑风险空态与分页、归档对话框头部与标签、交接对话框副标题/状态/提示、HITL 决策空态存在中英混杂，根因为 web/i18n.js 的 ZH_EXACT/ZH_PATTERNS 遗漏动态复合串、词级兜底产生混排。修复为纯增量补充映射，不改渲染函数；交接包正文（agent 面向、与中文计划一致）不在本次范围；补英文模式回归用例。验收：plan:check 与 npm test 全通过，英文模式上述区域无中英混杂。
 
 变更记录:2026-12-12 完成 T-150：向 web/i18n.js 增补 21 条 ZH_EXACT 整串、5 条 ZH_PATTERNS 复合串（负责人筛选/分页/归档头部·批次·只读快照）及 2 条日期片段（今天到期/已逾期），不改渲染函数；新增 2 组回归用例（整串/复合串清洁度 + DOM 往返）。浏览器英文模式复验：今日行动空态与活动项日期串、负责人按钮、分页 Prev/Next、归档头部/详情/批次/表头均无中英混杂（任务标题等计划数据保留中文）。全量 207 项测试通过，plan:check 通过。
+
+## M32 业务规划工作台与桌面免命令行体验
+
+- **排期假设**：基于 2026-12-18 拟定并按架构复核意见修订为 V2；自下个工作日 2026-12-21 起按工作日跳过周末与 2027-01-01 元旦排期（2027-01-05 交付，预留端到端回归与跨平台缓冲）；`owner` 暂登记为 `unassigned` 待开工前指派，任意工作日并行任务数 <= 2，详设见 `docs/M32_DESIGN.md`。
+- **发布门禁**：若 2026-12-30 前 `T-157` 未 100% 通过 Windows/macOS 真机与回退演练，`v1.12.0` 仅发 `T-151 ~ T-156`（含 `T-155` 更新检查与一键复制升级命令），`T-157` 顺延至 `v1.12.1`。
+- **关键路径**：`T-151 → T-154 → T-156 → T-158 → T-159`。
+
+| 任务 | 验收标准 |
+| --- | --- |
+| T-151 | `server/routes-m32.mjs` 收口 M32 路由与 `server/server.mjs` 一行分发；`resolveManagedRoot()` 永不回退包目录且 `workspaces.json` 读写受 `withPlanLock` 保护；非递归 `mkdirSync` 抢占目录并支持未注册孤儿恢复；`/api/plan` 补充 `PLAN_MISSING` 与 `PLAN_PARSE_ERROR` 错误码；Git 探测校验 `show-toplevel`；`business` 模式禁发 `forceOverrideClaims` 且待办 HITL 强制可见；自带双语与 `tests/managed-workspace.test.mjs` 通过。 |
+| T-152 | `web/analysis.js` 导出 `createWorkingDayCalendar` 一次构建集合且 `addWorkingDays` 与 `countWorkingDays` 自洽；`web/plan-draft.js` 覆盖 50 步撤销重做、循环依赖阻断、级联遇 `doing`/`done` 或活跃认领停止、依赖冲突对齐 `web/metrics.js` 同日接续语义、`rebase()` 任务级三方合并；`tests/wbs-draft.test.mjs` 通过。 |
+| T-153 | `server/xlsx-parser.mjs` 仅接 `application/octet-stream` 与 `withRawBody` 流式限流；异步 `zlib.inflateRaw` + `node:worker_threads`（并发限 1、第 2 个返 429、5s 超时）；CFB `EncryptedPackage` 识别并区分 `.xls`；zh-CN 日期格式 `27-36` / `50-58` 与 `m` 消歧、UTC 整数换算；`/` 起始 `rels Target` 兼容；Local Header 偏移、ZIP64 拒绝与线性 `indexOf` 分词；`tests/xlsx-parser.test.mjs` 通过。 |
+| T-154 | 抽离 `web/wbs-table.js` 并将时间线模式扩展为 `[ 规划表 \| 甘特图 \| 看板 ]`；`Tab`/`Enter` 键盘操作顺畅；SSE `plan-change` 先比对 `revision` 防侧车误报；草稿按 `projectId + baseRevision` 持久化 `localStorage`；活跃认领行置只读；`business` 模式免手填原因保存；自带双语与 `tests/wbs-draft.test.mjs` 通过。 |
+| T-155 | `T-155` 实现后台 7 天异步检查（3s 超时断网静默跳过，手动可回退 `npm-cli.js` 兼容企业代理）；`/api/update/status` 暴露 `instanceId` 与 `configRootFingerprint`；支持 `check` 与 `dismiss`；顶栏徽章与非托管模式一键复制升级命令；自带双语与 `tests/desktop-updater.test.mjs` 对应单测通过。 |
+| T-156 | `web/plan-import.js` 完备 `.xlsx` 拖拽（合并单元格向下继承）、CSV/TSV 阶段向下继承、会议大纲解析、ASCII `"` 转全角 `“”`；预览走 `create-managed (dryRun)` 或 `/api/plan/validate` 唯一事实源并支持独立 `calendar`；追加模式按全局 `nextTaskId` 水位重映射 `deps`；CSV 导出含 BOM 与 `= + - @` 转义并补导出再导入往返测试；自带双语与 `tests/plan-import.test.mjs` 通过。 |
+| T-157 | `npx task-cockpit desktop` 支持 `--install`/`--uninstall`/`--status`/`--repair`（弃用 `.vbs`、环境变量传参、`GetFolderPath('Desktop')`、固定端口 5199 与指纹单实例、显式注入 env 且 `cwd=managedRoot`）；`execPath + npm-cli.js` 直装 `versions/<ver>-<uuid>`；两阶段 `candidate` + `closeAllConnections` 退出码 75 + 30s 探活 + 20s 稳态才提升与 GC；完成 Win/macOS 真机与回退演练及 `tests/desktop-updater.test.mjs` 通过。 |
+| T-158 | `web/i18n.js` 全部 M32 页面弹窗英文无混排且可往返中文；`web/theme-cockpit.css` 完成 Geek Dark 与 Precision Light 双主题对比度及焦点环走查；同步更新 `README.md`、`README.zh-CN.md`、`docs/USER_MANUAL.md`（含 `--repair`）与 `AGENTS.md`。 |
+| T-159 | `npm run plan:check`、`npm test`（含离线导出与 Live Demo 不含 `/api/import`、`/api/update`、`create-managed` 隔离断言）与 `npm pack --dry-run` 全量通过；实测两次升级与 GC 后 `projects/` 与 `workspaces.json` 全部 `planPath` 仍可读且崩溃必自动回退。 |
+
+变更记录:2026-12-18 planner 按用户确认的业务规划延伸方案新增里程碑 M32（T-151 ~ T-157，2026-12-31 交付），覆盖托管式本地新建与工作模式减噪、规划表 WBS 与草稿批量保存、零依赖 .xlsx 解析与三合一导入导出、以及桌面启动器与顶栏失败安全一键升级，详见 docs/M32_DESIGN.md。
+
+变更记录:2026-12-18 planner 吸收顶级架构师-泽明 M32 架构复核意见（3 Blocker / 24 Major / 7 Minor），升级 docs/M32_DESIGN.md 至 V2，拆细 M32 为 T-151 ~ T-159（剥离纯状态机 T-152、拆分低风险更新检查 T-155 与高风险启动器升级回退 T-157、收敛 routes-m32.mjs），跳过 2027-01-01 元旦并将 M32 交付日延至 2027-01-05 预留回归缓冲。
+
+变更记录:2026-12-18 planner 按用户确认启动 M32 双窗口并行开发（窗口 A antigravity 承接 T-151/T-153/T-155/T-157，窗口 B codex 承接 T-152/T-154/T-156），第 1 波开启 T-151 与 T-152（status: doing, progress: 10, actualStart: 2026-12-18）。
