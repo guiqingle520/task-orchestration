@@ -404,10 +404,10 @@ tasks:
     start: 2026-12-25
     end: 2026-12-25
     deps: [T-151]
-    status: doing
-    progress: 10
+    status: done
+    progress: 100
     actualStart: 2026-12-18
-    actualEnd: null
+    actualEnd: 2026-12-18
   - id: T-156
     title: 实现三合一快速导入向导（.xlsx/剪贴板/CSV/大纲）、依赖重映射与 Excel CSV 导出并补双语与单测
     owner: codex
@@ -426,9 +426,9 @@ tasks:
     start: 2026-12-28
     end: 2026-12-30
     deps: [T-151, T-155]
-    status: todo
-    progress: 0
-    actualStart: null
+    status: doing
+    progress: 10
+    actualStart: 2026-12-18
     actualEnd: null
   - id: T-158
     title: 完成 M32 暗浅双主题对比度走查、双语洁净度复核并同步 README/用户手册/AGENTS 文档
@@ -532,3 +532,5 @@ tasks:
 变更记录:2026-12-18 codex 完成 T-154（commit 0b41051）并合流至业务时间线：新增 web/wbs-table.js 实现 [规划表|甘特图|看板] 三视图、甘特草稿实时预览、SSE revision 过滤与三方冲突裁决、活跃认领只读保护、双语双主题与模拟 DOM 回归测试，全量 232 项测试与 plan:check 通过。
 
 变更记录:2026-12-18 antigravity 完成 T-153（commit b7aaed9）并合流至业务时间线（server/xlsx-parser.mjs、server/xlsx-worker.mjs、routes-m32.mjs /api/import/xlsx 与 tests/xlsx-parser.test.mjs），第 2 波全部合流通过全量测试；同步启动第 3 波双窗口并行开发：T-155（antigravity）与 T-156（codex）。
+
+变更记录:2026-12-18 antigravity 完成 T-155（commit bd8bfb5）并合流至业务时间线（server/desktop-updater.mjs、web/desktop-update.js、/api/update/status|check|dismiss 与 tests/desktop-updater.test.mjs），全量 246 项测试与 plan:check 通过；同步启动窗口 A 下一步任务 T-157（antigravity），窗口 B T-156（codex，ctx_1c31dfa0caab）重试启动中。
