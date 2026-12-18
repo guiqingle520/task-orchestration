@@ -735,7 +735,7 @@ function runCliAsync(args, { env = process.env, cwd = resolve('.') } = {}) {
   });
 }
 
-async function createVersionPackageCopy(destDir, version, { crashAfterMs = 0, fakeMetaVersion = null } = {}) {
+async function createVersionPackageCopy(destDir, version, { crashAfterMs = 0, fakeMetaVersion = null, startupDelayMs = 0 } = {}) {
   await mkdir(destDir, { recursive: true });
   for (const entry of ['bin', 'server', 'scripts', 'web', 'plan']) {
     if (entry === 'plan') {
@@ -749,9 +749,12 @@ async function createVersionPackageCopy(destDir, version, { crashAfterMs = 0, fa
   pkg.version = version;
   await writeFile(join(destDir, 'package.json'), `${JSON.stringify(pkg, null, 2)}\n`, 'utf8');
 
-  if (crashAfterMs > 0 || fakeMetaVersion) {
+  if (crashAfterMs > 0 || fakeMetaVersion || startupDelayMs > 0) {
     const serverPath = join(destDir, 'server', 'server.mjs');
     let serverSrc = await readFile(serverPath, 'utf8');
+    if (startupDelayMs > 0) {
+      serverSrc = serverSrc.replace(/^(#![^\n]*\n)/, `$1await new Promise((done) => setTimeout(done, ${startupDelayMs}));\n`);
+    }
     if (fakeMetaVersion) {
       serverSrc = serverSrc.replace('version: PACKAGE_VERSION,', `version: ${JSON.stringify(fakeMetaVersion)},`);
     }
@@ -873,6 +876,18 @@ test('T-157: desktop --install / --status / --repair / --uninstall full lifecycl
   assert.equal(existsSync(fallbackRes.shortcutPath), true);
   const consoleLaunch = await readFile(join(managedRoot, 'runtime', 'launch.cmd'), 'utf8');
   assert.ok(consoleLaunch.includes('--console'), '--console 模式应保留前台命令行窗口');
+
+  if (process.platform === 'win32') {
+    const runtimeDir = join(managedRoot, 'runtime');
+    await writeFile(join(runtimeDir, 'supervisor.mjs'), 'console.log(process.env.TASK_COCKPIT_HOME);', 'utf8');
+    const launch = () => new Promise((done, fail) => {
+      execFile('cmd.exe', ['/d', '/c', 'launch.cmd'], { cwd: runtimeDir, windowsHide: true, timeout: 10_000 },
+        (error, stdout, stderr) => error ? fail(new Error(stderr || error.message)) : done(stdout.trim()));
+    });
+    assert.equal(await launch(), managedRoot);
+    await writeFile(join(runtimeDir, 'launch.cmd'), consoleLaunch.replace(process.execPath, join(runtimeDir, 'missing-node.exe')), 'utf8');
+    assert.equal(await launch(), managedRoot, 'The launcher must fall back to Node on PATH');
+  }
 
   // 3) macOS 与 Linux 快捷方式生成检查
   const macDesktop = join(sandbox, 'mac-desktop');
@@ -1248,9 +1263,16 @@ test('T-157: POST /api/update/apply enforces demoMode 403, non-managed 409, upgr
 
 test('T-157: real subprocess supervisor E2E — v1->v2->v3 double upgrade + GC preserves projects/ & workspaces.json, and bad v4/v5 auto-rollback', async (t) => {
   const sandbox = await mkdtemp(join(tmpdir(), 'task-cockpit-sup-e2e-'));
-  const managedRoot = join(sandbox, 'managed-root');
+  const managedRoot = join(sandbox, '托管项目 managed home');
+  const windows = process.platform === 'win32';
   let supervisorChild = null;
+  let slotHolder = null;
   t.after(async () => {
+    if (slotHolder && slotHolder.exitCode === null && slotHolder.signalCode === null) {
+      const exited = new Promise((done) => slotHolder.once('exit', done));
+      slotHolder.kill();
+      await exited;
+    }
     const inst = readInstanceMeta(managedRoot);
     if (inst?.pid) await killPidTreeSyncLike(inst.pid);
     if (supervisorChild?.pid) await killPidTreeSyncLike(supervisorChild.pid);
@@ -1271,7 +1293,7 @@ test('T-157: real subprocess supervisor E2E — v1->v2->v3 double upgrade + GC p
   const v5BadMetaDir = join(sandbox, 'pkgs', '1.99.5');
 
   const v1Entry = await createVersionPackageCopy(v1Dir, '1.99.1');
-  await createVersionPackageCopy(v2Dir, '1.99.2');
+  await createVersionPackageCopy(v2Dir, '1.99.2', { startupDelayMs: windows ? 11_000 : 0 });
   await createVersionPackageCopy(v3Dir, '1.99.3');
   await createVersionPackageCopy(v4BadCrashDir, '1.99.4', { crashAfterMs: 220 });
   await createVersionPackageCopy(v5BadMetaDir, '1.99.5', { fakeMetaVersion: '0.0.0-mismatch' });
@@ -1311,6 +1333,20 @@ test('T-157: real subprocess supervisor E2E — v1->v2->v3 double upgrade + GC p
   await utimes(oldSlotB, new Date('2025-06-01T00:00:00Z'), new Date('2025-06-01T00:00:00Z'));
   await utimes(oldSlotC, new Date('2025-12-01T00:00:00Z'), new Date('2025-12-01T00:00:00Z'));
 
+  if (windows) {
+    // Windows keeps a process's working directory open without delete sharing.
+    slotHolder = spawn(process.execPath, ['-e', 'process.send("ready"); setInterval(() => {}, 1000)'], {
+      cwd: oldSlotA,
+      stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+      windowsHide: true,
+    });
+    await new Promise((done, fail) => {
+      slotHolder.once('message', done);
+      slotHolder.once('error', fail);
+    });
+    await assert.rejects(rm(oldSlotA, { recursive: true, force: true }), { code: /^(EBUSY|EPERM|EACCES)$/ });
+  }
+
   supervisorChild = spawn(process.execPath, [getRuntimePaths(managedRoot).supervisorPath, '--no-open'], {
     cwd: managedRoot,
     env: {
@@ -1318,7 +1354,7 @@ test('T-157: real subprocess supervisor E2E — v1->v2->v3 double upgrade + GC p
       TASK_COCKPIT_HOME: managedRoot,
       TASK_COCKPIT_NO_OPEN: '1',
       TASK_COCKPIT_REGISTRY: registry.url,
-      TASK_COCKPIT_SUPERVISOR_PROBE_MS: '3500',
+      TASK_COCKPIT_SUPERVISOR_PROBE_MS: windows ? '30000' : '3500',
       TASK_COCKPIT_SUPERVISOR_STABLE_MS: '800',
       npm_execpath: mockNpmCli,
     },
@@ -1361,7 +1397,7 @@ test('T-157: real subprocess supervisor E2E — v1->v2->v3 double upgrade + GC p
   const apply2 = await apply2Res.json();
   assert.deepEqual(apply2, { ok: true, state: 'restarting', targetVersion: '1.99.2' });
 
-  await waitForHttpStatus(`${base}/api/meta`, (m) => m.version === '1.99.2', { timeoutMs: 12_000 });
+  await waitForHttpStatus(`${base}/api/meta`, (m) => m.version === '1.99.2', { timeoutMs: windows ? 35_000 : 12_000 });
   sseAbort.abort();
   assert.ok(sseChunks.join('').includes('event: update-pending'), '升级重启前应向 SSE 广播 update-pending');
 
@@ -1376,6 +1412,12 @@ test('T-157: real subprocess supervisor E2E — v1->v2->v3 double upgrade + GC p
   assert.equal(curAfterV2.previousVersion, '1.99.1');
   assert.equal(curAfterV2.candidateVersion, null);
   assert.ok(curAfterV2.verifiedAt);
+  if (slotHolder) {
+    assert.ok(existsSync(oldSlotA), 'GC must leave a busy slot in place while the upgraded service stays online');
+    const exited = new Promise((done) => slotHolder.once('exit', done));
+    slotHolder.kill();
+    await exited;
+  }
 
   // 3) 第二次升级：v1.99.2 -> v1.99.3 并验证 GC 清理最老槽且 projects/ 与 workspaces.json 100% 完整可读（B1 强制验收）
   advertisedVersion = '1.99.3';
@@ -1429,7 +1471,7 @@ test('T-157: real subprocess supervisor E2E — v1->v2->v3 double upgrade + GC p
   const stAfterProbeRollback = await waitForHttpStatus(
     `${base}/api/update/status`,
     (st) => st.currentVersion === '1.99.3' && st.lastRollback?.fromVersion === '1.99.5' && st.candidateVersion === null,
-    { timeoutMs: 12_000 },
+    { timeoutMs: windows ? 40_000 : 12_000 },
   );
   assert.equal(stAfterProbeRollback.lastRollback.toVersion, '1.99.3');
   assert.match(stAfterProbeRollback.lastRollback.reason, /health_probe_timeout_or_version_mismatch/);
