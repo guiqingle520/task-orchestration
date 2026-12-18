@@ -1458,7 +1458,7 @@ $('openImportBtn')?.addEventListener('click', () => {
 function showOnboardingNotice(text) {
   const el = $('onboardingActionNotice');
   if (!el) return;
-  el.textContent = text || '';
+  el.textContent = text ? t(text) : '';
   el.hidden = !text;
 }
 

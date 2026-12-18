@@ -1497,7 +1497,7 @@ export function installPlanImport({
           ? `<div class="import-alert import-alert-error"><strong>${esc(t('校验错误'))} (${allErrors.length})</strong><ul>${allErrors.map((e) => `<li>${esc(t(e))}</li>`).join('')}</ul></div>`
           : '';
         const warnHtml = allWarnings.length
-          ? `<div class="import-alert import-alert-warn"><strong>${esc(t('解析提示与告警'))} (${allWarnings.length})</strong><ul>${allWarnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul></div>`
+          ? `<div class="import-alert import-alert-warn"><strong>${esc(t('解析提示与告警'))} (${allWarnings.length})</strong><ul>${allWarnings.map((w) => `<li>${esc(t(w))}</li>`).join('')}</ul></div>`
           : '';
         warningsBox.innerHTML = errHtml + warnHtml;
       }

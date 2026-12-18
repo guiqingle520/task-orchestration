@@ -72,7 +72,15 @@ If your repo already has `plan/plan.md`, run `npx task-cockpit` directly. You ca
 - Press `Ctrl+K` (`Cmd+K` on macOS) or `/` to open the command palette. Search for a task or milestone, or use `>` for commands, `#` for tasks, `@` for owners and `p:` for projects. Use the arrow keys and `Enter` to select and run a result.
 - Press `g` then `o` for Overview, `t` for Timeline, `d` for Delivery, `c` for Capacity, `r` for Reports, `p` for Portfolio or `m` for Team. Press `?` for the shortcut guide.
 
-### 3. Connect AI Agents via MCP
+### 3. Plan a project from scratch or import a schedule
+
+Create a managed project from the project selector or the onboarding screen. Managed projects live under `~/.task-cockpit/projects/` by default. Switch to **Business Planning** to simplify the workspace, then open **Timeline → Planning Table** to edit a draft, validate it, and save the changes together.
+
+Use **Quick Import** for `.xlsx`, CSV or TSV files, pasted spreadsheet rows, or a meeting outline. Review the column mapping and validation before creating a project or adding rows to the current draft. **Export Excel (.csv)** downloads the current project's schedule.
+
+On Windows or macOS, `npx task-cockpit desktop --install` creates a desktop launcher (default port `5199`). Use `desktop --status` to inspect it, `desktop --repair` to rebuild the launcher and runtime while preserving project data, and `desktop --uninstall` to remove the launcher and runtime while keeping projects.
+
+### 4. Connect AI Agents via MCP
 
 Task Cockpit ships a built-in stdio MCP server with **17 tools** for task selection, claim leases, task handoffs, human decisions, and archive lookup.
 

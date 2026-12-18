@@ -83,6 +83,14 @@ npm start
 
 ---
 
+### 4. 从空白开始或导入现有排期
+
+从项目切换器或空态引导新建托管项目，默认保存在 `~/.task-cockpit/projects/`。切换到「业务规划」可精简工作区，再进入「计划时间线 → 规划表」编辑草稿、校验并批量保存。
+
+「快速导入」支持 `.xlsx`、CSV 或 TSV 文件、粘贴表格及会议纪要大纲。核对列映射和校验结果后，可创建项目或加入当前草稿。「导出 Excel (.csv)」可下载当前项目排期。
+
+在 Windows 或 macOS 上，`npx task-cockpit desktop --install` 可创建桌面启动器（默认端口 `5199`）。使用 `desktop --status` 查看状态，`desktop --repair` 重建启动器和运行环境并保留项目数据，`desktop --uninstall` 移除启动器和运行环境并保留项目。
+
 ## 可以做什么
 
 | 你要做什么 | 从哪里开始 |

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { Script } from 'node:vm';
 import {
@@ -174,4 +175,56 @@ test('exporter supports English locale, dark theme, and live demo CTA with valid
   assert.match(html, /Task Cockpit Live Preview/);
   assert.match(html, /Webhook Cutover is blocked/);
   assert.doesNotMatch(html, /离线只读快照|风险预警|人员负载/);
+});
+
+test('T-158: M32 UI labels, import warnings, project wizard and updater errors stay clean in EN and round-trip to ZH', () => {
+  const i18nSrc = readFileSync(new URL('../web/i18n.js', import.meta.url), 'utf8');
+  const exactStart = i18nSrc.indexOf('const ZH_EXACT = new Map([');
+  const exactEnd = i18nSrc.indexOf('const ZH_PATTERNS');
+  const exactBlock = i18nSrc.slice(exactStart, exactEnd);
+  const seenKeys = new Set();
+  const keyRegex = /^\s*\['((?:\\.|[^'\\])*)'/gm;
+  let match;
+  while ((match = keyRegex.exec(exactBlock))) {
+    assert.equal(seenKeys.has(match[1]), false, `Duplicate ZH_EXACT key found: ${match[1]}`);
+    seenKeys.add(match[1]);
+  }
+
+  const samples = [
+    '工作区项目：M32 Browser Acceptance · 0%，有风险',
+    '项目',
+    '请求失败',
+    '当前服务不支持此操作，请重启驾驶舱服务',
+    '请求失败，请重试',
+    '正在检查 plan/plan.md…',
+    '确认创建并注册',
+    '未找到计划。确认后将把以下模板写入所选目录的 plan/plan.md。',
+    '未能确认计划状态，请重新检查',
+    '正在注册项目…',
+    '未找到本机 npm-cli.js，无法执行代理兜底检查',
+    'npm 代理兜底失败',
+    '当前运行时缺少 fetch 支持',
+    '更新源地址无效',
+    '第 2 行阶段名称 中的换行或英文双引号已规范化处理',
+    '任务 T-12 名称 中的换行或英文双引号已规范化处理',
+    '任务 T-12 负责人 中的换行或英文双引号已规范化处理',
+    '任务 T-12（需求评审）忽略了指向自身的前置依赖「T-12」',
+    '任务 T-1（立项）标记了「接上一项」，但它是首项任务，已忽略该依赖',
+    '任务 T-1（立项）标记了「prev」，但它是首项任务，已忽略该依赖',
+    '任务 T-15（联调）的前置依赖「T-99」无法解析，请核对后补充',
+    '任务 T-18（发布）的结束日 2026-12-20 早于开始日 2026-12-22，已调整为 2026-12-22',
+    '任务 T-19（设计）缺少结束日与工期，已按默认 3 个工作日推算',
+    '任务 T-20（评审）缺少开始日与工期，已按默认 2 个工作日反推',
+    '任务 T-21（验证）未提供起止日期与工期，已按默认 2 个工作日自动排期',
+    '启动安装进程失败：权限不足',
+    'npm 兜底返回了无效版本号：invalid-ver',
+    'npm 返回了无效的版本号：empty',
+  ];
+  const userContent = /需求评审|立项|联调|发布|设计|评审|验证|权限不足/g;
+  for (const zh of samples) {
+    const en = translatePhrase(zh);
+    assert.notEqual(en, zh, `Missing EN translation for: ${zh}`);
+    assert.deepEqual(en.match(userContent), zh.match(userContent), `User content changed: ${en}`);
+    assert.doesNotMatch(en.replace(userContent, ''), /[\u4e00-\u9fff]/, `EN interface text contains Chinese characters: ${en}`);
+  }
 });

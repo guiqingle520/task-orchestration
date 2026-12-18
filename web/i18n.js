@@ -17,6 +17,8 @@ const ZH_EXACT = new Map([
   ['项目视图', 'Project Views'],
   ['当前项目', 'Current Project'],
   ['选择工作区项目', 'Select workspace project'],
+  ['工作区项目', 'Workspace project'],
+  ['搜索工作区项目', 'Search workspace projects'],
   ['+ 添加项目', '+ Add Project'],
   ['注册本地项目路径', 'Register local project directory'],
   ['设为默认', 'Set Default'],
@@ -879,6 +881,20 @@ const ZH_EXACT = new Map([
   ['演示沙盒模式为只读，不支持新建本机托管项目；你仍可预览解析结果或追加到当前计划草稿演练。', 'Demo sandbox mode is read-only and cannot create managed projects. You can still preview results or append to the current draft.'],
   ['工作簿解析失败，请检查文件后重试。', 'Workbook parsing failed. Check the file and retry.'],
   ['检测到导入任务间存在循环依赖，请在预览或规划表中修正依赖关系', 'Dependency cycle detected among imported tasks. Fix dependencies in preview or planning table.'],
+  // T-158: complete M32 EN-mode audit coverage (project wizard, updater fallback, generic project label)
+  ['项目', 'Project'],
+  ['请求失败', 'Request failed'],
+  ['当前服务不支持此操作，请重启驾驶舱服务', 'The current server does not support this action. Restart Task Cockpit and retry.'],
+  ['请求失败，请重试', 'Request failed. Please retry.'],
+  ['正在检查 plan/plan.md…', 'Checking plan/plan.md…'],
+  ['确认创建并注册', 'Confirm Create & Register'],
+  ['未找到计划。确认后将把以下模板写入所选目录的 plan/plan.md。', 'No plan found. Confirm to write the template below to plan/plan.md in the selected folder.'],
+  ['未能确认计划状态，请重新检查', 'Could not verify plan status. Please check again.'],
+  ['正在注册项目…', 'Registering project…'],
+  ['未找到本机 npm-cli.js，无法执行代理兜底检查', 'Local npm-cli.js was not found; proxy fallback check unavailable.'],
+  ['npm 代理兜底失败', 'npm proxy fallback failed'],
+  ['当前运行时缺少 fetch 支持', 'Current runtime does not support fetch'],
+  ['更新源地址无效', 'Invalid registry URL'],
 ]);
 
 // Ordered regex replacements for dynamic interpolated Chinese strings.
@@ -988,6 +1004,8 @@ const ZH_PATTERNS = [
   [/^近\s*(\d+)\s*天已完成$/, 'Done ($1d)'],
   // T-150: composite EN-mode strings (owner filter, pagination, archive header / batch / snapshot)
   [/^今日行动负责人：(.+)$/, (_, owner) => `Today Actions Owner: ${translatePhrase(owner)}`],
+  [/^工作区项目：(.+?)(?:，(正常|有风险|告急|不可用))?$/, (_, project, health) =>
+    `Workspace project: ${project}${health ? ', ' + translatePhrase(health) : ''}`],
   [/^共\s*(\d+)\s*项\s*·\s*第\s*(\d+)\s*\/\s*(\d+)\s*页$/, 'Total $1 · Page $2 / $3'],
   [/^只读快照\s*·\s*(.+)$/, 'Read-only snapshot · $1'],
   [/^(\d{4}-\d{2}-\d{2})\s*·\s*(\d+)\s*阶段\s*·\s*(\d+)\s*任务\s*·\s*(.+)$/, '$1 · $2 stages · $3 tasks · $4'],
@@ -1017,6 +1035,22 @@ const ZH_PATTERNS = [
   [/^新版本安装失败（退出码\s*(\d+)）$/, 'Install failed (exit code $1)'],
   // T-156: plan import draft notice
   [/^已导入\s*(\d+)\s*项任务到规划表草稿，确认后点击保存计划$/, 'Imported $1 task(s) into planning table draft. Review and click Save plan.'],
+  // T-158: M32 plan-import dynamic warnings & desktop-updater fallback error patterns
+  [/^(.+?)\s*中的换行或英文双引号已规范化处理$/, (_, label) => `Normalized line breaks or ASCII double quotes in ${translatePhrase(label)}`],
+  [/^第\s*(\d+)\s*行阶段名称$/, 'Row $1 stage name'],
+  [/^任务\s+(T-\d+)\s+名称$/, 'Task $1 title'],
+  [/^任务\s+(T-\d+)\s+负责人$/, 'Task $1 owner'],
+  [/^任务\s+(T-\d+)（(.+?)）忽略了指向自身的前置依赖「(.+?)」$/, 'Task $1 ($2) ignored self-dependency "$3"'],
+  [/^任务\s+(T-\d+)（(.+?)）标记了「接上一项」，但它是首项任务，已忽略该依赖$/, 'Task $1 ($2) referenced "previous task" on the first row; ignored'],
+  [/^任务\s+(T-\d+)（(.+?)）标记了「(.+?)」，但它是首项任务，已忽略该依赖$/, 'Task $1 ($2) referenced "$3" on the first row; ignored'],
+  [/^任务\s+(T-\d+)（(.+?)）的前置依赖「(.+?)」无法解析，请核对后补充$/, 'Task $1 ($2) has unresolved dependency "$3"; review and update'],
+  [/^任务\s+(T-\d+)（(.+?)）的结束日\s*(\d{4}-\d{2}-\d{2})\s*早于开始日\s*(\d{4}-\d{2}-\d{2})，已调整为\s*(\d{4}-\d{2}-\d{2})$/, 'Task $1 ($2) end date $3 was before start date $4; adjusted to $5'],
+  [/^任务\s+(T-\d+)（(.+?)）缺少结束日与工期，已按默认\s*(\d+)\s*个工作日推算$/, 'Task $1 ($2) had no end date or duration; estimated with default $3 workday(s)'],
+  [/^任务\s+(T-\d+)（(.+?)）缺少开始日与工期，已按默认\s*(\d+)\s*个工作日反推$/, 'Task $1 ($2) had no start date or duration; back-calculated with default $3 workday(s)'],
+  [/^任务\s+(T-\d+)（(.+?)）未提供起止日期与工期，已按默认\s*(\d+)\s*个工作日自动排期$/, 'Task $1 ($2) had no dates or duration; auto-scheduled with default $3 workday(s)'],
+  [/^启动安装进程失败：(.+)$/, (_, msg) => `Failed to start installer process: ${translatePhrase(msg)}`],
+  [/^npm 兜底返回了无效版本号：(.+)$/, 'npm fallback returned invalid version: $1'],
+  [/^npm 返回了无效的版本号：(.+)$/, 'npm returned invalid version: $1'],
 ];
 
 // Inline fragment replacements for mixed text nodes (e.g. "进度 75%", "交付 2026-12-10").

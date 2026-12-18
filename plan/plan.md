@@ -432,15 +432,15 @@ tasks:
     actualEnd: 2026-12-18
   - id: T-158
     title: 完成 M32 暗浅双主题对比度走查、双语洁净度复核并同步 README/用户手册/AGENTS 文档
-    owner: unassigned
+    owner: antigravity
     milestone: M32
     start: 2026-12-31
     end: 2026-12-31
     deps: [T-156, T-157]
-    status: todo
-    progress: 0
-    actualStart: null
-    actualEnd: null
+    status: done
+    progress: 100
+    actualStart: 2026-12-18
+    actualEnd: 2026-12-18
   - id: T-159
     title: 完成 M32 全量回归测试、两次升级 GC 数据保全与回退演练及跨平台端到端验收
     owner: unassigned
