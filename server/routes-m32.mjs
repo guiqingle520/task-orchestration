@@ -475,5 +475,51 @@ export function handleM32(req, res, url, ctx) {
     return true;
   }
 
+  if (url.pathname === '/api/update/apply' && req.method === 'POST') {
+    ctx.withJsonBody(req, res, 16 * 1024, (input) => {
+      if (!input || typeof input !== 'object' || Array.isArray(input)) {
+        return ctx.json(res, 400, { ok: false, code: 'INVALID_INPUT', message: '请求体必须是 JSON 对象' });
+      }
+      if (ctx.demoMode) {
+        return ctx.json(res, 403, { ok: false, code: 'DEMO_READ_ONLY', message: '演示沙盒模式不支持检查或执行更新' });
+      }
+      const updater = resolveUpdater(ctx);
+      const statusBefore = updater.getStatus();
+      if (!statusBefore.managed) {
+        return ctx.json(res, 409, {
+          ok: false,
+          code: 'MANUAL_UPGRADE_REQUIRED',
+          message: '当前为非桌面托管启动，请在终端手动执行升级命令',
+          installGuide: statusBefore.installGuide,
+        });
+      }
+      void (async () => {
+        try {
+          const result = await updater.applyUpdate();
+          if (res.writableEnded) return;
+          ctx.broadcastUpdatePending?.({ targetVersion: result.targetVersion });
+          ctx.json(res, 202, {
+            ok: true,
+            state: 'restarting',
+            targetVersion: result.targetVersion,
+          });
+          ctx.requestRestartForUpdate?.();
+        } catch (err) {
+          if (res.writableEnded) return;
+          if (err instanceof UpdateServiceError && err.code === 'MANUAL_UPGRADE_REQUIRED') {
+            return ctx.json(res, err.status, {
+              ok: false,
+              code: err.code,
+              message: err.message,
+              installGuide: statusBefore.installGuide,
+            });
+          }
+          sendRouteError(res, err, ctx);
+        }
+      })();
+    });
+    return true;
+  }
+
   return false;
 }

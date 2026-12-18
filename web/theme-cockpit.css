@@ -1703,10 +1703,13 @@
 .dashboard .wbs-conflicts { margin-top: 0.55rem; padding: 0.5rem; overflow-wrap: anywhere; }
 .dashboard .wbs-conflicts li { margin-block: 0.35rem; }
 
-/* T-155: Desktop update badge & lightweight dialog (Dark / Light themes) */
+/* T-155 / T-157: Desktop update badge & lightweight dialog (Dark / Light themes) */
 .dashboard #updateBadgeBtn[hidden],
 .dashboard #updateDialog[hidden],
 .dashboard #updateInstallGuideBox[hidden],
+.dashboard #updateManagedBox[hidden],
+.dashboard #updateRollbackBanner[hidden],
+.dashboard #applyUpdateNowBtn[hidden],
 .dashboard #dismissUpdateBtn[hidden] {
   display: none;
 }
@@ -1827,7 +1830,8 @@
 .dashboard[data-theme="light"] #updateDialog .update-release-link {
   color: #2563eb;
 }
-.dashboard #updateDialog .update-install-box {
+.dashboard #updateDialog .update-install-box,
+.dashboard #updateDialog .update-managed-box {
   padding: 12px;
   border-radius: 8px;
   border: 1px solid var(--b);
@@ -1835,9 +1839,42 @@
   display: grid;
   gap: 8px;
 }
-.dashboard[data-theme="light"] #updateDialog .update-install-box {
+.dashboard[data-theme="light"] #updateDialog .update-install-box,
+.dashboard[data-theme="light"] #updateDialog .update-managed-box {
   background: #f8fafc;
   border-color: #e2e8f0;
+}
+.dashboard #updateDialog .update-rollback-banner {
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(251, 191, 36, 0.45);
+  background: rgba(245, 158, 11, 0.14);
+  color: #fde68a;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.dashboard[data-theme="light"] #updateDialog .update-rollback-banner {
+  background: #fffbeb;
+  border-color: #f59e0b;
+  color: #92400e;
+}
+.dashboard #updateDialog .update-apply-btn {
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  background: #0284c7;
+  color: #f8fafc;
+  font-weight: 600;
+}
+.dashboard #updateDialog .update-apply-btn:hover:not(:disabled) {
+  background: #0369a1;
+  border-color: #7dd3fc;
+}
+.dashboard[data-theme="light"] #updateDialog .update-apply-btn {
+  background: #0369a1;
+  border-color: #0284c7;
+  color: #ffffff;
+}
+.dashboard[data-theme="light"] #updateDialog .update-apply-btn:hover:not(:disabled) {
+  background: #0c4a6e;
 }
 .dashboard #updateDialog .update-install-hint {
   margin: 0;

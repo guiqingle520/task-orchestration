@@ -1042,12 +1042,17 @@ function bindEventsStream() {
       if (connected) void refresh({ fromSse: true });
       connected = true;
     };
-    eventSource.addEventListener('update-pending', () => {
+    eventSource.addEventListener('update-pending', (ev) => {
+      let payload = {};
+      try { payload = ev?.data ? JSON.parse(ev.data) : {}; } catch { /* 忽略 */ }
       wbsTable?.flush();
-      if (!wbsDirty()) return;
-      wbsDraft.persist();
-      wbsNotice = '更新待安装，请先保存草稿';
-      wbsTable?.render();
+      if (wbsDirty()) {
+        wbsDraft.persist();
+        wbsNotice = '更新待安装，请先保存草稿';
+        wbsTable?.render();
+        toastHost.push({ kind: 'update-pending', tone: 'warn', title: t('更新待安装，请先保存草稿') });
+      }
+      desktopUpdate?.handleUpdatePending?.(payload);
     });
   }
 }
@@ -4212,6 +4217,17 @@ function syncDemoBanner(isDemo, demoLang) {
     desktopUpdate = installDesktopUpdate({
       controlsHost: document.querySelector('.workspace-top .ctrl'),
       isStaticOrDemo: () => demoModeActive,
+      isDraftDirty: () => {
+        wbsTable?.flush();
+        return wbsDirty();
+      },
+      onUpdatePending: () => {
+        wbsTable?.flush();
+        if (wbsDirty()) wbsDraft.persist();
+      },
+      onRollbackNotice: (_rollback, noticeZh) => {
+        toastHost.push({ kind: 'update-rollback', tone: 'warn', title: t(noticeZh) });
+      },
     });
   }
   if (demoLang) {
