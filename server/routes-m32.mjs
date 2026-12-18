@@ -1,0 +1,293 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { isDate, normalizePlan, parseFrontMatter, serializePlanMarkdown, validate } from '../scripts/validate-plan.mjs';
+import { CapacityConfigError, normalizeCapacityConfig } from './capacity.mjs';
+import { PlanLockError } from './plan-lock.mjs';
+import { replaceAsciiQuotes, sanitizeProjectName, WorkspaceError } from './workspaces.mjs';
+
+const MAX_PLAN_BODY = 1024 * 1024;
+const CLEAN_DEFAULT_CALENDAR = Object.freeze({
+  hoursPerDay: 8,
+  excludeWeekends: true,
+  holidays: [],
+  workdays: [],
+  tasks: {},
+});
+
+function addCalendarDays(dateStr, days) {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + days));
+  return dt.toISOString().slice(0, 10);
+}
+
+function loadTemplateSkeleton(root) {
+  const templateFile = join(root, 'plan', 'plan.template.md');
+  if (existsSync(templateFile)) {
+    const template = readFileSync(templateFile, 'utf8');
+    return template.replace(/^\uFEFF?---\r?\n[\s\S]*?\r?\n---(?=\r?\n|$)/, '---\nproject: template\n---');
+  }
+  return '---\nproject: template\n---\n\n# 计划说明\n\n';
+}
+
+function sanitizeYamlString(value, warnings, label) {
+  if (typeof value !== 'string') return value;
+  const hadQuote = value.includes('"');
+  const hadBreak = /[\r\n]/.test(value);
+  let out = value;
+  if (hadBreak) out = out.replace(/[\r\n]+/g, ' ');
+  if (hadQuote) out = replaceAsciiQuotes(out);
+  out = out.trim();
+  if (hadQuote || hadBreak) {
+    warnings.push(`${label} 中的换行或英文双引号已规范化处理`);
+  }
+  return out;
+}
+
+function sanitizePlanInput(rawPlan, warnings) {
+  const plan = structuredClone(rawPlan);
+  if (typeof plan.project === 'string') {
+    plan.project = sanitizeYamlString(plan.project, warnings, '项目名称');
+  }
+  if (Array.isArray(plan.milestones)) {
+    for (const ms of plan.milestones) {
+      if (!ms || typeof ms !== 'object') continue;
+      if (typeof ms.id === 'string') ms.id = ms.id.trim();
+      if (typeof ms.name === 'string') ms.name = sanitizeYamlString(ms.name, warnings, `里程碑 ${ms.id || ''}`.trim());
+    }
+  }
+  if (Array.isArray(plan.tasks)) {
+    for (const task of plan.tasks) {
+      if (!task || typeof task !== 'object') continue;
+      if (typeof task.id === 'string') task.id = task.id.trim();
+      if (typeof task.title === 'string') task.title = sanitizeYamlString(task.title, warnings, `任务 ${task.id || ''}`.trim());
+      if (typeof task.owner === 'string') task.owner = sanitizeYamlString(task.owner, warnings, `任务 ${task.id || ''} 负责人`.trim());
+      if (typeof task.milestone === 'string') task.milestone = task.milestone.trim();
+      if (Array.isArray(task.deps)) {
+        task.deps = task.deps.map((dep) => (typeof dep === 'string' ? dep.trim() : dep));
+      }
+    }
+  }
+  return plan;
+}
+
+export function validatePlanRoundTrip(inputPlan, { root, calendar } = {}) {
+  const warnings = [];
+  const errors = [];
+  if (!inputPlan || typeof inputPlan !== 'object' || Array.isArray(inputPlan)) {
+    return { ok: false, valid: false, normalizedPlan: null, markdown: null, errors: ['计划数据必须是对象'], warnings };
+  }
+
+  let normalizedCalendar = normalizeCapacityConfig({ ...CLEAN_DEFAULT_CALENDAR });
+  if (calendar !== undefined) {
+    try {
+      normalizedCalendar = normalizeCapacityConfig(calendar);
+    } catch (err) {
+      errors.push(err instanceof CapacityConfigError ? err.message : '工作日历配置无效');
+    }
+  }
+
+  const sanitized = sanitizePlanInput(inputPlan, warnings);
+  const candidate = {
+    project: sanitized.project,
+    milestones: sanitized.milestones,
+    tasks: sanitized.tasks,
+  };
+  for (const key of Object.keys(sanitized)) {
+    if (!['project', 'milestones', 'tasks'].includes(key)) {
+      errors.push(`计划包含不支持的顶层字段：${key}`);
+    }
+  }
+
+  const normalizedPlan = normalizePlan(candidate);
+  const validationErrors = validate(normalizedPlan);
+  errors.push(...validationErrors);
+
+  let markdown = null;
+  if (errors.length === 0) {
+    try {
+      const skeleton = loadTemplateSkeleton(root);
+      markdown = serializePlanMarkdown(normalizedPlan, skeleton);
+      const reparsed = parseFrontMatter(markdown);
+      if (!reparsed) {
+        errors.push('序列化后的计划无法重新解析');
+      } else {
+        const reparsedErrors = validate(reparsed);
+        if (reparsedErrors.length) errors.push(...reparsedErrors);
+      }
+    } catch (err) {
+      errors.push(err?.message || '计划序列化往返校验失败');
+    }
+  }
+
+  const valid = errors.length === 0;
+  return {
+    ok: valid,
+    valid,
+    normalizedPlan,
+    normalizedCalendar,
+    markdown: valid ? markdown : null,
+    errors,
+    warnings,
+  };
+}
+
+function buildBlankPlan(name, startDate) {
+  const endDate = addCalendarDays(startDate, 2);
+  const dueDate = addCalendarDays(startDate, 14);
+  return {
+    project: name,
+    milestones: [
+      { id: 'M1', name: '第一阶段', due: dueDate },
+    ],
+    tasks: [
+      {
+        id: 'T-1',
+        title: '初始任务',
+        owner: 'unassigned',
+        milestone: 'M1',
+        start: startDate,
+        end: endDate,
+        deps: [],
+        status: 'todo',
+        progress: 0,
+        actualStart: null,
+        actualEnd: null,
+      },
+    ],
+  };
+}
+
+function sendRouteError(res, err, ctx) {
+  if (err instanceof WorkspaceError) {
+    return ctx.json(res, err.status, { ok: false, code: err.code, message: err.message });
+  }
+  if (err instanceof CapacityConfigError) {
+    return ctx.json(res, 400, { ok: false, code: 'INVALID_CALENDAR', message: err.message });
+  }
+  if (err instanceof PlanLockError) {
+    return ctx.planErrorResponse(res, err);
+  }
+  return ctx.json(res, 400, { ok: false, message: err?.message || '请求失败' });
+}
+
+export function handleM32(req, res, url, ctx) {
+  if (url.pathname === '/api/projects/create-managed' && req.method === 'POST') {
+    ctx.withJsonBody(req, res, MAX_PLAN_BODY, (input) => {
+      try {
+        if (!input || typeof input !== 'object' || Array.isArray(input)) {
+          return ctx.json(res, 400, { ok: false, code: 'INVALID_INPUT', message: '请求体必须是 JSON 对象' });
+        }
+        const dryRun = input.dryRun === true;
+        if (ctx.demoMode && !dryRun) {
+          return ctx.json(res, 403, { ok: false, code: 'DEMO_READ_ONLY', message: '演示沙盒模式不支持创建托管项目' });
+        }
+        const starter = input.starter === undefined ? 'blank' : input.starter;
+        if (starter !== 'blank' && starter !== 'import') {
+          return ctx.json(res, 400, { ok: false, code: 'INVALID_STARTER', message: '起盘方式仅支持 blank 或 import' });
+        }
+        const cleanName = sanitizeProjectName(input.name);
+        let candidatePlan;
+        if (starter === 'blank') {
+          const startDate = input.startDate === undefined || input.startDate === '' ? ctx.dashboardToday() : input.startDate;
+          if (!isDate(startDate)) {
+            return ctx.json(res, 400, { ok: false, code: 'INVALID_START_DATE', message: 'startDate 必须是有效的 YYYY-MM-DD 日期' });
+          }
+          candidatePlan = buildBlankPlan(cleanName, startDate);
+        } else {
+          if (!input.initialPlan || typeof input.initialPlan !== 'object' || Array.isArray(input.initialPlan)) {
+            return ctx.json(res, 400, { ok: false, code: 'INVALID_PLAN', message: 'import 模式必须提供 initialPlan 对象' });
+          }
+          candidatePlan = { ...input.initialPlan, project: cleanName };
+        }
+
+        const checked = validatePlanRoundTrip(candidatePlan, { root: ctx.root, calendar: input.calendar });
+        if (dryRun) {
+          return ctx.json(res, 200, {
+            ok: checked.valid,
+            valid: checked.valid,
+            normalizedPlan: checked.normalizedPlan,
+            errors: checked.errors,
+            warnings: checked.warnings,
+          });
+        }
+        if (!checked.valid) {
+          return ctx.json(res, 400, {
+            ok: false,
+            valid: false,
+            errors: checked.errors,
+            warnings: checked.warnings,
+            message: checked.errors.join('；'),
+          });
+        }
+        const created = ctx.workspaces.createManaged({
+          name: cleanName,
+          slug: input.slug,
+          markdown: checked.markdown,
+          calendar: checked.normalizedCalendar,
+        });
+        ctx.watchProject(created.project);
+        return ctx.json(res, 200, {
+          ok: true,
+          project: created.project,
+          planPath: created.planPath,
+          warnings: checked.warnings,
+        });
+      } catch (err) {
+        return sendRouteError(res, err, ctx);
+      }
+    });
+    return true;
+  }
+
+  if (url.pathname === '/api/plan/validate' && req.method === 'POST') {
+    ctx.withJsonBody(req, res, MAX_PLAN_BODY, (input) => {
+      try {
+        if (!input || typeof input !== 'object' || Array.isArray(input)) {
+          return ctx.json(res, 400, { ok: false, valid: false, normalizedPlan: null, errors: ['请求体必须是 JSON 对象'], warnings: [] });
+        }
+        const rawPlan = input.plan && typeof input.plan === 'object' && !Array.isArray(input.plan)
+          ? input.plan
+          : { project: input.project, milestones: input.milestones, tasks: input.tasks };
+        const checked = validatePlanRoundTrip(rawPlan, { root: ctx.root, calendar: input.calendar });
+        return ctx.json(res, 200, {
+          ok: checked.valid,
+          valid: checked.valid,
+          normalizedPlan: checked.normalizedPlan,
+          errors: checked.errors,
+          warnings: checked.warnings,
+        });
+      } catch (err) {
+        return sendRouteError(res, err, ctx);
+      }
+    });
+    return true;
+  }
+
+  if (url.pathname === '/api/projects/orphans' && req.method === 'GET') {
+    try {
+      const orphans = ctx.workspaces.scanOrphans();
+      ctx.json(res, 200, { ok: true, orphans });
+    } catch (err) {
+      sendRouteError(res, err, ctx);
+    }
+    return true;
+  }
+
+  if (url.pathname === '/api/projects/recover-managed' && req.method === 'POST') {
+    ctx.withJsonBody(req, res, 16 * 1024, (input) => {
+      try {
+        if (ctx.demoMode) {
+          return ctx.json(res, 403, { ok: false, code: 'DEMO_READ_ONLY', message: '演示沙盒模式不支持恢复托管项目' });
+        }
+        const project = ctx.workspaces.recoverManaged(input?.slug);
+        ctx.watchProject(project);
+        return ctx.json(res, 200, { ok: true, project });
+      } catch (err) {
+        return sendRouteError(res, err, ctx);
+      }
+    });
+    return true;
+  }
+
+  return false;
+}

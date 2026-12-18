@@ -5,8 +5,9 @@ import { readFileSync, existsSync, statSync, watch } from 'node:fs';
 import { basename, dirname, extname, isAbsolute, join, normalize, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseFrontMatter, serializePlanMarkdown, validate } from '../scripts/validate-plan.mjs';
-import { getTaskCommitsMap, parseCommitMessage, readGitCommits, syncPlanFromCommits, updatePlanMarkdown, verifyTaskUpdates } from '../scripts/sync-git-progress.mjs';
+import { getTaskCommitsMap, isOwnGitRepo, parseCommitMessage, readGitCommits, syncPlanFromCommits, updatePlanMarkdown, verifyTaskUpdates } from '../scripts/sync-git-progress.mjs';
 import { createWorkspaces } from './workspaces.mjs';
+import { handleM32 } from './routes-m32.mjs';
 import { extractAcceptanceByTask } from './plan-acceptance.mjs';
 import { aggregatePortfolioActions, summarizePortfolioDetails, summarizeProject, validPortfolioDate } from './portfolio.mjs';
 import { buildTeamOverview, readTeamConfig, TeamConfigError, writeTeamConfig } from './team.mjs';
@@ -116,14 +117,14 @@ for (const project of workspaces.read().projects) watchProject(project);
 
 function readPlanSnapshot(project, { includeRaw = false } = {}) {
   const planFile = project.planPath;
-  if (!existsSync(planFile)) return { error: ['找不到 plan/plan.md'] };
+  if (!existsSync(planFile)) return { code: 'PLAN_MISSING', error: ['找不到 plan/plan.md'] };
   try {
     const raw = readFileSync(planFile, 'utf8');
     const data = parseFrontMatter(raw);
-    if (!data) return { error: ['plan.md 缺少 YAML front matter'] };
+    if (!data) return { code: 'PLAN_PARSE_ERROR', error: ['plan.md 缺少 YAML front matter'] };
     return { data, revision: revisionOf(raw), ...(includeRaw ? { raw } : {}) };
   } catch (e) {
-    return { error: [e.message] };
+    return { code: 'PLAN_PARSE_ERROR', error: [e.message] };
   }
 }
 
@@ -415,10 +416,13 @@ function serveOwnerRename(res, project, input) {
   }
 }
 
+const m32Context = { root, configRoot, demoMode, workspaces, watchProject, json, withJsonBody, planErrorResponse, dashboardToday };
+
 createServer((req, res) => {
   const host = req.headers.host || '';
   if (!new RegExp(`^(?:localhost|127\\.0\\.0\\.1):${port}$`, 'i').test(host) || (req.headers.origin && req.headers.origin !== `http://${host}`)) return json(res, 403, { message: '仅允许本机同源访问' });
   const url = new URL(req.url, 'http://x');
+  if (handleM32(req, res, url, m32Context)) return;
   // 元信息端点位于同源校验之后、?project= 解析之前，不依赖任何项目参数。
   if (url.pathname === '/api/meta' && req.method === 'GET') {
     return json(res, 200, {
@@ -657,8 +661,11 @@ createServer((req, res) => {
   if (url.pathname === '/api/plan' && req.method === 'GET') {
     if (existsSync(project.planPath)) watchProject(project);
     const r = loadPlan(project);
+    const errors = r.data ? validate(r.data) : r.error;
+    const code = r.code || (errors?.length ? 'PLAN_PARSE_ERROR' : null);
+    const hasGit = isOwnGitRepo(project.repoRoot);
     res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
-    return res.end(JSON.stringify({ ...r, projectId: project.id, demoMode, ...(demoLang ? { demoLang } : {}), errors: r.data ? validate(r.data) : r.error }));
+    return res.end(JSON.stringify({ ...r, ...(code ? { code } : {}), hasGit, projectId: project.id, demoMode, ...(demoLang ? { demoLang } : {}), errors }));
   }
   if (url.pathname === '/api/task' && req.method === 'POST') {
     return withJsonBody(req, res, 16 * 1024, (input) => {

@@ -1,4 +1,12 @@
 import { bindProjectWizard } from './project-wizard.js';
+import {
+  canForceOverrideClaims,
+  detectWorkspaceMode,
+  normalizeWorkspaceMode,
+  readSavedWorkspaceMode,
+  saveWorkspaceMode,
+  shouldShowDecisionHud,
+} from './workspace-mode.js';
 import { compute, previewPlanEdit, simulateDelays, toDay, fromDay } from './metrics.js';
 import { analyzeLoad, buildReport, buildReportSvg, comparePlans, computeBurndown, computeTimelineDiff } from './analysis.js';
 import { installM5Panels } from './m5-panels.js';
@@ -101,6 +109,10 @@ let recentExternalDoneIds = new Set();
 let suppressToastUntil = 0;
 let syncGitPending = null;
 let syncGitBusy = false;
+let workspaceMode = 'dev';
+let lastPlanHasGit = null;
+let orphanProjects = [];
+let orphanRecoverBusy = false;
 const markLocalWrite = (ms = 2500) => { suppressToastUntil = Date.now() + ms; };
 const toastHost = installToastHost($('toastStack'), {
   esc,
@@ -431,7 +443,10 @@ function openTaskModal(task, isNew = false, prefillReason = '', base = last) {
     : { ...task, deps: [...(task.deps || [])] };
 
   $('taskTitle').textContent = isNew ? `新建任务 (${editingTask.id})` : `${editingTask.id} ${editingTask.title}`;
-  if ($('taskIssue')) $('taskIssue').innerHTML = isNew ? '' : m5Panels.issueMarkup(editingTask.id);
+  if ($('taskIssue')) {
+    $('taskIssue').innerHTML = isNew || workspaceMode === 'business' ? '' : m5Panels.issueMarkup(editingTask.id);
+    $('taskIssue').hidden = workspaceMode === 'business';
+  }
   $('taskMeta').textContent = isNew
     ? '规划模式：填写新任务排期与变更原因后保存'
     : `负责人 ${ownerLabel(editingTask.owner)} · 计划 ${editingTask.start} ~ ${editingTask.end} · 依赖 ${editingTask.deps.join('、') || '无'}`;
@@ -448,8 +463,9 @@ function openTaskModal(task, isNew = false, prefillReason = '', base = last) {
   const defaultReason = isNew ? `新增任务 ${editingTask.id}` : (plannerMode ? `调整任务 ${editingTask.id} 排期与属性` : '');
   $('planChangeReason').value = prefillReason || defaultReason;
   const activeClaim = !isNew ? getTaskClaim(editingTask.id) : null;
+  const isBusiness = workspaceMode === 'business';
   if ($('planForceOverrideClaimsRow')) {
-    $('planForceOverrideClaimsRow').hidden = !(plannerMode && !isNew && activeClaim?.state === 'active');
+    $('planForceOverrideClaimsRow').hidden = isBusiness || !(plannerMode && !isNew && activeClaim?.state === 'active');
   }
   if ($('planForceOverrideClaims')) $('planForceOverrideClaims').checked = false;
   $('taskStatus').value = editingTask.status;
@@ -460,7 +476,7 @@ function openTaskModal(task, isNew = false, prefillReason = '', base = last) {
       ? activeClaim.actor
       : (getPreferredActor() || editingTask.owner || '');
   }
-  if ($('taskActorRow')) $('taskActorRow').hidden = isNew;
+  if ($('taskActorRow')) $('taskActorRow').hidden = isNew || isBusiness;
   $('taskMessage').textContent = '';
   $('taskDialog').showModal?.();
 }
@@ -638,6 +654,8 @@ $('validatePlan').addEventListener('click', async () => {
 
 async function saveFullPlan(base, nextData, reason, statusEl, isCurrent, forceOverrideClaims = false) {
   markLocalWrite();
+  // 业务规划模式铁律：永不发送 forceOverrideClaims: true，防止误踢活跃 AI 认领租约。
+  const allowForceOverride = canForceOverrideClaims(workspaceMode, forceOverrideClaims);
   const response = await fetch(apiUrl('/api/plan/save', base.projectId), {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -647,7 +665,7 @@ async function saveFullPlan(base, nextData, reason, statusEl, isCurrent, forceOv
       milestones: nextData.milestones,
       tasks: nextData.tasks,
       reason,
-      ...(forceOverrideClaims ? { forceOverrideClaims: true } : {}),
+      ...(allowForceOverride ? { forceOverrideClaims: true } : {}),
     }),
   });
   const result = await response.json();
@@ -656,6 +674,10 @@ async function saveFullPlan(base, nextData, reason, statusEl, isCurrent, forceOv
     if (response.status === 409) void refresh();
     if (result.code === 'ACTIVE_CLAIM_CONFLICT') {
       const holders = (result.conflicts || []).map((c) => `${c.id}（${c.actor}）`).join('、');
+      if (workspaceMode === 'business') {
+        statusEl.textContent = `${result.message}${holders ? '：' + holders : ''}。业务规划模式不允许强制覆盖活跃认领，请等待释放或切换到研发协同模式处理。`;
+        return false;
+      }
       if (statusEl === $('taskMessage') && $('planForceOverrideClaimsRow')) $('planForceOverrideClaimsRow').hidden = false;
       if (statusEl === $('planEditMessage') && $('planEditForceClaimsRow')) $('planEditForceClaimsRow').hidden = false;
       statusEl.textContent = `${result.message}${holders ? '：' + holders : ''}。请先释放认领锁或勾选「强制覆盖活跃认领锁」后再保存。`;
@@ -921,8 +943,80 @@ async function refreshProjects() {
     if (sequence !== projectsSequence || !Array.isArray(res.projects)) return;
     syncDemoBanner(res.demoMode, res.demoLang);
     syncProjectOptions(res);
+    void refreshOrphanProjects();
   } catch { /* 单项目回退 */ }
 }
+
+function renderOrphanProjectsBanner() {
+  const banner = $('orphanProjectsBanner');
+  if (!banner) return;
+  if (!orphanProjects.length) {
+    banner.hidden = true;
+    banner.innerHTML = '';
+    return;
+  }
+  banner.hidden = false;
+  const items = orphanProjects.map((item) => `
+    <span class="orphan-project-item">
+      <strong>${esc(item.name)}</strong>
+      <small class="empty">${item.milestoneCount} 阶段 · ${item.taskCount} 任务</small>
+      <button type="button" class="btn-sm" data-recover-orphan="${esc(item.slug)}"${orphanRecoverBusy ? ' disabled' : ''}>一键恢复</button>
+    </span>
+  `).join('');
+  renderMarkup(banner, `
+    <div class="orphan-projects-head">
+      <span>发现 ${orphanProjects.length} 个未注册的本机托管计划</span>
+      <div class="orphan-projects-list">${items}</div>
+    </div>
+  `);
+}
+
+async function refreshOrphanProjects() {
+  try {
+    const response = await fetch('/api/projects/orphans');
+    if (!response?.ok) return;
+    const data = await response.json();
+    orphanProjects = Array.isArray(data?.orphans) ? data.orphans : [];
+    renderOrphanProjectsBanner();
+  } catch { /* 旧服务端或离线环境静默跳过 */ }
+}
+
+async function recoverOrphanManagedProject(slug) {
+  if (!slug || orphanRecoverBusy) return;
+  orphanRecoverBusy = true;
+  renderOrphanProjectsBanner();
+  try {
+    const response = await fetch('/api/projects/recover-managed', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ slug }),
+    });
+    const result = await response.json();
+    if (!response.ok || !result?.project) {
+      throw new Error(result?.message || '恢复托管项目失败');
+    }
+    const select = $('projectSelect');
+    if (select && ![...select.options].some(({ value }) => value === result.project.id)) {
+      select.add(new Option(result.project.name, result.project.id));
+    }
+    if (select) select.value = result.project.id;
+    orphanProjects = orphanProjects.filter((item) => item.slug !== slug);
+    renderOrphanProjectsBanner();
+    void refreshProjects();
+    await switchProject(result.project.id);
+  } catch (err) {
+    showErrors([err?.message || '恢复托管项目失败']);
+  } finally {
+    orphanRecoverBusy = false;
+    renderOrphanProjectsBanner();
+  }
+}
+
+$('orphanProjectsBanner')?.addEventListener('click', (event) => {
+  const btn = event.target?.closest?.('[data-recover-orphan]');
+  if (!btn) return;
+  void recoverOrphanManagedProject(btn.dataset.recoverOrphan);
+});
 
 function bindEventsStream() {
   if (typeof EventSource === 'undefined') return;
@@ -1202,6 +1296,9 @@ async function switchProject(projectId) {
     } else history.replaceState(null, '', url);
   }
   currentProjectId = projectId;
+  lastPlanHasGit = null;
+  if ($('emptyOnboarding')) $('emptyOnboarding').hidden = true;
+  $('singleProjectView')?.classList?.remove?.('is-empty-plan');
   workspaceEpoch++;
   loadedFiltersProjectId = null;
   setTaskFilters(readSavedFilters(projectId), { persist: false });
@@ -1261,12 +1358,104 @@ $('removeProjectBtn')?.addEventListener('click', () => {
   handleRemoveProject(selectedProjectId(), label).catch((err) => showErrors([err.message || '移除项目失败']));
 });
 
-bindProjectWizard($, async (project) => {
+const projectWizard = bindProjectWizard($, async (project) => {
   const select = $('projectSelect');
   if (![...select.options].some(({ value }) => value === project.id)) select.add(new Option(project.name, project.id));
   select.value = project.id;
   void refreshProjects();
   await switchProject(project.id);
+});
+
+function showOnboardingNotice(text) {
+  const el = $('onboardingActionNotice');
+  if (!el) return;
+  el.textContent = text || '';
+  el.hidden = !text;
+}
+
+function triggerImportEntry(tab) {
+  let handled = false;
+  if (typeof CustomEvent === 'function' && typeof globalThis.dispatchEvent === 'function') {
+    const ev = new CustomEvent('cockpit:open-import', { detail: { tab }, cancelable: true });
+    handled = !globalThis.dispatchEvent(ev);
+  }
+  if (!handled) {
+    showOnboardingNotice(tab === 'outline'
+      ? '会议纪要大纲导入入口已就绪，可先点击「从空白规划表开始」或「关联已有本地目录」起盘。'
+      : 'Excel / CSV 导入入口已就绪，可先点击「从空白规划表开始」或「关联已有本地目录」起盘。');
+  }
+}
+
+$('onboardBlankBtn')?.addEventListener('click', () => {
+  showOnboardingNotice('');
+  projectWizard.openManaged();
+});
+$('onboardImportBtn')?.addEventListener('click', () => triggerImportEntry('file'));
+$('onboardOutlineBtn')?.addEventListener('click', () => triggerImportEntry('outline'));
+$('onboardLinkBtn')?.addEventListener('click', () => {
+  showOnboardingNotice('');
+  projectWizard.openLinkFolder();
+});
+
+function activeClaimsCount() {
+  return Number(claimsSnapshot?.summary?.active || 0);
+}
+
+function applyWorkspaceMode(nextMode, { persist = false, projectId = last?.projectId || selectedProjectId() } = {}) {
+  const normalized = normalizeWorkspaceMode(nextMode) || 'dev';
+  workspaceMode = normalized;
+  if (persist && projectId) {
+    saveWorkspaceMode(projectId, normalized);
+  }
+  const isBusiness = workspaceMode === 'business';
+  if (document?.body?.dataset) document.body.dataset.workspaceMode = workspaceMode;
+  const businessBtn = $('modeBusinessBtn');
+  const devBtn = $('modeDevBtn');
+  if (businessBtn) {
+    businessBtn.classList?.toggle?.('on', isBusiness);
+    businessBtn.setAttribute?.('aria-pressed', String(isBusiness));
+  }
+  if (devBtn) {
+    devBtn.classList?.toggle?.('on', !isBusiness);
+    devBtn.setAttribute?.('aria-pressed', String(!isBusiness));
+  }
+  const workspaceViewActive = portfolioActive || teamActive;
+  if ($('workspaceModeSwitch')) $('workspaceModeSwitch').hidden = workspaceViewActive;
+  if ($('syncGit')) $('syncGit').hidden = workspaceViewActive || isBusiness;
+  if ($('integrations')) $('integrations').hidden = isBusiness;
+  if ($('claimsLiveCard')) $('claimsLiveCard').hidden = isBusiness && activeClaimsCount() === 0;
+  if ($('capacityStoryPointsTh')) $('capacityStoryPointsTh').hidden = isBusiness;
+  if ($('taskActorRow')) $('taskActorRow').hidden = isCreatingTask || isBusiness;
+  if ($('planForceOverrideClaimsRow') && isBusiness) $('planForceOverrideClaimsRow').hidden = true;
+  if ($('planForceOverrideClaims') && isBusiness) $('planForceOverrideClaims').checked = false;
+  if ($('planEditForceClaimsRow') && isBusiness) $('planEditForceClaimsRow').hidden = true;
+  if ($('planEditForceClaims') && isBusiness) $('planEditForceClaims').checked = false;
+  if ($('taskIssue') && isBusiness) $('taskIssue').hidden = true;
+  const agentPresetBtn = document?.querySelector?.('#teamPresetFilters [data-team-preset="agent"]');
+  if (agentPresetBtn) agentPresetBtn.hidden = isBusiness;
+  if ($('manageOwnersBtn')) $('manageOwnersBtn').textContent = isBusiness ? '管理成员' : '管理团队与智能体';
+  if ($('capacityCardTitle')) $('capacityCardTitle').textContent = isBusiness ? '工作日历与工时' : '工时与预估核算';
+  renderDecisionHud();
+  if (getLocale() === 'en' && document?.body) translateDomTree(document.body, 'en');
+}
+
+function syncWorkspaceModeForProject(projectId = last?.projectId || selectedProjectId()) {
+  const savedMode = readSavedWorkspaceMode(projectId);
+  const resolved = detectWorkspaceMode({
+    hasGit: lastPlanHasGit === true,
+    activeClaimCount: activeClaimsCount(),
+    pendingDecisionCount: Number(decisionsSnapshot?.summary?.pending || 0),
+    savedMode,
+  });
+  applyWorkspaceMode(resolved, { persist: false, projectId });
+}
+
+$('workspaceModeSwitch')?.addEventListener('click', (event) => {
+  const btn = event.target?.closest?.('[data-workspace-mode]');
+  if (!btn) return;
+  const mode = normalizeWorkspaceMode(btn.dataset?.workspaceMode);
+  if (!mode) return;
+  applyWorkspaceMode(mode, { persist: true, projectId: last?.projectId || selectedProjectId() });
 });
 
 // Webhook 预警渠道配置与一键推送 (T-24)
@@ -1735,7 +1924,9 @@ function updateWorkspaceNav() {
   $('portfolio').hidden = $('portfolioCrumb').hidden = !portfolioActive;
   if ($('team')) $('team').hidden = !teamActive;
   if ($('teamCrumb')) $('teamCrumb').hidden = !teamActive;
-  $('singleProjectView').hidden = $('project').hidden = $('plannerToggle').hidden = $('syncGit').hidden = workspaceViewActive;
+  $('singleProjectView').hidden = $('project').hidden = $('plannerToggle').hidden = workspaceViewActive;
+  if ($('workspaceModeSwitch')) $('workspaceModeSwitch').hidden = workspaceViewActive;
+  if ($('syncGit')) $('syncGit').hidden = workspaceViewActive || workspaceMode === 'business';
   if ($('archiveBtn')) $('archiveBtn').hidden = workspaceViewActive;
   if ($('viewCrumbSep')) $('viewCrumbSep').hidden = workspaceViewActive;
   if ($('viewCrumb')) {
@@ -1786,7 +1977,11 @@ async function refresh(opts) {
   }
   if (sequence !== refreshSequence) return;
   syncDemoBanner(res.demoMode, res.demoLang);
-  showErrors(res.errors?.length ? res.errors : res.message ? [res.message] : []);
+  lastPlanHasGit = typeof res.hasGit === 'boolean' ? res.hasGit : null;
+  const isPlanMissing = res.code === 'PLAN_MISSING';
+  if ($('emptyOnboarding')) $('emptyOnboarding').hidden = !isPlanMissing;
+  $('singleProjectView')?.classList?.toggle?.('is-empty-plan', isPlanMissing);
+  showErrors(isPlanMissing ? [] : (res.errors?.length ? res.errors : res.message ? [res.message] : []));
   if (!res.data || !Array.isArray(res.data.tasks) || res.errors?.length) {
     if (!isTimeMachine) {
       // 同项目读取失败属瞬时故障：保留选中项与 Inspector 草稿，提供重试入口。
@@ -1794,13 +1989,18 @@ async function refresh(opts) {
       clearPlan();
       selected = keepSelection;
       inspectorPanel.render();
-      $('updated').textContent = '项目计划不可用';
+      $('updated').textContent = isPlanMissing ? '尚未创建计划' : '项目计划不可用';
+      if (isPlanMissing) {
+        showOnboardingNotice('');
+        void refreshOrphanProjects();
+      }
       if (pendingTaskLink) showTaskLinkNotice('无法打开任务链接：项目不存在或计划不可用。');
       refreshProjects();
     }
     return;
   }
   const refreshed = { projectId: res.projectId || projectId, epoch: workspaceEpoch, data: res.data, revision: res.revision || '',
+    hasGit: Boolean(res.hasGit),
     acceptanceByTask: res.acceptanceByTask || {}, commits: res.commits || {}, archiveMeta: res.archiveMeta || null,
     m: compute(res.data, $('today').value || todayLocal()) };
   if (isTimeMachine) {
@@ -1809,6 +2009,7 @@ async function refresh(opts) {
   }
   const prevTasksForToast = (fromSse && lastNotifiedProjectId === refreshed.projectId) ? prevTaskSnapshot : null;
   last = refreshed;
+  syncWorkspaceModeForProject(last.projectId);
   if (loadedFiltersProjectId !== last.projectId) {
     loadedFiltersProjectId = last.projectId;
     setTaskFilters(readSavedFilters(last.projectId), { persist: false });
@@ -2084,6 +2285,7 @@ async function refreshClaims(opts) {
     if (!response.ok || !data?.claims || typeof data.claims !== 'object' || Array.isArray(data.claims)) throw new Error(data?.message || '无法读取认领状态');
     const prevClaimsForToast = (fromSse && lastNotifiedProjectId === projectId) ? prevClaimsSnapshot : null;
     claimsSnapshot = data;
+    syncWorkspaceModeForProject(projectId);
     commandPalette?.refresh();
     prevClaimsSnapshot = data.claims;
     claimsFetchFailed = false;
@@ -2356,7 +2558,8 @@ function renderFollowUp(data, m) {
 function showErrors(errs) {
   const el = $('errors');
   el.hidden = !errs || errs.length === 0;
-  el.innerHTML = el.hidden ? '' : `<b>plan.md 校验问题(请让智能体修复):</b><ul>${errs.map((e) => `<li>${esc(e)}</li>`).join('')}</ul>`;
+  const heading = workspaceMode === 'business' ? '计划文件校验问题:' : 'plan.md 校验问题(请让智能体修复):';
+  el.innerHTML = el.hidden ? '' : `<b>${heading}</b><ul>${errs.map((e) => `<li>${esc(e)}</li>`).join('')}</ul>`;
 }
 
 function renderKpis(data, m) {
@@ -3854,9 +4057,15 @@ function formatDecisionWait(iso) {
 function renderDecisionHud() {
   const btn = $('decisionHudBtn');
   if (!btn) return;
-  const hidden = !last || isTimeMachine || portfolioActive || teamActive;
-  btn.hidden = hidden;
   const pending = decisionsSnapshot?.summary?.pending || 0;
+  const visible = shouldShowDecisionHud({
+    hasPlan: Boolean(last),
+    isTimeMachine,
+    workspaceViewActive: portfolioActive || teamActive,
+    workspaceMode,
+    pendingCount: pending,
+  });
+  btn.hidden = !visible;
   btn.classList?.toggle?.('has-pending', pending > 0);
   if ($('decisionHudLabel')) {
     $('decisionHudLabel').textContent = pending > 0 ? `⚠ ${pending} 待决策` : '决策 0';
@@ -4009,6 +4218,7 @@ async function refreshDecisions(opts) {
     const prevForToast = (fromSse && lastNotifiedProjectId === projectId) ? prevDecisionsSnapshot : null;
     decisionsSnapshot = data;
     prevDecisionsSnapshot = data.decisions;
+    syncWorkspaceModeForProject(projectId);
     if (fromSse && !(portfolioActive || teamActive) && prevForToast && Date.now() > suppressToastUntil) {
       for (const notice of diffExternalDecisionUpdates(prevForToast, data.decisions)) {
         toastHost.push(notice);
