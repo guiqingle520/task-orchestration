@@ -760,6 +760,34 @@ const ZH_EXACT = new Map([
   ['演示沙盒模式不支持恢复托管项目', 'Demo sandbox mode is read-only and cannot restore managed projects.'],
   ['同名托管项目已存在，请更换项目名称', 'A managed project with this name already exists. Choose a different name.'],
   ['同名托管项目目录已存在，请更换项目名称', 'A managed project folder with this name already exists. Choose a different name.'],
+  // T-155: desktop update checker badge & dialog
+  ['版本更新', 'Software Update'],
+  ['查看新版本详情与升级方式', 'View new version details and upgrade instructions'],
+  ['关闭版本更新弹窗', 'Close update dialog'],
+  ['当前版本', 'Current Version'],
+  ['最新版本', 'Latest Version'],
+  ['查看发布说明 ↗', 'View Release Notes ↗'],
+  ['当前为命令行启动模式，请在终端运行以下命令完成升级：', 'Started from CLI. Run the following command in your terminal to upgrade:'],
+  ['升级命令', 'Upgrade command'],
+  ['复制升级命令', 'Copy Upgrade Command'],
+  ['立即检查更新', 'Check for Updates'],
+  ['暂不提醒此版本', 'Dismiss This Version'],
+  ['正在检查更新…', 'Checking for updates…'],
+  ['操作过于频繁，请 10 秒后再试', 'Please wait 10 seconds before checking again.'],
+  ['当前已是最新版本', 'You are already on the latest version.'],
+  ['已复制升级命令到剪贴板', 'Upgrade command copied to clipboard.'],
+  ['无法自动访问剪贴板，已选中升级命令，请按 Ctrl+C 手动复制', 'Clipboard unavailable; command selected — press Ctrl+C to copy.'],
+  ['正在保存设置…', 'Saving preference…'],
+  ['检查更新失败', 'Update check failed'],
+  ['忽略此版本失败', 'Could not dismiss this version'],
+  ['未检测', 'Not checked'],
+  ['演示沙盒模式不支持检查或执行更新', 'Demo sandbox mode does not support update checks or upgrades.'],
+  ['演示沙盒模式不支持忽略版本提醒', 'Demo sandbox mode does not support dismissing update notices.'],
+  ['版本号格式无效，须符合 Semver 规范', 'Invalid version format; expected a valid Semver string.'],
+  ['更新源地址为空', 'Registry URL is empty'],
+  ['更新源返回的 JSON 无法解析', 'Registry returned invalid JSON'],
+  ['网络请求失败', 'Network request failed'],
+  ['网络异常', 'Network error'],
 ]);
 
 // Ordered regex replacements for dynamic interpolated Chinese strings.
@@ -877,6 +905,17 @@ const ZH_PATTERNS = [
   [/^发现\s*(\d+)\s*个未注册的本机托管计划$/, 'Found $1 unregistered local managed plan(s)'],
   [/^(\d+)\s*阶段\s*·\s*(\d+)\s*任务$/, '$1 stages · $2 tasks'],
   [/^(.+?)。业务规划模式不允许强制覆盖活跃认领，请等待释放或切换到研发协同模式处理。$/, (_, prefix) => `${translatePhrase(prefix)}. Business mode never force-overrides active leases; wait for release or switch to Dev mode.`],
+  // T-155: desktop update badge & status patterns
+  [/^有新版本\s+v([0-9A-Za-z.-]+)$/, 'Update available v$1'],
+  [/^发现新版本\s+v([0-9A-Za-z.-]+)$/, 'New version v$1 available'],
+  [/^已暂不提醒\s+v([0-9A-Za-z.-]+)$/, 'Dismissed version v$1'],
+  [/^检查更新失败：(.+)$/, (_, msg) => `Update check failed: ${translatePhrase(msg)}`],
+  [/^上次检查失败：(.+)$/, (_, msg) => `Last check failed: ${translatePhrase(msg)}`],
+  [/^更新检查超时（超过\s*(\d+)ms）$/, 'Update check timed out (exceeded $1ms)'],
+  [/^更新源返回异常状态码\s*\(([^)]+)\)$/, 'Registry returned HTTP status ($1)'],
+  [/^拒绝非 HTTPS 的更新源地址：(.+)$/, 'Rejected non-HTTPS registry URL: $1'],
+  [/^无效的更新源地址：(.+)$/, 'Invalid registry URL: $1'],
+  [/^更新源返回的版本号不符合 Semver 规范：(.+)$/, 'Registry returned non-Semver version: $1'],
 ];
 
 // Inline fragment replacements for mixed text nodes (e.g. "进度 75%", "交付 2026-12-10").
