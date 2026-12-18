@@ -448,9 +448,9 @@ tasks:
     start: 2027-01-04
     end: 2027-01-05
     deps: [T-158]
-    status: todo
-    progress: 0
-    actualStart: null
+    status: doing
+    progress: 90
+    actualStart: 2026-12-18
     actualEnd: null
 ---
 
@@ -540,3 +540,5 @@ tasks:
 变更记录:2026-12-18 antigravity 完成 T-157（commit ee3b9d3）并合流至业务时间线：新增 npx task-cockpit desktop --install/--status/--repair/--uninstall 桌面启动器（弃用 .vbs、固定端口 5199 指纹单实例、cwd=managedRoot）、execPath + npm-cli.js 隔离槽安装、两阶段 candidate + closeAllConnections(75) 原子升级与崩溃/版本不匹配自动回退、SSE update-pending 与前端倒计时状态回传及 tests/desktop-updater.test.mjs（12 项含真子进程双升 GC 与回退验证），全量 251 项测试与 plan:check 通过。
 
 变更记录:2026-12-18 antigravity 完成 T-156（commit b7e090f）并合流至业务时间线：新增 web/plan-import.js 与 tests/plan-import.test.mjs，交付三合一快速导入向导（.xlsx 合并单元格继承 / Excel TSV·RFC 4180 CSV / 会议大纲解析）、全局水位依赖重映射、服务端 dry-run 往返预检与防公式注入 UTF-8 BOM CSV 导出（9 项新测试），全量 260 项测试与 plan:check 通过。
+
+变更记录:2026-12-18 codex 完成 T-158（commit 2ef86be），同步双语文档并复测项目向导、导入、规划表及主题与语言切换。T-159 已通过计划校验、全量 261 项测试、打包预检与静态 Demo 隔离检查。Windows 上的子进程演练确认连续两次升级并回收旧槽后计划仍可读取，失败候选版本可自动回退。跨平台真机验收仍需 macOS 环境及 Windows 专项场景（OneDrive 桌面、杀软延迟）验证。
