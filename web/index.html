@@ -312,6 +312,8 @@
         <section class="card" id="reports" data-views="tools">
           <h2>进度报告</h2>
           <div class="snapshot-controls">
+            <button type="button" id="openImportBtn">快速导入</button>
+            <button type="button" id="exportCsvBtn">导出 Excel (.csv)</button>
             <button id="exportMarkdown">导出 Markdown</button>
             <button id="exportSvg">导出 SVG</button>
             <button type="button" id="exportHtmlBtn">导出离线网页</button>
@@ -831,6 +833,90 @@
       <div id="archiveFileList" class="archive-file-list" role="listbox" aria-label="归档批次列表"></div>
       <div id="archiveFileDetail" class="archive-file-detail" aria-live="polite"></div>
     </div>
+  </div>
+</dialog>
+
+<dialog id="importPlanDialog" class="task-dialog m5-wide import-plan-dialog" aria-labelledby="importDialogTitle">
+  <div class="import-dialog-head">
+    <div>
+      <h2 id="importDialogTitle">三合一快速导入计划</h2>
+      <p class="empty">支持上传 .xlsx / .csv、粘贴 Excel / WPS / 飞书表格，或粘贴会议纪要大纲生成项目计划。</p>
+    </div>
+    <button type="button" id="closeImportDialogTop" class="btn-sm inspector-close" aria-label="关闭导入弹窗" title="关闭 (Esc)">✕</button>
+  </div>
+  <div class="seg import-tabs" id="importTabs" role="tablist" aria-label="选择导入方式">
+    <button type="button" role="tab" data-import-tab="file" class="on" aria-pressed="true" aria-selected="true">Excel / CSV 文件</button>
+    <button type="button" role="tab" data-import-tab="paste" aria-pressed="false" aria-selected="false">粘贴表格 (TSV)</button>
+    <button type="button" role="tab" data-import-tab="outline" aria-pressed="false" aria-selected="false">会议纪要 / 大纲</button>
+  </div>
+  <div class="import-layout">
+    <div class="import-source-col">
+      <div id="importPaneFile" class="import-pane">
+        <div id="importDropZone" class="import-drop-zone">
+          <p><strong>拖拽 .xlsx 或 .csv 文件到此处</strong></p>
+          <p class="empty">仅本机解析，不上传任何第三方云服务（最大 5 MB）。</p>
+          <div class="import-drop-actions">
+            <label class="import-file-btn">选择文件<input type="file" id="importFileInput" accept=".xlsx,.csv,.tsv,.xls" hidden></label>
+            <button type="button" id="importDownloadTemplateBtn" class="btn-sm">下载标准 CSV 模板</button>
+          </div>
+          <p id="importFileMeta" class="empty" role="status" data-i18n-skip="true"></p>
+        </div>
+        <div id="importSheetControls" class="import-sheet-controls" hidden>
+          <label>选择工作表 (Sheet)
+            <select id="importSheetSelect" aria-label="选择工作表"></select>
+          </label>
+          <label class="import-checkbox-row">
+            <input type="checkbox" id="importMergeInherit" checked>
+            纵向合并单元格自动向下继承
+          </label>
+        </div>
+      </div>
+      <div id="importPanePaste" class="import-pane" hidden>
+        <label class="import-textarea-label">粘贴 Excel / WPS / 飞书表格内容（支持制表符与逗号分隔）
+          <textarea id="importPasteInput" rows="9" placeholder="阶段&#9;任务名称&#9;负责人&#9;开始日期&#9;结束日期&#9;前置依赖&#10;需求设计&#9;需求调研&#9;alice&#9;2026-12-21&#9;2026-12-22&#9;&#10;&#9;方案评审&#9;bob&#9;2026-12-23&#9;2026-12-24&#9;2"></textarea>
+        </label>
+      </div>
+      <div id="importPaneOutline" class="import-pane" hidden>
+        <label class="import-textarea-label">粘贴会议纪要或项目大纲（支持 # 阶段、@负责人、3天/3d、| 分隔、接上一项）
+          <textarea id="importOutlineInput" rows="9" placeholder="# 阶段一：需求调研 (2026-12-25)&#10;- 竞品分析 @alice 2天&#10;- 方案评审 | bob | 3d | 接上一项"></textarea>
+        </label>
+      </div>
+      <div class="import-options-box">
+        <div class="field-row">
+          <label>导入目标
+            <select id="importTargetMode" aria-label="导入目标">
+              <option value="new">新建为本机托管项目</option>
+              <option value="append">追加到当前计划草稿</option>
+            </select>
+          </label>
+          <label>默认起始日期
+            <input type="date" id="importStartDate" aria-label="默认起始日期">
+          </label>
+        </div>
+        <label id="importProjectNameRow">新项目名称
+          <input type="text" id="importProjectName" maxlength="100" placeholder="如 2027 渠道增长计划">
+        </label>
+        <label id="importCalendarModeRow">新项目工作日历
+          <select id="importCalendarMode" aria-label="新项目工作日历">
+            <option value="clean">使用干净默认日历（排除周末）</option>
+            <option value="current">复制当前项目工作日历</option>
+          </select>
+        </label>
+        <p id="importDemoNotice" class="import-demo-notice" role="status" data-i18n-skip="true" hidden></p>
+      </div>
+    </div>
+    <div class="import-preview-col" id="importPreviewPane">
+      <div id="importMappingBar" class="import-mapping-bar" data-i18n-skip="true" hidden></div>
+      <div id="importValidationStatus" class="import-validation-status" role="status" data-i18n-skip="true"></div>
+      <div id="importWarningsBox" class="import-warnings-box" data-i18n-skip="true" hidden></div>
+      <div id="importPreviewTable" class="import-preview-wrap" data-i18n-skip="true"></div>
+    </div>
+  </div>
+  <p id="importDialogStatus" role="status" data-i18n-skip="true"></p>
+  <div class="dialog-actions">
+    <button type="button" id="closeImportDialog">取消</button>
+    <button type="button" id="importValidateBtn">刷新校验</button>
+    <button type="button" id="importConfirmBtn" disabled>创建托管项目</button>
   </div>
 </dialog>
 

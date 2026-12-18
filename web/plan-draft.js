@@ -401,6 +401,17 @@ export function createPlanDraftStore({
         removeTasks(next, new Set([taskId]));
       });
     },
+    importPlan(nextPlan) {
+      if (!nextPlan || !Array.isArray(nextPlan.milestones) || !Array.isArray(nextPlan.tasks)) {
+        throw new Error('导入计划格式无效');
+      }
+      change(structuredClone({
+        project: nextPlan.project ?? current.present.project,
+        milestones: nextPlan.milestones,
+        tasks: nextPlan.tasks,
+      }));
+      return current.present;
+    },
     getConflicts,
     getDiffSummary,
     buildSavePayload({ mode = 'business', reason = '', forceOverrideClaims = false } = {}) {
