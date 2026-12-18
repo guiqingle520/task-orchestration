@@ -1,4 +1,5 @@
 import { bindProjectWizard } from './project-wizard.js';
+import { installDesktopUpdate } from './desktop-update.js';
 import { createPlanDraftStore } from './plan-draft.js';
 import { activeWbsClaim, draftChangeCount, installWbsTable, syncWbsRevision } from './wbs-table.js';
 import {
@@ -113,6 +114,7 @@ let decisionDraftOption = null;
 let decisionDraftNote = '';
 let decisionBusy = false;
 let demoModeActive = false;
+let desktopUpdate = null;
 let recentExternalDoneIds = new Set();
 let suppressToastUntil = 0;
 let syncGitPending = null;
@@ -4206,6 +4208,12 @@ setInterval(refresh, 5000);
 function syncDemoBanner(isDemo, demoLang) {
   if (typeof isDemo === 'boolean') demoModeActive = isDemo;
   if ($('demoBanner')) $('demoBanner').hidden = !demoModeActive;
+  if (isDemo === false && !desktopUpdate) {
+    desktopUpdate = installDesktopUpdate({
+      controlsHost: document.querySelector('.workspace-top .ctrl'),
+      isStaticOrDemo: () => demoModeActive,
+    });
+  }
   if (demoLang) {
     const prev = getLocale();
     const next = applyServerLocaleHint(demoLang);

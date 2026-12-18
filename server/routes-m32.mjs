@@ -5,6 +5,7 @@ import { CapacityConfigError, normalizeCapacityConfig } from './capacity.mjs';
 import { PlanLockError } from './plan-lock.mjs';
 import { replaceAsciiQuotes, sanitizeProjectName, WorkspaceError } from './workspaces.mjs';
 import { parseXlsxBuffer, XLSX_LIMITS, XlsxParseError } from './xlsx-parser.mjs';
+import { createUpdateService, isValidSemver, UpdateServiceError } from './desktop-updater.mjs';
 
 const MAX_PLAN_BODY = 1024 * 1024;
 const CLEAN_DEFAULT_CALENDAR = Object.freeze({
@@ -171,7 +172,17 @@ function sendRouteError(res, err, ctx) {
   if (err instanceof XlsxParseError) {
     return ctx.json(res, err.status, { ok: false, code: err.code, message: err.message });
   }
+  if (err instanceof UpdateServiceError) {
+    return ctx.json(res, err.status, { ok: false, code: err.code, message: err.message });
+  }
   return ctx.json(res, 400, { ok: false, message: err?.message || '请求失败' });
+}
+
+function resolveUpdater(ctx) {
+  if (!ctx.updater) {
+    ctx.updater = createUpdateService({ demoMode: Boolean(ctx.demoMode) });
+  }
+  return ctx.updater;
 }
 
 function extractImportFilename(url) {
@@ -404,6 +415,59 @@ export function handleM32(req, res, url, ctx) {
         const project = ctx.workspaces.recoverManaged(input?.slug);
         ctx.watchProject(project);
         return ctx.json(res, 200, { ok: true, project });
+      } catch (err) {
+        return sendRouteError(res, err, ctx);
+      }
+    });
+    return true;
+  }
+
+  if (url.pathname === '/api/update/status' && req.method === 'GET') {
+    try {
+      ctx.json(res, 200, resolveUpdater(ctx).getStatus());
+    } catch (err) {
+      sendRouteError(res, err, ctx);
+    }
+    return true;
+  }
+
+  if (url.pathname === '/api/update/check' && req.method === 'POST') {
+    ctx.withJsonBody(req, res, 16 * 1024, (input) => {
+      if (!input || typeof input !== 'object' || Array.isArray(input)) {
+        return ctx.json(res, 400, { ok: false, code: 'INVALID_INPUT', message: '请求体必须是 JSON 对象' });
+      }
+      if (ctx.demoMode) {
+        return ctx.json(res, 403, { ok: false, code: 'DEMO_READ_ONLY', message: '演示沙盒模式不支持检查或执行更新' });
+      }
+      void (async () => {
+        try {
+          const status = await resolveUpdater(ctx).checkNow();
+          if (res.writableEnded) return;
+          ctx.json(res, 200, status);
+        } catch (err) {
+          if (res.writableEnded) return;
+          sendRouteError(res, err, ctx);
+        }
+      })();
+    });
+    return true;
+  }
+
+  if (url.pathname === '/api/update/dismiss' && req.method === 'POST') {
+    ctx.withJsonBody(req, res, 16 * 1024, (input) => {
+      try {
+        if (!input || typeof input !== 'object' || Array.isArray(input)) {
+          return ctx.json(res, 400, { ok: false, code: 'INVALID_INPUT', message: '请求体必须是 JSON 对象' });
+        }
+        if (ctx.demoMode) {
+          return ctx.json(res, 403, { ok: false, code: 'DEMO_READ_ONLY', message: '演示沙盒模式不支持忽略版本提醒' });
+        }
+        const version = typeof input.version === 'string' ? input.version.trim() : '';
+        if (!isValidSemver(version)) {
+          return ctx.json(res, 400, { ok: false, code: 'INVALID_VERSION', message: '版本号格式无效，须符合 Semver 规范' });
+        }
+        const status = resolveUpdater(ctx).dismissVersion(version);
+        return ctx.json(res, 200, status);
       } catch (err) {
         return sendRouteError(res, err, ctx);
       }

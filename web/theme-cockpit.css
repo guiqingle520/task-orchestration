@@ -1702,3 +1702,192 @@
 .dashboard .wbs-badge { display: block; margin-top: 0.25rem; padding: 0.15rem 0.3rem; overflow-wrap: anywhere; }
 .dashboard .wbs-conflicts { margin-top: 0.55rem; padding: 0.5rem; overflow-wrap: anywhere; }
 .dashboard .wbs-conflicts li { margin-block: 0.35rem; }
+
+/* T-155: Desktop update badge & lightweight dialog (Dark / Light themes) */
+.dashboard #updateBadgeBtn[hidden],
+.dashboard #updateDialog[hidden],
+.dashboard #updateInstallGuideBox[hidden],
+.dashboard #dismissUpdateBtn[hidden] {
+  display: none;
+}
+
+.dashboard #updateBadgeBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
+  cursor: pointer;
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  background: rgba(56, 189, 248, 0.14);
+  color: #bae6fd;
+  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+}
+.dashboard #updateBadgeBtn:hover {
+  background: rgba(56, 189, 248, 0.24);
+  border-color: rgba(125, 211, 252, 0.72);
+  color: #f0f9ff;
+}
+.dashboard[data-theme="light"] #updateBadgeBtn {
+  background: #e0f2fe;
+  border-color: #7dd3fc;
+  color: #0369a1;
+}
+.dashboard[data-theme="light"] #updateBadgeBtn:hover {
+  background: #bae6fd;
+  border-color: #38bdf8;
+  color: #0c4a6e;
+}
+
+.dashboard #updateDialog {
+  width: min(500px, calc(100vw - 32px));
+  max-width: 500px;
+  padding: 20px;
+  border-radius: 12px;
+  border: 1px solid var(--b);
+  background: var(--panel);
+  color: var(--t);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
+}
+.dashboard[data-theme="light"] #updateDialog {
+  background: #ffffff;
+  border-color: #cbd5e1;
+  color: #0f172a;
+  box-shadow: 0 18px 40px rgba(15, 23, 42, 0.16);
+}
+.dashboard #updateDialog::backdrop {
+  background: rgba(9, 9, 11, 0.62);
+  backdrop-filter: blur(3px);
+}
+.dashboard[data-theme="light"] #updateDialog::backdrop {
+  background: rgba(15, 23, 42, 0.35);
+}
+
+.dashboard #updateDialog .update-dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.dashboard #updateDialog .update-dialog-head h2 {
+  margin: 0;
+  font-size: 16px;
+  color: var(--t);
+}
+.dashboard #updateDialog .update-dialog-body {
+  display: grid;
+  gap: 12px;
+}
+.dashboard #updateDialog .update-version-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.dashboard #updateDialog .update-version-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--b);
+  background: var(--panel-2);
+}
+.dashboard[data-theme="light"] #updateDialog .update-version-item {
+  background: #f8fafc;
+  border-color: #e2e8f0;
+}
+.dashboard #updateDialog .update-version-label {
+  font-size: 12px;
+  color: var(--m);
+}
+.dashboard #updateDialog .update-version-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--t);
+}
+.dashboard #updateDialog .update-release-row {
+  display: flex;
+  align-items: center;
+}
+.dashboard #updateDialog .update-release-link {
+  color: #93c5fd;
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
+}
+.dashboard #updateDialog .update-release-link:hover {
+  text-decoration: underline;
+}
+.dashboard[data-theme="light"] #updateDialog .update-release-link {
+  color: #2563eb;
+}
+.dashboard #updateDialog .update-install-box {
+  padding: 12px;
+  border-radius: 8px;
+  border: 1px solid var(--b);
+  background: var(--panel-2);
+  display: grid;
+  gap: 8px;
+}
+.dashboard[data-theme="light"] #updateDialog .update-install-box {
+  background: #f8fafc;
+  border-color: #e2e8f0;
+}
+.dashboard #updateDialog .update-install-hint {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--m);
+}
+.dashboard #updateDialog .update-cmd-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.dashboard #updateDialog .update-cmd-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--b);
+  background: var(--bg);
+  color: var(--t);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+}
+.dashboard[data-theme="light"] #updateDialog .update-cmd-input {
+  background: #ffffff;
+  border-color: #cbd5e1;
+  color: #0f172a;
+}
+.dashboard #updateDialog .update-copy-btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+.dashboard #updateDialog .update-dialog-status {
+  margin: 0;
+  min-height: 1.25em;
+  font-size: 12px;
+  color: var(--m);
+  overflow-wrap: anywhere;
+}
+.dashboard #updateDialog .update-dialog-actions {
+  margin-top: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.dashboard :is(#updateBadgeBtn, #updateDialog button, #updateDialog a, #updateDialog input):focus-visible {
+  outline: 2px solid #a5b4fc;
+  outline-offset: 2px;
+}
+.dashboard[data-theme="light"] :is(#updateBadgeBtn, #updateDialog button, #updateDialog a, #updateDialog input):focus-visible {
+  outline-color: #4338ca;
+}

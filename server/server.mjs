@@ -8,6 +8,7 @@ import { parseFrontMatter, serializePlanMarkdown, validate } from '../scripts/va
 import { getTaskCommitsMap, isOwnGitRepo, parseCommitMessage, readGitCommits, syncPlanFromCommits, updatePlanMarkdown, verifyTaskUpdates } from '../scripts/sync-git-progress.mjs';
 import { createWorkspaces } from './workspaces.mjs';
 import { handleM32 } from './routes-m32.mjs';
+import { createUpdateService } from './desktop-updater.mjs';
 import { extractAcceptanceByTask } from './plan-acceptance.mjs';
 import { aggregatePortfolioActions, summarizePortfolioDetails, summarizeProject, validPortfolioDate } from './portfolio.mjs';
 import { buildTeamOverview, readTeamConfig, TeamConfigError, writeTeamConfig } from './team.mjs';
@@ -416,7 +417,8 @@ function serveOwnerRename(res, project, input) {
   }
 }
 
-const m32Context = { root, configRoot, demoMode, workspaces, watchProject, json, withJsonBody, planErrorResponse, dashboardToday };
+const updater = createUpdateService({ currentVersion: PACKAGE_VERSION, demoMode, startupDelayMs: 2000 });
+const m32Context = { root, configRoot, demoMode, workspaces, watchProject, updater, json, withJsonBody, planErrorResponse, dashboardToday };
 
 createServer((req, res) => {
   const host = req.headers.host || '';
@@ -741,4 +743,7 @@ createServer((req, res) => {
   if (!stat || !stat.isFile()) { res.writeHead(404); return res.end('Not found'); }
   res.writeHead(200, { 'content-type': MIME[extname(file)] || 'application/octet-stream', 'cache-control': 'no-store' });
   res.end(req.method === 'HEAD' ? undefined : readFileSync(file));
-}).listen(port, '127.0.0.1', () => console.log(`驾驶舱运行于 http://localhost:${port}`));
+}).listen(port, '127.0.0.1', () => {
+  updater.startBackgroundCheck();
+  console.log(`驾驶舱运行于 http://localhost:${port}`);
+});
