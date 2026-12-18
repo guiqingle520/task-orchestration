@@ -166,13 +166,24 @@ const calendarDay = (date) => {
 const weekday = (day) => ((day + 4) % 7 + 7) % 7;
 const isWeekend = (day) => weekday(day) === 0 || weekday(day) === 6;
 
-function workingDayCounter(config) {
-  const holidays = new Set((config.holidays ?? []).map(calendarDay));
-  const workdays = new Set((config.workdays ?? []).map(calendarDay));
-  const excludeWeekends = config.excludeWeekends !== false;
-  return (start, end) => {
+export const MAX_CALENDAR_SEARCH_DAYS = 3650;
+const lastCalendarDay = toDay('9999-12-31');
+
+export function createWorkingDayCalendar(calendarConfig = {}) {
+  const holidays = new Set((calendarConfig.holidays ?? []).map(calendarDay));
+  const workdays = new Set((calendarConfig.workdays ?? []).map(calendarDay));
+  const excludeWeekends = calendarConfig.excludeWeekends !== false;
+  const isWorking = (day) => !holidays.has(day)
+    && (!excludeWeekends || !isWeekend(day) || workdays.has(day));
+
+  function count(start, end) {
     if (end < start) return 0;
     const span = end - start + 1;
+    if (span <= holidays.size + workdays.size) {
+      let count = 0;
+      for (let day = start; day <= end; day++) if (isWorking(day)) count++;
+      return count;
+    }
     const fullWeeks = Math.floor(span / 7);
     let count = excludeWeekends ? fullWeeks * 5 : span;
     if (excludeWeekends) {
@@ -181,16 +192,42 @@ function workingDayCounter(config) {
     }
     for (const day of holidays) if (day >= start && day <= end && (!excludeWeekends || !isWeekend(day))) count--;
     return count;
+  }
+
+  function findWorkingDay(start, offset = 0) {
+    const limit = Math.min(lastCalendarDay, start + MAX_CALENDAR_SEARCH_DAYS);
+    for (let day = start + offset; day <= limit; day++) if (isWorking(day)) return day;
+    throw new Error(`未找到工作日：搜索上限为 ${MAX_CALENDAR_SEARCH_DAYS} 天，且日期须在 YYYY-MM-DD 范围内`);
+  }
+
+  return {
+    isWorkingDay: (date) => isWorking(calendarDay(date)),
+    nextWorkingDay: (date) => fromDay(findWorkingDay(calendarDay(date))),
+    nextWorkingDayAfter: (date) => fromDay(findWorkingDay(calendarDay(date), 1)),
+    countWorkingDays: (start, end) => count(calendarDay(start), calendarDay(end)),
+    addWorkingDays(startStr, durationDays) {
+      if (!Number.isInteger(durationDays) || durationDays < 1) throw new Error('工期须为至少 1 天的整数');
+      const start = findWorkingDay(calendarDay(startStr));
+      if (durationDays > lastCalendarDay - start + 1) throw new Error('工期超出 YYYY-MM-DD 日期范围');
+      let end = start;
+      for (let days = 1; days < durationDays; days++) end = findWorkingDay(end, 1);
+      return { start: fromDay(start), end: fromDay(end), workingDays: durationDays };
+    },
   };
 }
 
 export function countWorkingDays(startStr, endStr, calendarConfig = {}) {
-  return workingDayCounter(calendarConfig)(calendarDay(startStr), calendarDay(endStr));
+  return createWorkingDayCalendar(calendarConfig).countWorkingDays(startStr, endStr);
 }
 
+export const isWorkingDay = (date, config) => createWorkingDayCalendar(config).isWorkingDay(date);
+export const nextWorkingDay = (date, config) => createWorkingDayCalendar(config).nextWorkingDay(date);
+export const nextWorkingDayAfter = (date, config) => createWorkingDayCalendar(config).nextWorkingDayAfter(date);
+export const addWorkingDays = (start, days, config) => createWorkingDayCalendar(config).addWorkingDays(start, days);
+
 export function computeCapacityMetrics(plan, capacityConfig = {}, todayStr) {
-  const countDays = workingDayCounter(capacityConfig);
-  const today = calendarDay(todayStr);
+  const { countWorkingDays: countDays } = createWorkingDayCalendar(capacityConfig);
+  calendarDay(todayStr);
   const hoursPerDay = capacityConfig.hoursPerDay ?? 8;
   const calendarWarnings = [];
   const owners = new Map();
@@ -218,13 +255,13 @@ export function computeCapacityMetrics(plan, capacityConfig = {}, todayStr) {
   const tasks = Object.fromEntries(plan.tasks.map((task) => {
     const config = capacityConfig.tasks?.[task.id] ?? {};
     const start = calendarDay(task.start), end = calendarDay(task.end);
-    const workingDays = countDays(start, end);
+    const workingDays = countDays(task.start, task.end);
     if (!workingDays) calendarWarnings.push({ id: task.id, message: '计划排期完全处于周末或节假日(有效工作日为 0)' });
     const done = task.status === 'done';
     const defaultEstimateHours = Math.max(1, workingDays) * hoursPerDay;
     const estimateHours = config.estimateHours ?? defaultEstimateHours;
     const actualWorkingDays = task.actualStart
-      ? countDays(calendarDay(task.actualStart), task.actualEnd ? calendarDay(task.actualEnd) : today) : null;
+      ? countDays(task.actualStart, task.actualEnd || todayStr) : null;
     const actualSource = config.actualHours != null ? 'reported' : done ? 'inferred' : 'none';
     const actualHours = config.actualHours ?? (done ? Math.max(1, actualWorkingDays ?? 1) * hoursPerDay : null);
     const sampled = done && actualSource === 'reported' && estimateHours > 0;
