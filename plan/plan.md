@@ -410,7 +410,7 @@ tasks:
     actualEnd: 2026-12-18
   - id: T-156
     title: 实现三合一快速导入向导（.xlsx/剪贴板/CSV/大纲）、依赖重映射与 Excel CSV 导出并补双语与单测
-    owner: codex
+    owner: antigravity
     milestone: M32
     start: 2026-12-28
     end: 2026-12-29
@@ -534,3 +534,5 @@ tasks:
 变更记录:2026-12-18 antigravity 完成 T-153（commit b7aaed9）并合流至业务时间线（server/xlsx-parser.mjs、server/xlsx-worker.mjs、routes-m32.mjs /api/import/xlsx 与 tests/xlsx-parser.test.mjs），第 2 波全部合流通过全量测试；同步启动第 3 波双窗口并行开发：T-155（antigravity）与 T-156（codex）。
 
 变更记录:2026-12-18 antigravity 完成 T-155（commit bd8bfb5）并合流至业务时间线（server/desktop-updater.mjs、web/desktop-update.js、/api/update/status|check|dismiss 与 tests/desktop-updater.test.mjs），全量 246 项测试与 plan:check 通过；同步启动窗口 A 下一步任务 T-157（antigravity），窗口 B T-156（codex，ctx_1c31dfa0caab）重试启动中。
+
+变更记录:2026-12-18 planner 因窗口 B codex 连续两次启动超时，按用户确认将 T-156 改派由 antigravity 在原工作树 m32-t156 承接并与窗口 A T-157 并行推进。
