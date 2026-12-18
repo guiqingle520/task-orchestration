@@ -415,10 +415,10 @@ tasks:
     start: 2026-12-28
     end: 2026-12-29
     deps: [T-153, T-154]
-    status: doing
-    progress: 10
+    status: done
+    progress: 100
     actualStart: 2026-12-18
-    actualEnd: null
+    actualEnd: 2026-12-18
   - id: T-157
     title: 实现桌面启动器、两阶段 candidate 原子升级、自动回退与 desktop --repair 并补真机与单测
     owner: antigravity
@@ -538,3 +538,5 @@ tasks:
 变更记录:2026-12-18 planner 因窗口 B codex 连续两次启动超时，按用户确认将 T-156 改派由 antigravity 在原工作树 m32-t156 承接并与窗口 A T-157 并行推进。
 
 变更记录:2026-12-18 antigravity 完成 T-157（commit ee3b9d3）并合流至业务时间线：新增 npx task-cockpit desktop --install/--status/--repair/--uninstall 桌面启动器（弃用 .vbs、固定端口 5199 指纹单实例、cwd=managedRoot）、execPath + npm-cli.js 隔离槽安装、两阶段 candidate + closeAllConnections(75) 原子升级与崩溃/版本不匹配自动回退、SSE update-pending 与前端倒计时状态回传及 tests/desktop-updater.test.mjs（12 项含真子进程双升 GC 与回退验证），全量 251 项测试与 plan:check 通过。
+
+变更记录:2026-12-18 antigravity 完成 T-156（commit b7e090f）并合流至业务时间线：新增 web/plan-import.js 与 tests/plan-import.test.mjs，交付三合一快速导入向导（.xlsx 合并单元格继承 / Excel TSV·RFC 4180 CSV / 会议大纲解析）、全局水位依赖重映射、服务端 dry-run 往返预检与防公式注入 UTF-8 BOM CSV 导出（9 项新测试），全量 260 项测试与 plan:check 通过。
