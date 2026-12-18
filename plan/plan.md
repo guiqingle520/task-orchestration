@@ -382,10 +382,10 @@ tasks:
     start: 2026-12-23
     end: 2026-12-24
     deps: [T-151]
-    status: doing
-    progress: 10
+    status: done
+    progress: 100
     actualStart: 2026-12-18
-    actualEnd: null
+    actualEnd: 2026-12-18
   - id: T-154
     title: 抽离规划表 WBS 视图、SSE 版本感知草稿条与活跃认领只读保护并补双语与单测
     owner: codex
@@ -404,9 +404,9 @@ tasks:
     start: 2026-12-25
     end: 2026-12-25
     deps: [T-151]
-    status: todo
-    progress: 0
-    actualStart: null
+    status: doing
+    progress: 10
+    actualStart: 2026-12-18
     actualEnd: null
   - id: T-156
     title: 实现三合一快速导入向导（.xlsx/剪贴板/CSV/大纲）、依赖重映射与 Excel CSV 导出并补双语与单测
@@ -415,9 +415,9 @@ tasks:
     start: 2026-12-28
     end: 2026-12-29
     deps: [T-153, T-154]
-    status: todo
-    progress: 0
-    actualStart: null
+    status: doing
+    progress: 10
+    actualStart: 2026-12-18
     actualEnd: null
   - id: T-157
     title: 实现桌面启动器、两阶段 candidate 原子升级、自动回退与 desktop --repair 并补真机与单测
@@ -530,3 +530,5 @@ tasks:
 变更记录:2026-12-18 antigravity 完成 T-151（commit c5b95c1）并合流至业务时间线（routes-m32.mjs 路由骨架、resolveManagedRoot 与锁、空态引导、业务规划模式与 tests/managed-workspace.test.mjs），第 1 波全部合流通过全量测试；同步启动第 2 波双窗口并行开发：T-153（antigravity）与 T-154（codex）。
 
 变更记录:2026-12-18 codex 完成 T-154（commit 0b41051）并合流至业务时间线：新增 web/wbs-table.js 实现 [规划表|甘特图|看板] 三视图、甘特草稿实时预览、SSE revision 过滤与三方冲突裁决、活跃认领只读保护、双语双主题与模拟 DOM 回归测试，全量 232 项测试与 plan:check 通过。
+
+变更记录:2026-12-18 antigravity 完成 T-153（commit b7aaed9）并合流至业务时间线（server/xlsx-parser.mjs、server/xlsx-worker.mjs、routes-m32.mjs /api/import/xlsx 与 tests/xlsx-parser.test.mjs），第 2 波全部合流通过全量测试；同步启动第 3 波双窗口并行开发：T-155（antigravity）与 T-156（codex）。
