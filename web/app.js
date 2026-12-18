@@ -1,6 +1,7 @@
 import { bindProjectWizard } from './project-wizard.js';
 import { installDesktopUpdate } from './desktop-update.js';
 import { createPlanDraftStore } from './plan-draft.js';
+import { exportPlanCsv, installPlanImport } from './plan-import.js';
 import { activeWbsClaim, draftChangeCount, installWbsTable, syncWbsRevision } from './wbs-table.js';
 import {
   canForceOverrideClaims,
@@ -259,6 +260,11 @@ function downloadReport(content, type, extension) {
 }
 $('exportMarkdown').addEventListener('click', () => {
   if (last) downloadReport(buildReport(last.data, last.m, last.m.today).markdown, 'text/markdown;charset=utf-8', 'md');
+});
+$('exportCsvBtn')?.addEventListener('click', () => {
+  if (!last) return;
+  downloadFile(exportPlanCsv(last.data, wbsCalendar || {}), 'text/csv;charset=utf-8', `plan-${last.projectId || 'export'}-${last.m.today}.csv`);
+  if ($('reportMessage')) $('reportMessage').textContent = t('Excel (.csv) 已导出');
 });
 $('exportSvg').addEventListener('click', () => {
   if (last) downloadReport(buildReportSvg(last.data, last.m, last.m.today), 'image/svg+xml;charset=utf-8', 'svg');
@@ -1060,7 +1066,7 @@ function bindEventsStream() {
 function setPlanAvailable(available) {
   const isWritable = available && !isTimeMachine;
   for (const id of ['plannerMode', 'timelineFocusPlanner', 'syncGit', 'simEnabled', 'simTask', 'simDays', 'simApply', 'simReset',
-    'exportMarkdown', 'exportSvg', 'copySummary', 'pushReportBtn', 'saveSnapshot', 'snapshots', 'compareSnapshot', 'pushRisksBtn',
+    'exportCsvBtn', 'exportMarkdown', 'exportSvg', 'copySummary', 'pushReportBtn', 'saveSnapshot', 'snapshots', 'compareSnapshot', 'pushRisksBtn',
     'manageOwnersBtn', 'refreshClaimsBtn']) {
     if ($(id)) $(id).disabled = !isWritable;
   }
@@ -1409,6 +1415,44 @@ const projectWizard = bindProjectWizard($, async (project, { blank = false } = {
     setTimelineMode('wbs');
     $('timeline')?.scrollIntoView?.({ block: 'start' });
   }
+});
+
+const planImport = installPlanImport({
+  $,
+  getLive: () => (!isTimeMachine && last?.epoch === workspaceEpoch ? last : null),
+  getCalendar: () => wbsCalendar || null,
+  isDemoMode: () => demoModeActive,
+  today: todayLocal,
+  downloadFile,
+  async onCreatedProject(project) {
+    const select = $('projectSelect');
+    if (select && ![...(select.options || [])].some(({ value }) => value === project.id)) {
+      select.add?.(new Option(project.name, project.id));
+    }
+    if (select) select.value = project.id;
+    void refreshProjects();
+    if (await switchProject(project.id)) {
+      setTimelineMode('wbs');
+      $('timeline')?.scrollIntoView?.({ block: 'start' });
+    }
+  },
+  onAppendToDraft(mergedPlan, { importedCount = 0 } = {}) {
+    if (!last || isTimeMachine) return;
+    if (!wbsDraft || wbsProject !== last.projectId) syncWbsDraft(last);
+    if (!wbsDraft) return;
+    wbsRecovering = false;
+    wbsDraft.importPlan(mergedPlan);
+    wbsNotice = importedCount ? `已导入 ${importedCount} 项任务到规划表草稿，确认后点击保存计划` : '已合入规划表草稿，确认后点击保存计划';
+    onWbsChange();
+    ensureTimelineView();
+    setTimelineMode('wbs');
+    wbsTable?.render();
+    $('timeline')?.scrollIntoView?.({ block: 'start' });
+  },
+});
+
+$('openImportBtn')?.addEventListener('click', () => {
+  planImport?.open({ tab: 'file' });
 });
 
 function showOnboardingNotice(text) {
